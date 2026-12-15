@@ -32,8 +32,8 @@ export function Lobby({ name, code, error, status, onNameChange, onCodeChange, o
       <div className="lobby-card">
         <div className="lobby__title">CARDLASH</div>
         <p className="lobby__sub">
-          A 1v1 arena duel. Throw cards onto the table, raise wards, and break your opponent down to 0 HP. First
-          duelist to move goes first — turns are 30 seconds.
+          A 1v1 arena duel. Queue cards onto the mat, raise wards, and break your opponent down to 0 HP. The host
+          moves first — turns are 120 seconds.
         </p>
 
         <form onSubmit={submitCreate}>
@@ -83,8 +83,8 @@ export function Lobby({ name, code, error, status, onNameChange, onCodeChange, o
         {status !== 'open' && <div className="connection-note">Connecting to the arena…</div>}
         {error && <div className="lobby__error" role="alert">{error}</div>}
         <p className="lobby__hint">
-          Starter deck: 4 Strike, 4 Defend, 1 Sunder, 1 Sharpen. Defend cards stay on the table as wards — they soak
-          hits and crumble at the start of your next turn.
+          Fixed 30-card deck: one of each unique card. Defend cards stay on the table as wards — they soak hits and
+          crumble at the start of your next turn. Drag cards onto the mat to queue them, then End Turn to resolve.
         </p>
       </div>
     </div>
