@@ -1,7 +1,12 @@
 /** Core Cardlash types. Pure data — no DOM or Node APIs. */
 
 export type PlayerIndex = 0 | 1;
-export type CardId = 'strike' | 'sunder' | 'defend' | 'sharpen' | 'venom' | 'regrowth';
+export type CardId =
+  | 'strike' | 'sunder' | 'defend' | 'sharpen' | 'venom' | 'regrowth'
+  | 'cleave' | 'executioner' | 'flurry' | 'lunge' | 'bloodletting' | 'venomstrike' | 'doomstrike' | 'sabotage' | 'ruin'
+  | 'bulwark' | 'barricade' | 'tonic' | 'hearthfire' | 'pilfer' | 'mirrorward' | 'rally' | 'sap'
+  | 'juggernaut' | 'whetstone' | 'frenzy'
+  | 'embercurse' | 'thornbond' | 'warbanner' | 'echo';
 export type CardType = 'attack' | 'skill' | 'power' | 'aside';
 export type GameStatus = 'playing' | 'over';
 export type MatchEndReason = 'hp' | 'surrender' | 'forfeit';
@@ -26,11 +31,16 @@ export interface Ward {
  * A persistent side card living on the mat until its rounds run out: Regrowth beside its
  * caster (heals the caster), Venom beside its victim (poisons the victim each round).
  */
+/** Tick behaviour of an aside. */
+export type AsideKind = 'poisonTarget' | 'healSelf' | 'curseTarget' | 'curseSelf' | 'thornsSelf' | 'strengthSelf';
+
 export interface Aside {
   uid: string;
   cardId: CardId;
   /** Seat whose discard pile the card returns to when it expires. */
   owner: PlayerIndex;
+  /** Tick behaviour. */
+  kind: AsideKind;
   /** Effect magnitude per round (e.g. HP healed / poison damage per tick). */
   amount: number;
   roundsLeft: number;
@@ -44,6 +54,9 @@ export interface PlayerState {
   maxEnergy: number;
   strength: number;
   vuln: number;
+  weak: number;
+  /** Most recent aside effect this player left (for Echo). */
+  lastAside: { kind: AsideKind; amount: number; rounds: number; onTarget: boolean } | null;
   hand: CardInstance[];
   /** Cards placed on the mat this turn, in resolution order. Resolved on End Turn. */
   queued: CardInstance[];
@@ -55,9 +68,9 @@ export interface PlayerState {
 }
 
 export type LogEntry =
-  | { kind: 'attack'; actor: PlayerIndex; cardId: CardId; damage: number; vuln: number | null }
-  | { kind: 'skill'; actor: PlayerIndex; cardId: CardId; ward: number }
-  | { kind: 'power'; actor: PlayerIndex; cardId: CardId; strength: number }
+  | { kind: 'attack'; actor: PlayerIndex; cardId: CardId; damage: number; vuln: number | null; weak?: number | null }
+  | { kind: 'skill'; actor: PlayerIndex; cardId: CardId; ward: number; healed?: number; drawn?: number; stolen?: number }
+  | { kind: 'power'; actor: PlayerIndex; cardId: CardId; strength: number; drawn?: number }
   | { kind: 'aside'; actor: PlayerIndex; cardId: CardId; target: PlayerIndex; amount: number; rounds: number }
   | { kind: 'system'; code: 'start' | 'surrender' | 'forfeit'; actor?: PlayerIndex }
   | { kind: 'result'; winner: PlayerIndex; reason: MatchEndReason };
@@ -110,6 +123,15 @@ export type GameEvent =
     }
   | { type: 'vulnApplied'; source: PlayerIndex; target: PlayerIndex; amount: number; vulnAfter: number; absorbed: number }
   | { type: 'strengthGained'; player: PlayerIndex; amount: number; strengthAfter: number }
+  | { type: 'healed'; player: PlayerIndex; amount: number; hpAfter: number }
+  | { type: 'weakApplied'; source: PlayerIndex; target: PlayerIndex; amount: number; weakAfter: number }
+  | { type: 'weakTicked'; player: PlayerIndex; from: number; to: number }
+  | { type: 'selfDamaged'; player: PlayerIndex; amount: number; hpAfter: number; lethal: boolean }
+  | { type: 'energyGained'; player: PlayerIndex; amount: number; energyAfter: number }
+  | { type: 'wardShattered'; target: PlayerIndex; ward: Ward }
+  | { type: 'wardStolen'; from: PlayerIndex; to: PlayerIndex; ward: Ward }
+  | { type: 'vulnRemoved'; player: PlayerIndex; amount: number }
+  | { type: 'asideTicked'; player: PlayerIndex; kind: AsideKind; amount: number; roundsLeft: number; hpAfter: number; lethal: boolean }
   | { type: 'handDiscarded'; player: PlayerIndex; count: number }
   | { type: 'vulnTicked'; player: PlayerIndex; from: number; to: number }
   | { type: 'turnStart'; player: PlayerIndex; turn: number }
@@ -148,6 +170,7 @@ export interface PlayerView {
   maxEnergy: number;
   strength: number;
   vuln: number;
+  weak: number;
   /** Public poison status: damage taken at this player's turn start, ticks remaining. */
   poison: { amount: number; rounds: number };
   /** Only populated for the viewer's own seat. */

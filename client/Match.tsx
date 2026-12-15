@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefCallback } from 'react';
 import { CARDS, wardTotal } from '../shared/cards';
+import { ASIDE_DEFAULTS, asideHolderSeat } from '../shared/view';
 import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
 import { buildCardEl } from './cardDom';
@@ -98,6 +99,13 @@ function PlayerHudBlock({
         </div>
         <div className="hud-stats">
           <div className="char-name">{view.name}</div>
+          {(view.weak > 0 || view.vuln > 0 || view.strength > 0) && (
+            <div className="char-status" aria-label="Status effects">
+              {view.weak > 0 && <span className="status-chip status-chip--weak" title="Weak: attacks deal half damage">{view.weak} Weak</span>}
+              {view.vuln > 0 && <span className="status-chip status-chip--vuln" title="Vulnerable: attacks deal 150% damage">{view.vuln} Vulnerable</span>}
+              {view.strength > 0 && <span className="status-chip status-chip--str" title="Strength: bonus attack damage">+{view.strength} Str</span>}
+            </div>
+          )}
           <div className="hp-row">
             <svg className="hp-heart-badge" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
               <use href="#heart-icon" />
@@ -195,24 +203,19 @@ export function Match({
   // Cards physically lying in each side column: resolved asides plus queued asides
   // placed there during the current placement phase (they activate on End Turn).
   type SideItem = { uid: string; cardId: CardId; amount: number; rounds: number; queued: boolean; mine: boolean };
-  const ASIDE_TICKS: Record<string, number> = { venom: 2, regrowth: 3 };
-  const queuedAsideItem = (c: { uid: string; cardId: CardId }, mine: boolean): SideItem => ({
-    uid: c.uid,
-    cardId: c.cardId,
-    amount: 2,
-    rounds: ASIDE_TICKS[c.cardId] ?? 0,
-    queued: true,
-    mine,
-  });
+  const queuedAsideItem = (c: { uid: string; cardId: CardId }, mine: boolean): SideItem => {
+    const d = ASIDE_DEFAULTS[c.cardId] ?? { amount: 0, rounds: 0 };
+    return { uid: c.uid, cardId: c.cardId, amount: d.amount, rounds: d.rounds, queued: true, mine };
+  };
   const foeSideItems: SideItem[] = [
     ...foeView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: false })),
-    ...foeView.queuedAsides.filter(c => c.cardId === 'regrowth').map(c => queuedAsideItem(c, false)),
-    ...myView.queued.filter(c => c.cardId === 'venom').map(c => queuedAsideItem(c, true)),
+    ...foeView.queuedAsides.filter(c => asideHolderSeat(c.cardId, foeSeat) === foeSeat).map(c => queuedAsideItem(c, false)),
+    ...myView.queued.filter(c => CARDS[c.cardId].type === 'aside' && asideHolderSeat(c.cardId, me) === foeSeat).map(c => queuedAsideItem(c, true)),
   ];
   const selfSideItems: SideItem[] = [
     ...myView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: true })),
-    ...myView.queued.filter(c => c.cardId === 'regrowth').map(c => queuedAsideItem(c, true)),
-    ...foeView.queuedAsides.filter(c => c.cardId === 'venom').map(c => queuedAsideItem(c, false)),
+    ...myView.queued.filter(c => CARDS[c.cardId].type === 'aside' && asideHolderSeat(c.cardId, me) === me).map(c => queuedAsideItem(c, true)),
+    ...foeView.queuedAsides.filter(c => asideHolderSeat(c.cardId, foeSeat) === me).map(c => queuedAsideItem(c, false)),
   ];
   const renderSideItems = (items: SideItem[]) =>
     items.map(item => (
@@ -251,6 +254,7 @@ export function Match({
         foeView.hp,
         foeView.vuln,
         foeView.wards.map(w => w.hp),
+        myView.weak,
       ).hpLoss
     : 0;
 

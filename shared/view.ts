@@ -1,5 +1,5 @@
 import { CARDS } from './cards';
-import type { GameEvent, GameSnapshot, GameState, PlayerIndex, PlayerState, PlayerView } from './types';
+import type { CardId, GameEvent, GameSnapshot, GameState, PlayerIndex, PlayerState, PlayerView } from './types';
 
 export interface SnapshotMeta {
   seq: number;
@@ -17,9 +17,10 @@ function toPlayerView(p: PlayerState, own: boolean): PlayerView {
     maxEnergy: p.maxEnergy,
     strength: p.strength,
     vuln: p.vuln,
+    weak: p.weak,
     poison: {
-      amount: p.asides.filter(a => a.cardId === 'venom').reduce((sum, a) => sum + a.amount, 0),
-      rounds: p.asides.filter(a => a.cardId === 'venom').reduce((max, a) => Math.max(max, a.roundsLeft), 0),
+      amount: p.asides.filter(a => a.kind === 'poisonTarget').reduce((sum, a) => sum + a.amount, 0),
+      rounds: p.asides.filter(a => a.kind === 'poisonTarget').reduce((max, a) => Math.max(max, a.roundsLeft), 0),
     },
     // The opponent's hand is never sent — only how many cards they hold.
     hand: own ? p.hand.map(c => ({ uid: c.uid, cardId: c.cardId })) : [],
@@ -76,3 +77,21 @@ export function redactEventsFor(events: readonly GameEvent[], viewer: PlayerInde
     return ev;
   });
 }
+
+/** Which seat's side column a queued aside is shown on (poison/curseTarget -> foe, else owner). */
+export function asideHolderSeat(cardId: CardId, owner: PlayerIndex): PlayerIndex {
+  const foeKinds = new Set(['venom', 'venomstrike', 'doomstrike']);
+  return foeKinds.has(cardId) ? (owner === 0 ? 1 : 0) : owner;
+}
+
+/** Default (amount, rounds) for a queued aside card, for side-column pills before resolution. */
+export const ASIDE_DEFAULTS: Record<string, { amount: number; rounds: number }> = {
+  venom: { amount: 2, rounds: 2 },
+  regrowth: { amount: 2, rounds: 3 },
+  venomstrike: { amount: 3, rounds: 2 },
+  doomstrike: { amount: 3, rounds: 2 },
+  embercurse: { amount: 2, rounds: 3 },
+  thornbond: { amount: 1, rounds: 3 },
+  warbanner: { amount: 1, rounds: 2 },
+  echo: { amount: 0, rounds: 0 },
+};

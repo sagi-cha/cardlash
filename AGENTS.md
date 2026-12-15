@@ -16,7 +16,7 @@ resolves against exactly one HP + block pool.
 | Stack         | Vite + React + TypeScript client. `ws` server.                                                  |
 | Rules engine  | Pure, deterministic, no DOM/Node APIs. Lives in `shared/`, imported by the server.              |
 | RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
-| Deck          | Fixed 10-card starter in v1. Deckbuilding is v2.                                                |
+| Deck          | Fixed 30-card deck: one of each unique card (30-card pool). Deckbuilding is v2.                    |
 | Art           | CSS/SVG only. No image assets.                                                                  |
 | Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered/expired wards vanish). No "clash" zone. |
 
@@ -40,7 +40,7 @@ mockups/   standalone style explorations — not shipped
 
 ## Locked v1 rules (implemented in `shared/` + `server/`)
 
-- 50 HP, 3 energy, hand size 5, 10-card starter (3 Strike, 3 Defend, 1 Sunder, 1 Sharpen, 1 Venom, 1 Regrowth);
+- 50 HP, 3 energy, hand size 5, 30-card deck (one of each unique card);
   both players draw an opening hand of 5, seat 0 (host) acts first. At turn start the active player's hand is
   topped up to 5 (so seat 1 draws nothing on their first turn), energy refills, and their surviving wards
   expire back to discard.

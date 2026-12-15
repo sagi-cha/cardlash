@@ -5,7 +5,7 @@ block wards, status effects) but player vs player. Single target only — every 
 against exactly one HP + ward pool.
 
 - **50 HP, 3 energy, hand size 5**, 120s alternating turns (seat 0 / host moves first).
-- Fixed 10-card starter deck: 3 Strike, 3 Defend, 1 Sunder, 1 Sharpen, 1 Venom, 1 Regrowth.
+- Fixed 30-card deck: one copy of each of the 30 unique cards (Strike, Sunder, Defend, Sharpen, Venom, Regrowth + 24 wildcards).
 - Cards are **queued on the mat** during your turn (drag to place/reorder, drag back to take
   back) and only resolve, left-to-right, when you press End Turn. Your opponent sees card
   backs until then, and your foe's HP bar forecasts the damage your queue would deal.

@@ -37,6 +37,8 @@ interface CraftOptions {
   p1Hp?: number;
   p0Strength?: number;
   p1Strength?: number;
+  p0Weak?: number;
+  p1Weak?: number;
   p0Vuln?: number;
   p1Vuln?: number;
   p0Wards?: number[];
@@ -63,6 +65,8 @@ function craft(opts: CraftOptions = {}): GameState {
   if (opts.p1Strength != null) s.players[1].strength = opts.p1Strength;
   if (opts.p0Vuln != null) s.players[0].vuln = opts.p0Vuln;
   if (opts.p1Vuln != null) s.players[1].vuln = opts.p1Vuln;
+  if (opts.p0Weak != null) s.players[0].weak = opts.p0Weak;
+  if (opts.p1Weak != null) s.players[1].weak = opts.p1Weak;
   return s;
 }
 
@@ -120,8 +124,9 @@ function assertInvariants(state: GameState) {
       ...p.discard,
       ...p.wards.map(w => ({ uid: w.uid, cardId: w.cardId })),
     ];
-    expect(zones).toHaveLength(DECK_SIZE);
-    expect(new Set(zones.map(c => c.uid)).size).toBe(DECK_SIZE);
+    // Mirror Ward copies add an extra instance; originals must still each exist once.
+    expect(zones.length).toBeGreaterThanOrEqual(DECK_SIZE);
+    expect(new Set(zones.map(c => c.uid)).size).toBe(zones.length);
     for (const card of zones) expect(CARDS[card.cardId]).toBeDefined();
     expect(p.hp).toBeGreaterThanOrEqual(0);
     expect(p.hp).toBeLessThanOrEqual(p.maxHp);
@@ -129,6 +134,7 @@ function assertInvariants(state: GameState) {
     expect(p.energy).toBeLessThanOrEqual(p.maxEnergy);
     expect(p.vuln).toBeGreaterThanOrEqual(0);
     expect(p.strength).toBeGreaterThanOrEqual(0);
+    expect(p.weak).toBeGreaterThanOrEqual(0);
     for (const a of p.asides) expect(a.roundsLeft).toBeGreaterThan(0);
     for (const w of p.wards) {
       expect(w.hp).toBeGreaterThan(0);
@@ -550,14 +556,14 @@ describe('queue ordering, unplace, and aside cards', () => {
     expect(out.events.find(e => e.type === 'asidePlaced')).toMatchObject({
       player: 1,
       source: 0,
-      aside: { uid: venom.uid, cardId: 'venom', owner: 0, amount: 2, roundsLeft: 2 },
+      aside: { uid: venom.uid, cardId: 'venom', owner: 0, kind: 'poisonTarget', amount: 2, roundsLeft: 2 },
     });
     expect(out.events.find(e => e.type === 'poisonTicked')).toMatchObject({ player: 1, amount: 2, roundsLeft: 1, hpAfter: 48, lethal: false });
     expect(s.players[1].hp).toBe(48); // poison bypasses block entirely
     // (The crafted ward itself expired at p1's turn start, per the usual ward rule.)
     expect(out.events.some(e => e.type === 'wardsExpired' && e.player === 1)).toBe(true);
     expect(s.players[1].wards).toEqual([]);
-    expect(s.players[1].asides).toEqual([{ uid: venom.uid, cardId: 'venom', owner: 0, amount: 2, roundsLeft: 1 }]);
+    expect(s.players[1].asides).toEqual([{ uid: venom.uid, cardId: 'venom', owner: 0, kind: 'poisonTarget', amount: 2, roundsLeft: 1 }]);
     expect(s.log.find(e => e.kind === 'aside')).toEqual({ kind: 'aside', actor: 0, cardId: 'venom', target: 1, amount: 2, rounds: 2 });
 
     s = endTurn(s, 1).state; // p0 turn (no poison on p0)
@@ -588,8 +594,8 @@ describe('queue ordering, unplace, and aside cards', () => {
     expect(s.players[0].asides).toHaveLength(0); // not until resolution
     let out = endTurn(s, 0);
     s = out.state;
-    expect(out.events.find(e => e.type === 'asidePlaced')).toMatchObject({ player: 0, source: 0, aside: { uid: card.uid, cardId: 'regrowth', owner: 0, amount: 2, roundsLeft: 3 } });
-    expect(s.players[0].asides).toEqual([{ uid: card.uid, cardId: 'regrowth', owner: 0, amount: 2, roundsLeft: 3 }]);
+    expect(out.events.find(e => e.type === 'asidePlaced')).toMatchObject({ player: 0, source: 0, aside: { uid: card.uid, cardId: 'regrowth', owner: 0, kind: 'healSelf', amount: 2, roundsLeft: 3 } });
+    expect(s.players[0].asides).toEqual([{ uid: card.uid, cardId: 'regrowth', owner: 0, kind: 'healSelf', amount: 2, roundsLeft: 3 }]);
     expect(s.players[0].discard.some(c => c.uid === card.uid)).toBe(false);
     expect(s.log.find(e => e.kind === 'aside')).toEqual({ kind: 'aside', actor: 0, cardId: 'regrowth', target: 0, amount: 2, rounds: 3 });
 
@@ -702,5 +708,153 @@ describe('seed search helper sanity', () => {
     expect(handIds(s.players[0])).toContain('defend');
     expect(handIds(s.players[0])).toContain('strike');
     expect(otherPlayer(0)).toBe(1);
+  });
+});
+
+describe('30-card pool: new mechanics', () => {
+  it('deck is one copy of each of the 30 unique cards', () => {
+    expect(Object.keys(CARDS)).toHaveLength(30);
+    const s = createMatch({ seed: 42, names: ['A', 'B'] });
+    const all = [...s.players[0].hand, ...s.players[0].draw].map(c => c.cardId).sort();
+    expect(new Set(all).size).toBe(30);
+  });
+
+  it('Weak halves attack damage', () => {
+    const s = craft({ p0: ['strike'], p0Weak: 1 });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[1].hp).toBe(MAX_HP - 3);
+  });
+
+  it('Executioner hits harder into Vulnerable', () => {
+    const s1 = craft({ p0: ['executioner'] });
+    const plain = playAndResolve(s1, 0, s1.players[0].hand[0]);
+    expect(plain.state.players[1].hp).toBe(MAX_HP - 14);
+    const s2 = craft({ p0: ['executioner'], p1Vuln: 1 });
+    const out2 = playAndResolve(s2, 0, s2.players[0].hand[0]);
+    // (24) x 1.5 = 36
+    expect(out2.state.players[1].hp).toBe(MAX_HP - 36);
+  });
+
+  it('Cleave shatters the oldest enemy ward after damage', () => {
+    const s = craft({ p0: ['cleave'], p1Wards: [5, 9] });
+    // craft wards use maxHp 5; fix second ward maxHp for snapshot sanity
+    s.players[1].wards[1]!.maxHp = 9;
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    // Damage hits ward 5 -> 1 left, then cleave shatters it; turn passes so p1 beginTurn expires the 9 ward too.
+    expect(out.state.players[1].hp).toBe(MAX_HP);
+    expect(out.events.some(e => e.type === 'wardShattered')).toBe(true);
+  });
+
+  it('Ruin shatters every enemy ward', () => {
+    const s = craft({ p0: ['ruin'], p1Wards: [5, 5] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.events.filter(e => e.type === 'wardShattered')).toHaveLength(2);
+  });
+
+  it('Flurry hits three times', () => {
+    const s = craft({ p0: ['flurry'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[1].hp).toBe(MAX_HP - 6);
+  });
+
+  it('Bloodletting trades HP for energy and a kept draw', () => {
+    const s = craft({ p0: ['bloodletting'], p0Hp: 40 });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].hp).toBe(37);
+    // Drawn during resolution stays in hand (not discarded at end of turn).
+    expect(out.state.players[0].hand.length).toBeGreaterThan(0);
+  });
+
+  it('Tonic heals and cleanses Vulnerable', () => {
+    const s = craft({ p0: ['tonic'], p0Hp: 40, p0Vuln: 2 });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].hp).toBe(45);
+    expect(out.state.players[0].vuln).toBe(0);
+  });
+
+  it('Pilfer steals the oldest enemy ward', () => {
+    const s = craft({ p0: ['pilfer'], p1Wards: [7] });
+    s.players[1].wards[0]!.maxHp = 7;
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.events.some(e => e.type === 'wardStolen')).toBe(true);
+    expect(out.state.players[0].wards.some(w => w.hp === 7)).toBe(true);
+  });
+
+  it('Sap applies Weak', () => {
+    const s = craft({ p0: ['sap'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[1].weak).toBe(2);
+  });
+
+  it('Lunge damages and self-Vulnerables', () => {
+    const s = craft({ p0: ['lunge'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[1].hp).toBe(MAX_HP - 9);
+    expect(out.state.players[0].vuln).toBeGreaterThan(0);
+  });
+
+  it('Venomstrike poisons on top of damage', () => {
+    const s = craft({ p0: ['venomstrike'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    // 5 damage, then poison ticks at p1 turn start for 3 (bypassing) -> 42
+    expect(out.state.players[1].hp).toBe(MAX_HP - 8);
+    expect(out.state.players[1].asides.some(a => a.kind === 'poisonTarget')).toBe(true);
+  });
+
+  it('Doomstrike curses the enemy', () => {
+    const s = craft({ p0: ['doomstrike'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[1].asides.some(a => a.kind === 'curseTarget')).toBe(true);
+  });
+
+  it('Ember Curse hurts then empowers its caster', () => {
+    const s = craft({ p0: ['embercurse'], p0Hp: 40 });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].asides.some(a => a.kind === 'curseSelf')).toBe(true);
+    // p0 turn start next round: -2 HP, +1 energy (energy observable on p0 turn)
+    const s2 = endTurn(out.state, 1).state; // p1 ends -> p0 begins: tick + energy bonus
+    expect(s2.players[0].hp).toBe(38);
+    expect(s2.players[0].energy).toBe(4);
+  });
+
+  it('War Banner grants Strength over time', () => {
+    const s = craft({ p0: ['warbanner'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    const s2 = endTurn(out.state, 1).state; // back to p0: +1 Strength tick
+    expect(s2.players[0].strength).toBe(1);
+  });
+
+  it('Thornbond reflects when wards absorb', () => {
+    // Resolve thornbond on p0 turn first:
+    const s0 = craft({ p0: ['thornbond'] });
+    const placed = playAndResolve(s0, 0, s0.players[0].hand[0]);
+    // Now p1 attacks into a fresh ward on p0:
+    const s2 = placed.state;
+    s2.players[0].wards.push({ uid: 'tw1', cardId: 'defend', hp: 9, maxHp: 9 });
+    s2.players[1].hand = [{ uid: 'atk1', cardId: 'strike' }];
+    s2.active = 1;
+    s2.players[1].energy = 3;
+    const p1hp = s2.players[1].hp;
+    const out = playAndResolve(s2, 1, s2.players[1].hand[0]);
+    expect(out.state.players[1].hp).toBe(p1hp - 1);
+  });
+
+  it('Echo repeats the last aside effect', () => {
+    let s = craft({ p0: ['venom', 'echo'] });
+    const venom = s.players[0].hand.find(c => c.cardId === 'venom')!;
+    const echo = s.players[0].hand.find(c => c.cardId === 'echo')!;
+    s = place(s, 0, venom).state;
+    s = place(s, 0, echo).state;
+    const out = endTurn(s, 0);
+    const poisons = out.state.players[1].asides.filter(a => a.kind === 'poisonTarget');
+    expect(poisons.length).toBe(2);
+  });
+
+  it('Mirror Ward duplicates the newest ward without losing the original', () => {
+    const s = craft({ p0: ['mirrorward'], p0Wards: [6] });
+    s.players[0].wards[0]!.maxHp = 6;
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].wards).toHaveLength(2);
+    assertInvariants(out.state);
   });
 });

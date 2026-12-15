@@ -1,4 +1,5 @@
 import { CARDS } from '../shared/cards';
+import { asideHolderSeat } from '../shared/view';
 import type { CardInstance, GameEvent, GameSnapshot, PlayerIndex } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
 import {
@@ -121,13 +122,25 @@ function asideSlotPoint(dom: ArenaDom, side: Side, idx: number): Point {
 function sideItemCount(shown: GameSnapshot, rowSeat: PlayerIndex): number {
   const other = rowSeat === 0 ? 1 : 0;
   const queuedHere =
-    shown.players[rowSeat].queuedAsides.filter(a => a.cardId === 'regrowth').length +
-    shown.players[other].queuedAsides.filter(a => a.cardId === 'venom').length;
+    shown.players[rowSeat].queuedAsides.filter(a => asideHolderSeat(a.cardId, rowSeat) === rowSeat).length +
+    shown.players[other].queuedAsides.filter(a => asideHolderSeat(a.cardId, other) === rowSeat).length;
   return shown.players[rowSeat].asides.length + queuedHere;
 }
 
 function asideSeatFor(card: CardInstance, player: PlayerIndex): PlayerIndex {
-  return card.cardId === 'venom' ? (player === 0 ? 1 : 0) : player;
+  return asideHolderSeat(card.cardId, player);
+}
+
+/** Human label for an aside tick float. */
+function asideTickLabel(kind: string): string {
+  switch (kind) {
+    case 'curseSelf': return 'CURSED!';
+    case 'curseTarget': return 'CURSED!';
+    case 'thornsSelf': return 'THORNS';
+    case 'strengthSelf': return 'STRENGTH';
+    case 'healSelf': return 'HEALED';
+    default: return 'POISONED';
+  }
 }
 
 function asideEl(dom: ArenaDom, side: Side, uid: string): HTMLElement | null {
@@ -278,7 +291,7 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
         if (ev.cardType === 'aside') {
           // The card has been lying on the side since placement; activation is a short
           // settle-in hop from its side slot (no shatter, no trip through the field).
-          const rowSeat = ev.card.cardId === 'venom' ? targetSeat : ev.player;
+          const rowSeat = asideSeatFor(ev.card, ev.player);
           const idx = asidePlacedCount.get(rowSeat) ?? 0;
           asidePlacedCount.set(rowSeat, idx + 1);
           const target = asideSlotPoint(dom, sideOf(ctx, rowSeat), idx);
@@ -361,9 +374,9 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
         spawnRing(dom.fx, target, { color: '#7fe0a0', from: 0.4, to: 1.2, size: 110, duration: 320, border: 2 });
         floatText(
           dom.fx,
-          ev.aside.cardId === 'venom' ? 'POISONED' : 'REGROWTH',
+          asideTickLabel(ev.aside.kind),
           anchor(dom, side, 'hp'),
-          ev.aside.cardId === 'venom' ? 'float--poison' : 'float--heal',
+          ev.aside.kind === 'healSelf' ? 'float--heal' : ev.aside.kind === 'strengthSelf' ? 'float--buff' : 'float--poison',
           850,
           6,
         );
@@ -385,6 +398,74 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
           );
         }
         await sleep(180);
+        break;
+      }
+
+      case 'healed': {
+        const side = sideOf(ctx, ev.player);
+        if (ev.amount > 0) floatText(dom.fx, `+${ev.amount}`, anchor(dom, side, 'hp'), 'float--heal', 850);
+        await sleep(90);
+        break;
+      }
+
+      case 'weakApplied': {
+        const side = sideOf(ctx, ev.target);
+        floatText(dom.fx, `${ev.amount} WEAK`, anchor(dom, side, 'hp'), 'float--debuff', 950, 10);
+        spawnRing(dom.fx, anchor(dom, side, 'hp'), { color: '#b48ef0', from: 0.35, to: 1.0, size: 150, duration: 340, border: 2 });
+        await sleep(110);
+        break;
+      }
+
+      case 'weakTicked':
+        await sleep(60);
+        break;
+
+      case 'selfDamaged': {
+        const side = sideOf(ctx, ev.player);
+        const hudEl = side === 'foe' ? dom.foeHud : dom.selfHud;
+        shake(hudEl, 8, 300);
+        floatText(dom.fx, `-${ev.amount}`, anchor(dom, side, 'hp'), ev.player === me ? 'float--dmg' : 'float--buff', 900);
+        await sleep(120);
+        break;
+      }
+
+      case 'energyGained': {
+        const side = sideOf(ctx, ev.player);
+        floatText(dom.fx, `+${ev.amount} ENERGY`, anchor(dom, side, 'hud'), 'float--buff', 900);
+        await sleep(90);
+        break;
+      }
+
+      case 'wardShattered': {
+        const side = sideOf(ctx, ev.target);
+        floatText(dom.fx, 'SHATTERED', anchor(dom, side, 'wards'), 'float--block', 850);
+        spawnRing(dom.fx, anchor(dom, side, 'wards'), { color: '#ffd9d2', from: 0.4, to: 1.3, size: 170, duration: 380, border: 3 });
+        await sleep(150);
+        break;
+      }
+
+      case 'wardStolen': {
+        const side = sideOf(ctx, ev.to);
+        floatText(dom.fx, 'PILFERED', anchor(dom, side, 'wards'), 'float--block', 850);
+        spawnRing(dom.fx, anchor(dom, side, 'wards'), { color: '#8fc6ff', from: 0.4, to: 1.3, size: 170, duration: 380, border: 3 });
+        await sleep(150);
+        break;
+      }
+
+      case 'vulnRemoved': {
+        const side = sideOf(ctx, ev.player);
+        floatText(dom.fx, 'CURED', anchor(dom, side, 'hp'), 'float--heal', 850);
+        await sleep(90);
+        break;
+      }
+
+      case 'asideTicked': {
+        const side = sideOf(ctx, ev.player);
+        const cls = ev.kind === 'healSelf' ? 'float--heal' : ev.kind === 'strengthSelf' || ev.kind === 'thornsSelf' ? 'float--buff' : 'float--poison';
+        const txt = ev.kind === 'healSelf' || ev.kind === 'strengthSelf' ? `+${ev.amount}` : `-${ev.amount}`;
+        floatText(dom.fx, txt, anchor(dom, side, 'hp'), cls, 900);
+        if (ev.lethal) shake(side === 'foe' ? dom.foeHud : dom.selfHud, 10, 360);
+        await sleep(120);
         break;
       }
 

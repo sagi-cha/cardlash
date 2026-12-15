@@ -32,7 +32,7 @@ export function formatLog(entries: readonly LogEntry[], names: readonly [string,
           node: (
             <>
               <b>{nameOf(names, entry.actor)}:</b> {card.name} — {entry.damage} damage
-              {entry.vuln != null ? ` + ${entry.vuln} Vulnerable` : ''}
+              {entry.vuln != null ? ` + ${entry.vuln} Vulnerable` : ''}{entry.weak != null ? ` + ${entry.weak} Weak` : ''}
             </>
           ),
         };
@@ -45,7 +45,11 @@ export function formatLog(entries: readonly LogEntry[], names: readonly [string,
           foe: entry.actor !== me,
           node: (
             <>
-              <b>{nameOf(names, entry.actor)}:</b> {card.name} — {entry.ward} Block ward
+              <b>{nameOf(names, entry.actor)}:</b> {card.name}
+              {entry.ward > 0 ? ` — ${entry.ward} Block ward` : ''}
+              {entry.healed ? ` — healed ${entry.healed} HP` : ''}
+              {entry.drawn ? ` — drew ${entry.drawn} card${entry.drawn === 1 ? '' : 's'}` : ''}
+              {entry.stolen ? ` — stole ${entry.stolen} Block` : ''}
             </>
           ),
         };
@@ -58,7 +62,7 @@ export function formatLog(entries: readonly LogEntry[], names: readonly [string,
           foe: entry.actor !== me,
           node: (
             <>
-              <b>{nameOf(names, entry.actor)}:</b> {card.name} — +{entry.strength} Strength
+              <b>{nameOf(names, entry.actor)}:</b> {card.name} — +{entry.strength} Strength{entry.drawn ? `, drew ${entry.drawn}` : ''}
             </>
           ),
         };

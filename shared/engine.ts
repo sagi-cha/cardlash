@@ -2,6 +2,8 @@ import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, STARTER_DECK, type CardContext, t
 import { shuffleWithRng } from './rng';
 import type {
   ActionResult,
+  Aside,
+  AsideKind,
   CardInstance,
   GameAction,
   GameEvent,
@@ -26,6 +28,8 @@ function newPlayer(name: string): PlayerState {
     maxEnergy: MAX_ENERGY,
     strength: 0,
     vuln: 0,
+    weak: 0,
+    lastAside: null,
     hand: [],
     queued: [],
     asides: [],
@@ -46,6 +50,7 @@ function clonePlayer(p: PlayerState): PlayerState {
     discard: p.discard.map(c => ({ ...c })),
     wards: p.wards.map(w => ({ ...w })),
     turnPlays: p.turnPlays.slice(),
+    lastAside: p.lastAside ? { ...p.lastAside } : null,
   };
 }
 
@@ -144,7 +149,9 @@ function dealDamage(
 ): DamageResult {
   const src = state.players[source];
   const t = state.players[target];
-  const raw = base + src.strength;
+  let raw = base + src.strength;
+  // Weak attackers deal half damage (floor), before Vulnerable multiplier.
+  if (src.weak > 0 && raw > 0) raw = Math.floor(raw / 2);
   const amount = t.vuln > 0 ? Math.floor(raw * 1.5) : raw;
 
   let remaining = amount;
@@ -189,6 +196,16 @@ function dealDamage(
     hpAfter: t.hp,
     lethal,
   });
+  // Thornbond: if wards absorbed any of this hit, the attacker takes thorn damage (bypasses wards).
+  if (absorbed > 0 && !lethal && state.status === 'playing') {
+    const thorns = t.asides.filter(a => a.kind === 'thornsSelf');
+    for (const thorn of thorns) {
+      const foe = state.players[source];
+      foe.hp = Math.max(0, foe.hp - thorn.amount);
+      events.push({ type: 'selfDamaged', player: source, amount: thorn.amount, hpAfter: foe.hp, lethal: foe.hp <= 0 });
+      if (foe.hp <= 0) { finishMatch(state, target, 'hp', events); break; }
+    }
+  }
   return { amount, absorbed, hpLoss, lethal };
 }
 
@@ -201,55 +218,59 @@ function finishMatch(state: GameState, winner: PlayerIndex, reason: MatchEndReas
   pushLog(state, { kind: 'result', winner, reason });
 }
 
-/**
- * Venom asides sitting beside this player tick at their turn start, bypassing wards.
- * Each venom aside deals its amount once, counts down, and expires back to its owner's discard.
- * Returns true if a tick ended the match.
- */
-function tickPoison(state: GameState, player: PlayerIndex, events: GameEvent[]): boolean {
-  const p = state.players[player];
-  for (const aside of [...p.asides]) {
-    if (aside.cardId !== 'venom') continue;
-    p.hp = Math.max(0, p.hp - aside.amount);
-    aside.roundsLeft -= 1;
-    const lethal = p.hp <= 0;
-    events.push({
-      type: 'poisonTicked',
-      player,
-      amount: aside.amount,
-      roundsLeft: Math.max(0, aside.roundsLeft),
-      hpAfter: p.hp,
-      lethal,
-    });
-    if (aside.roundsLeft <= 0) {
-      p.asides = p.asides.filter(a => a !== aside);
-      state.players[aside.owner].discard.push({ uid: aside.uid, cardId: aside.cardId });
-      events.push({ type: 'asideExpired', player, aside: { ...aside, roundsLeft: 0 } });
-    }
-    if (lethal) {
-      finishMatch(state, otherPlayer(player), 'hp', events);
-      return true;
-    }
-  }
-  return false;
+function expireAside(state: GameState, holder: PlayerIndex, aside: Aside, events: GameEvent[]): void {
+  state.players[holder].asides = state.players[holder].asides.filter(a => a !== aside);
+  state.players[aside.owner].discard.push({ uid: aside.uid, cardId: aside.cardId });
+  events.push({ type: 'asideExpired', player: holder, aside: { ...aside, roundsLeft: 0 } });
 }
 
-/** Regrowth asides heal their owner at the start of the owner's turn, then count down. */
-function tickAsides(state: GameState, player: PlayerIndex, events: GameEvent[]): void {
+/** Tick beside-player asides at turn start: poison/curse damage first, then heals/buffs. */
+function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[]): boolean {
   const p = state.players[player];
-  for (const aside of [...p.asides]) {
-    if (aside.cardId !== 'regrowth') continue;
-    const healed = Math.min(aside.amount, p.maxHp - p.hp);
-    p.hp += healed;
+  const rank = (k: AsideKind): number => (k === 'poisonTarget' || k === 'curseTarget' || k === 'curseSelf' ? 0 : 1);
+  const ordered = [...p.asides].sort((a, b) => rank(a.kind) - rank(b.kind));
+  for (const aside of ordered) {
+    if (!state.players[player].asides.includes(aside)) continue;
+    const kind = aside.kind;
     aside.roundsLeft -= 1;
-    events.push({ type: 'regrowthTicked', player, amount: healed, roundsLeft: Math.max(0, aside.roundsLeft), hpAfter: p.hp });
-    if (aside.roundsLeft <= 0) {
-      p.asides = p.asides.filter(a => a !== aside);
-      // A spent aside card goes to its owner's discard pile.
-      p.discard.push({ uid: aside.uid, cardId: aside.cardId });
-      events.push({ type: 'asideExpired', player, aside: { ...aside, roundsLeft: 0 } });
+    const roundsLeft = Math.max(0, aside.roundsLeft);
+    if (kind === 'poisonTarget' || kind === 'curseTarget' || kind === 'curseSelf') {
+      p.hp = Math.max(0, p.hp - aside.amount);
+      const lethal = p.hp <= 0;
+      if (kind === 'poisonTarget') {
+        events.push({ type: 'poisonTicked', player, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal });
+      } else {
+        events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal });
+      }
+      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      if (lethal) {
+        finishMatch(state, otherPlayer(player), 'hp', events);
+        return true;
+      }
+      continue;
     }
+    if (kind === 'healSelf') {
+      const healed = Math.min(aside.amount, p.maxHp - p.hp);
+      p.hp += healed;
+      if (aside.cardId === 'regrowth') {
+        events.push({ type: 'regrowthTicked', player, amount: healed, roundsLeft, hpAfter: p.hp });
+      } else {
+        events.push({ type: 'asideTicked', player, kind, amount: healed, roundsLeft, hpAfter: p.hp, lethal: false });
+      }
+      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      continue;
+    }
+    if (kind === 'strengthSelf') {
+      p.strength += aside.amount;
+      events.push({ type: 'strengthGained', player, amount: aside.amount, strengthAfter: p.strength });
+      events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
+      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      continue;
+    }
+    events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
+    if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
   }
+  return false;
 }
 
 /** Start `player`'s turn: expire old wards, tick poison/asides, refill energy, draw to a full hand. */
@@ -267,10 +288,15 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
     p.wards = [];
     events.push({ type: 'wardsExpired', player, wards: expired });
   }
-  // Poison strikes before anything else can save the afflicted player this turn.
-  if (tickPoison(state, player, events)) return;
-  tickAsides(state, player, events);
+  // Poison/curse strikes before anything else can save the afflicted player this turn.
+  if (tickAsidesFor(state, player, events)) return;
   p.energy = p.maxEnergy;
+  // Ember Curse: each active curseSelf aside grants +1 Energy this turn.
+  const curseBonus = p.asides.filter(a => a.kind === 'curseSelf').length;
+  if (curseBonus > 0) {
+    p.energy += curseBonus;
+    events.push({ type: 'energyGained', player, amount: curseBonus, energyAfter: p.energy });
+  }
   p.turnPlays = [];
   drawToHandSize(state, player, events);
 }
@@ -349,6 +375,24 @@ function reduceMoveQueued(
 }
 
 /** Resolve the front card of the mat queue (called on End Turn, in placement order). */
+function placeAside(
+  state: GameState,
+  holder: PlayerIndex,
+  cardUid: string,
+  cardId: CardInstance['cardId'],
+  owner: PlayerIndex,
+  amount: number,
+  rounds: number,
+  kind: AsideKind,
+  events: GameEvent[],
+): Aside {
+  const aside: Aside = { uid: cardUid, cardId, owner, kind, amount, roundsLeft: rounds };
+  state.players[holder].asides.push({ ...aside });
+  state.players[owner].lastAside = { kind, amount, rounds, onTarget: holder !== owner };
+  events.push({ type: 'asidePlaced', player: holder, source: owner, aside: { ...aside } });
+  return aside;
+}
+
 function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEvent[]): void {
   const p = state.players[side];
   const card = p.queued.shift();
@@ -368,20 +412,32 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
   const outcome: {
     damage: DamageResult | null;
     vulnAmount: number;
+    weakAmount: number;
     ward: Ward | null;
     wardAmount: number;
     strengthAmount: number;
+    healed: number;
+    drawn: number;
+    stolen: number;
     aside: { amount: number; rounds: number; onTarget: boolean } | null;
-  } = { damage: null, vulnAmount: 0, ward: null, wardAmount: 0, strengthAmount: 0, aside: null };
+  } = { damage: null, vulnAmount: 0, weakAmount: 0, ward: null, wardAmount: 0, strengthAmount: 0, healed: 0, drawn: 0, stolen: 0, aside: null };
 
   const ctx: CardContext = {
     self: side,
     target,
+    get selfHp() { return state.players[side].hp; },
+    get targetHp() { return state.players[target].hp; },
+    get targetVuln() { return state.players[target].vuln; },
+    get targetWardCount() { return state.players[target].wards.length; },
+    get selfWardCount() { return state.players[side].wards.length; },
+    get cardsPlayedThisTurn() { return state.players[side].turnPlays.length; },
+
     dealDamage(amount: number): DamageResult {
       const res = dealDamage(state, side, target, amount, events);
       outcome.damage = res;
       return res;
     },
+
     leaveWard(amount: number): void {
       const ward: Ward = { uid: card.uid, cardId: card.cardId, hp: amount, maxHp: amount };
       state.players[side].wards.push(ward);
@@ -389,6 +445,7 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
       outcome.wardAmount = amount;
       events.push({ type: 'wardPlaced', player: side, ward: { ...ward } });
     },
+
     applyVulnerable(amount: number): void {
       const t = state.players[target];
       t.vuln += amount;
@@ -402,33 +459,149 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
         absorbed: outcome.damage ? outcome.damage.absorbed : 0,
       });
     },
+
+    applyWeak(amount: number): void {
+      const t = state.players[target];
+      t.weak += amount;
+      outcome.weakAmount = amount;
+      events.push({ type: 'weakApplied', source: side, target, amount, weakAfter: t.weak });
+    },
+
+    applyVulnerableToSelf(amount: number): void {
+      const s = state.players[side];
+      s.vuln += amount;
+      events.push({ type: 'vulnApplied', source: side, target: side, amount, vulnAfter: s.vuln, absorbed: 0 });
+    },
+
+    removeVulnerable(): void {
+      const s = state.players[side];
+      const removed = s.vuln;
+      s.vuln = 0;
+      if (removed > 0) events.push({ type: 'vulnRemoved', player: side, amount: removed });
+    },
+
     gainStrength(amount: number): void {
       const s = state.players[side];
       s.strength += amount;
       outcome.strengthAmount = amount;
       events.push({ type: 'strengthGained', player: side, amount, strengthAfter: s.strength });
     },
-    poisonAside(amount: number, rounds: number): void {
-      // The venom card itself lives beside the victim until it expires.
-      const aside = { uid: card.uid, cardId: card.cardId, owner: side, amount, roundsLeft: rounds };
-      state.players[target].asides.push({ ...aside });
-      outcome.aside = { amount, rounds, onTarget: true };
-      events.push({ type: 'asidePlaced', player: target, source: side, aside: { ...aside } });
+
+    healSelf(amount: number): number {
+      const s = state.players[side];
+      const healed = Math.min(amount, s.maxHp - s.hp);
+      s.hp += healed;
+      outcome.healed += healed;
+      events.push({ type: 'healed', player: side, amount: healed, hpAfter: s.hp });
+      return healed;
     },
-    leaveAside(amount: number, rounds: number): void {
-      const aside = { uid: card.uid, cardId: card.cardId, owner: side, amount, roundsLeft: rounds };
-      state.players[side].asides.push({ ...aside });
+
+    healTarget(amount: number): number {
+      const t = state.players[target];
+      const healed = Math.min(amount, t.maxHp - t.hp);
+      t.hp += healed;
+      events.push({ type: 'healed', player: target, amount: healed, hpAfter: t.hp });
+      return healed;
+    },
+
+    loseHpSelf(amount: number): DamageResult {
+      const s = state.players[side];
+      const loss = Math.min(amount, s.hp);
+      s.hp -= loss;
+      const lethal = s.hp <= 0;
+      events.push({ type: 'selfDamaged', player: side, amount: loss, hpAfter: s.hp, lethal });
+      outcome.damage = { amount: loss, absorbed: 0, hpLoss: loss, lethal };
+      return outcome.damage;
+    },
+
+    drawCards(amount: number): number {
+      const drawn = drawCards(state, side, amount, events);
+      outcome.drawn += drawn.length;
+      return drawn.length;
+    },
+
+    gainEnergy(amount: number): void {
+      const s = state.players[side];
+      s.energy += amount;
+      events.push({ type: 'energyGained', player: side, amount, energyAfter: s.energy });
+    },
+
+    shatterOldestWard(): number {
+      const t = state.players[target];
+      const ward = t.wards.shift();
+      if (!ward) return 0;
+      t.discard.push({ uid: ward.uid, cardId: ward.cardId });
+      events.push({ type: 'wardShattered', target, ward: { ...ward } });
+      outcome.stolen = ward.hp;
+      return ward.hp;
+    },
+
+    stealOldestWard(): number {
+      const t = state.players[target];
+      const ward = t.wards.shift();
+      if (!ward) return 0;
+      const mine: Ward = { ...ward };
+      state.players[side].wards.push(mine);
+      outcome.stolen = ward.hp;
+      outcome.ward = { ...mine };
+      outcome.wardAmount = ward.hp;
+      events.push({ type: 'wardStolen', from: target, to: side, ward: { ...mine } });
+      return ward.hp;
+    },
+
+    duplicateNewestWard(): number {
+      const s = state.players[side];
+      const newest = s.wards[s.wards.length - 1];
+      if (!newest) return 0;
+      const copy: Ward = {
+        uid: `c${state.nextUid++}`,
+        cardId: card.cardId,
+        hp: newest.hp,
+        maxHp: newest.maxHp,
+      };
+      s.wards.push(copy);
+      outcome.ward = { ...copy };
+      outcome.wardAmount = copy.hp;
+      events.push({ type: 'wardPlaced', player: side, ward: { ...copy } });
+      return copy.hp;
+    },
+
+    poisonAside(amount: number, rounds: number, kind: AsideKind = 'poisonTarget'): void {
+      placeAside(state, target, card.uid, card.cardId, side, amount, rounds, kind, events);
+      outcome.aside = { amount, rounds, onTarget: true };
+    },
+
+    leaveAside(amount: number, rounds: number, kind: AsideKind = 'healSelf'): void {
+      placeAside(state, side, card.uid, card.cardId, side, amount, rounds, kind, events);
       outcome.aside = { amount, rounds, onTarget: false };
-      events.push({ type: 'asidePlaced', player: side, source: side, aside: { ...aside } });
+    },
+
+    leaveAsideOnTarget(amount: number, rounds: number, kind: AsideKind): void {
+      placeAside(state, target, card.uid, card.cardId, side, amount, rounds, kind, events);
+      outcome.aside = { amount, rounds, onTarget: true };
+    },
+
+    echoLastAside(): boolean {
+      const last = state.players[side].lastAside;
+      if (!last) return false;
+      const holder = last.onTarget ? target : side;
+      placeAside(state, holder, card.uid, card.cardId, side, last.amount, last.rounds, last.kind, events);
+      outcome.aside = { amount: last.amount, rounds: last.rounds, onTarget: last.onTarget };
+      return true;
     },
   };
 
   def.play(ctx);
 
-  // Defense cards live on as wards and aside cards live on beside their owner (their card
-  // instance returns to discard when the ward/aside leaves play). Every other resolved card
-  // is spent to its owner's discard pile now.
-  if (!outcome.ward && !outcome.aside) {
+  // Ward cards (Defend & kin, Pilfer, Mirror copies) live on as wards; aside cards live beside
+  // their holder. Every other resolved card is spent to its owner's discard now.
+  // Note: outcome.ward is set by leaveWard/steal/duplicate; outcome.aside by aside placements.
+  // A card that both wards and does more (Hearthfire) still lives on as its ward.
+  if (def.type === 'aside' && outcome.aside) {
+    // stays as aside; do not discard
+  } else if (outcome.ward) {
+    // stays as ward; do not discard
+  } else {
     p.discard.push({ uid: card.uid, cardId: card.cardId });
   }
 
@@ -439,11 +612,35 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
       cardId: def.id,
       damage: outcome.damage ? outcome.damage.amount : 0,
       vuln: outcome.vulnAmount > 0 ? outcome.vulnAmount : null,
+      weak: outcome.weakAmount > 0 ? outcome.weakAmount : null,
     });
-  } else if (outcome.ward) {
-    pushLog(state, { kind: 'skill', actor: side, cardId: def.id, ward: outcome.wardAmount });
+  } else if (outcome.aside && def.type === 'aside') {
+    pushLog(state, {
+      kind: 'aside',
+      actor: side,
+      cardId: def.id,
+      target: outcome.aside.onTarget ? target : side,
+      amount: outcome.aside.amount,
+      rounds: outcome.aside.rounds,
+    });
+  } else if (outcome.ward || outcome.healed > 0 || outcome.drawn > 0 || outcome.stolen > 0 || outcome.weakAmount > 0) {
+    pushLog(state, {
+      kind: 'skill',
+      actor: side,
+      cardId: def.id,
+      ward: outcome.wardAmount,
+      ...(outcome.healed > 0 ? { healed: outcome.healed } : {}),
+      ...(outcome.drawn > 0 ? { drawn: outcome.drawn } : {}),
+      ...(outcome.stolen > 0 ? { stolen: outcome.stolen } : {}),
+    });
   } else if (outcome.strengthAmount > 0) {
-    pushLog(state, { kind: 'power', actor: side, cardId: def.id, strength: outcome.strengthAmount });
+    pushLog(state, {
+      kind: 'power',
+      actor: side,
+      cardId: def.id,
+      strength: outcome.strengthAmount,
+      ...(outcome.drawn > 0 ? { drawn: outcome.drawn } : {}),
+    });
   } else if (outcome.aside) {
     pushLog(state, {
       kind: 'aside',
@@ -455,10 +652,14 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
     });
   }
 
-  if (state.players[target].hp <= 0) {
+  if (state.players[target].hp <= 0 && state.status === 'playing') {
     finishMatch(state, side, 'hp', events);
   }
+  if (state.players[side].hp <= 0 && state.status === 'playing') {
+    finishMatch(state, target, 'hp', events);
+  }
 }
+
 
 /**
  * Apply one action to the game state. Pure: never mutates the input state.
@@ -488,22 +689,29 @@ export function applyAction(prev: GameState, action: GameAction): ActionResult {
       const side = action.side;
       if (state.status !== 'playing') return fail('GAME_OVER', 'The duel is already over.');
       if (state.active !== side) return fail('NOT_ACTIVE', 'It is not your turn.');
+      // Cards drawn during resolution stay in hand; only pre-resolution hand cards discard.
+      const preResolutionHandUids = new Set(state.players[side].hand.map(c => c.uid));
       // Resolve every queued card in placement order before the turn passes.
       while (state.players[side].queued.length > 0 && state.status === 'playing') {
         resolveQueuedCard(state, side, events);
       }
       if (state.status !== 'playing') return { ok: true, state, events };
       const p = state.players[side];
-      // Discard whatever is left in hand.
-      const count = p.hand.length;
-      p.discard.push(...p.hand.map(c => ({ ...c })));
-      p.hand = [];
-      events.push({ type: 'handDiscarded', player: side, count });
+      const toDiscard = p.hand.filter(c => preResolutionHandUids.has(c.uid));
+      const kept = p.hand.filter(c => !preResolutionHandUids.has(c.uid));
+      p.discard.push(...toDiscard.map(c => ({ ...c })));
+      p.hand = kept;
+      events.push({ type: 'handDiscarded', player: side, count: toDiscard.length });
       // Vulnerable ticks down at the end of the afflicted player's own turn.
       if (p.vuln > 0) {
         const from = p.vuln;
         p.vuln = Math.max(0, from - 1);
         events.push({ type: 'vulnTicked', player: side, from, to: p.vuln });
+      }
+      if (p.weak > 0) {
+        const from = p.weak;
+        p.weak = Math.max(0, from - 1);
+        events.push({ type: 'weakTicked', player: side, from, to: p.weak });
       }
       beginTurn(state, otherPlayer(side), events);
       return { ok: true, state, events };

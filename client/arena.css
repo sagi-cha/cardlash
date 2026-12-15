@@ -668,3 +668,9 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .name-row .char-name{flex:none}
 .statuses{gap:5px}
 .status{font-size:11px; padding:3px 8px}
+
+.char-status{display:flex;gap:4px;margin-top:2px}
+.status-chip{font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 6px;border-radius:8px;border:1px solid}
+.status-chip--weak{color:#d6bcff;border-color:#8a6fd6;background:rgba(90,60,160,.35)}
+.status-chip--vuln{color:#ffb3a3;border-color:#c95f4a;background:rgba(160,60,40,.35)}
+.status-chip--str{color:#ffe9a8;border-color:#c99a3a;background:rgba(150,115,30,.35)}
