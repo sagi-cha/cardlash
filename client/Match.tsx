@@ -589,14 +589,15 @@ export function Match({
                 strokeLinejoin="round"
               />
               <line x1="713" y1="40" x2="713" y2="490" stroke="rgba(214, 178, 96, 0.10)" strokeWidth="1.5" strokeDasharray="7 10" />
-              {/* Corner flourishes: endpoints sit ON the gold border edges
-                  (side edge at y=94/434, top/bottom edge at x ends), so the
-                  arcs tuck inside the chamfered corners without crossing. */}
+              {/* Corner flourishes: true circular arcs (R=60) centered on each
+                  virtual corner where the border edges meet (TL 157,34 /
+                  TR 1293,34 / BL 60.5,494 / BR 1389.5,494). Endpoints lie on
+                  the side and top/bottom border edges. */}
               <g fill="none" stroke="rgba(218, 182, 98, 0.68)" strokeWidth="1.8" strokeLinecap="round">
-                <path d="M144,94 Q188,80 198,34" />
-                <path d="M1306,94 Q1262,80 1252,34" />
-                <path d="M73,434 Q119,448 114,494" />
-                <path d="M1377,434 Q1331,448 1336,494" />
+                <path d="M144.7,92.7 A60,60 0 0 0 217,34" />
+                <path d="M1305.3,92.7 A60,60 0 0 1 1233,34" />
+                <path d="M72.9,435.3 A60,60 0 0 1 120.5,494" />
+                <path d="M1377.1,435.3 A60,60 0 0 0 1329.5,494" />
               </g>
             </svg>
 
