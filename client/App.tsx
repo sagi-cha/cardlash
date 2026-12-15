@@ -3,6 +3,7 @@ import { ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ClientMessage, ServerMessage } from '../shared/protocol';
 import type { GameEvent, GameSnapshot } from '../shared/types';
 import { createArenaDom, type ArenaDom } from './arenaDom';
+import { buildDemoSnapshot, wantsDemo } from './demoSnapshot';
 import { playAdopted, playEvents } from './effects';
 import { Lobby, WaitingRoom } from './Lobby';
 import { Match } from './Match';
@@ -271,11 +272,13 @@ export function App() {
     }
   };
 
-  if (snapshot) {
+  // ?demo=1 wins over any live socket snapshot so QA captures are stable.
+  const demoSnap = wantsDemo() ? buildDemoSnapshot() : null;
+  if (snapshot || demoSnap) {
     return (
       <>
         <Match
-          snapshot={snapshot}
+          snapshot={demoSnap ?? snapshot!}
           dom={domRef.current}
           busy={busy}
           connection={status}

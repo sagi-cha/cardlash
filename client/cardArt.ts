@@ -137,7 +137,7 @@ export const CARD_DESC_HTML: Record<CardId, string> = {
   sunder: 'Deal <b>8</b> damage.<br>Apply <b>2 Vulnerable</b>.',
   defend: 'Leave a <b>5</b> Block ward on the table.',
   sharpen: 'Gain <b>2 Strength</b> for the rest of the duel.',
-  venom: 'Poison the enemy for <b>2 rounds</b>.<br><b>2</b> damage at their turn start.',
+  venom: 'Poison <b>2 rounds</b>.<br><b>2</b> damage at their turn start.',
   regrowth: 'Heal <b>2 HP</b> at your turn start for <b>3 rounds</b>.',
   cleave: 'Deal <b>4</b> damage.<br>Shatter enemy oldest ward.',
   executioner: 'Deal <b>14</b> damage.<br><b>+10</b> if enemy Vulnerable.',
@@ -160,7 +160,7 @@ export const CARD_DESC_HTML: Record<CardId, string> = {
   whetstone: 'Gain <b>1 Strength</b>.<br>Draw a card.',
   frenzy: 'Gain <b>2 Strength</b>.<br>You: <b>1 Vulnerable</b>.',
   embercurse: 'Curse: <b>-2 HP</b> x3 rounds.<br><b>+1 Energy</b> / turn.',
-  thornbond: 'Thorns <b>3 rounds</b>: attackers<br>lose <b>1 HP</b> vs your wards.',
+  thornbond: 'Thorns <b>3 rounds</b>.<br>Attackers lose <b>1 HP</b>.',
   warbanner: '<b>+1 Strength</b> at turn start<br>for <b>2 rounds</b>.',
   echo: 'Repeat your <b>last aside</b><br>effect fresh.',
 };

@@ -217,12 +217,37 @@ export function Match({
     ...myView.queued.filter(c => CARDS[c.cardId].type === 'aside' && asideHolderSeat(c.cardId, me) === me).map(c => queuedAsideItem(c, true)),
     ...foeView.queuedAsides.filter(c => asideHolderSeat(c.cardId, foeSeat) === me).map(c => queuedAsideItem(c, false)),
   ];
-  const renderSideItems = (items: SideItem[]) =>
-    items.map(item => (
-      <div className="aside-wrap" key={item.uid}>
+  const setPeeking = (uid: string, on: boolean) =>
+    setEnlargedUid(prev => {
+      if (on) return prev === uid ? prev : uid;
+      return prev === uid ? null : prev;
+    });
+  // Base mat-plane homographies (see arena.css). Extra cards step along
+  // the mat depth axis: foe steps down (+Y card space), self steps up.
+  const ASIDE_MAT_FOE =
+    'matrix3d(0.750095, 0, 0, 0, -0.129061, 0.738812, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)';
+  const ASIDE_MAT_SELF =
+    'matrix3d(0.865385, 0, 0, 0, 0.148985, 0.852869, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)';
+  const ASIDE_STEP = 56;
+  const renderSideItems = (items: SideItem[], side: 'foe' | 'self') =>
+    items.map((item, i) => (
+      <div
+        className={`aside-wrap${enlargedUid === item.uid ? ' is-peeking' : ''}`}
+        key={item.uid}
+        style={
+          {
+            transform: `${side === 'foe' ? ASIDE_MAT_FOE : ASIDE_MAT_SELF} translateY(${side === 'foe' ? i * ASIDE_STEP : -i * ASIDE_STEP}px)`,
+            zIndex: side === 'foe' ? i + 1 : items.length - i,
+          } as CSSProperties
+        }
+        onPointerEnter={() => setPeeking(item.uid, true)}
+        onPointerLeave={() => setPeeking(item.uid, false)}
+        onFocus={() => setPeeking(item.uid, true)}
+        onBlur={() => setPeeking(item.uid, false)}
+      >
         <CardView
           cardId={item.cardId}
-          className={`aside-card${item.queued ? ' is-queued' : ''}${enlargedUid === item.uid ? ' is-enlarged' : ''}`}
+          className={`aside-card${item.queued ? ' is-queued' : ''}`}
           uid={item.uid}
           style={{ '--card-w': `${ASIDE_W}px` } as CSSProperties}
           pillValue={item.amount}
@@ -245,6 +270,12 @@ export function Match({
         </span>
       </div>
     ));
+  // Arena-level upright peek for the hovered/tapped aside (outside the
+  // mat-plane wrap so it stays crisp); the flat card underneath dims.
+  const peekItem =
+    [...foeSideItems.map(i => ({ ...i, side: 'foe' as const })), ...selfSideItems.map(i => ({ ...i, side: 'self' as const }))].find(
+      i => i.uid === enlargedUid,
+    ) ?? null;
 
   // Predicted damage of my queued cards, shown hatched on the opponent's HP bar.
   const forecastLoss = !over
@@ -595,7 +626,7 @@ export function Match({
 
             <div className="table">
               <div className="aside-side aside-side--foe" ref={setRef<'foeAsides'>('foeAsides')}>
-                {renderSideItems(foeSideItems)}
+                {renderSideItems(foeSideItems, 'foe')}
               </div>
               <div className="zone zone--foe">
                 <div className="row" ref={setRef<'foeWards'>('foeWards')}>
@@ -640,8 +671,22 @@ export function Match({
                 ) : null}
               </div>
               <div className="aside-side aside-side--self" ref={setRef<'selfAsides'>('selfAsides')}>
-                {renderSideItems(selfSideItems)}
+                {renderSideItems(selfSideItems, 'self')}
               </div>
+              {peekItem && (
+                <div
+                  className={`aside-peek-fixed aside-peek-fixed--${peekItem.side}`}
+                  aria-hidden="true"
+                >
+                  <CardView
+                    cardId={peekItem.cardId}
+                    className="aside-card"
+                    uid={`${peekItem.uid}-peek`}
+                    style={{ '--card-w': '140px' } as CSSProperties}
+                    pillValue={peekItem.amount}
+                  />
+                </div>
+              )}
               <div className="zone zone--self">
                 <div className="row" ref={setRef<'selfWards'>('selfWards')}>
                   {myView.wards.map(w => (

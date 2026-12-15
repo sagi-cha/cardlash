@@ -410,7 +410,7 @@ export function createBackClone(fly: HTMLElement, destW: number, target: Point):
 
 export const QUEUE_W = 104;
 export const QUEUE_GAP = 10;
-export const ASIDE_W = 72;
+export const ASIDE_W = 104;
 
 /** Center of the i-th slot of a centered queue row holding `count` cards. */
 export function queueSlotCenter(rowCenter: Point, index: number, count: number): Point {
