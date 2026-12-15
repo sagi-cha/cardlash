@@ -2,11 +2,18 @@ import type { GameSnapshot, PlayerView } from '../shared/types';
 import type { CardId } from '../shared/types';
 
 /**
- * Static demo snapshot for visual QA (`?demo=1`). Bypasses the socket
- * entirely: renders the real Match screen with 6 active asides
- * (3 per side) so mat mapping / stacking / peek can be inspected without
- * playing scripted matches. Not shipped gameplay — App only uses it when
- * the `demo` query param is present.
+ * Static demo snapshots for visual QA (`?demo=1`, `?demo=2`, ...).
+ * Bypasses the socket entirely: renders the real Match screen in
+ * scripted states so every visual edge can be inspected without playing
+ * scripted matches. Not shipped gameplay — App only uses these when the
+ * `demo` query param is present.
+ *
+ * Scenarios:
+ *  1 (default) — my turn, 6 active asides, wards, forecast hatched bar,
+ *                hand with unaffordable + affordable cards, queued venomstrike.
+ *  2 — opponent's turn: opp hand backs, locked hand, queued backs on mat.
+ *  3 — surrendered / defeat overlay state (status over).
+ *  4 — victory overlay state + lethal HP (0 HP foe, big ward overflow).
  */
 function view(partial: Partial<PlayerView>): PlayerView {
   return {
@@ -34,19 +41,32 @@ function view(partial: Partial<PlayerView>): PlayerView {
 
 const inst = (uid: string, cardId: CardId) => ({ uid, cardId });
 
-export function buildDemoSnapshot(): GameSnapshot {
+function snap(partial: Partial<GameSnapshot>, players: [PlayerView, PlayerView]): GameSnapshot {
   const now = Date.now();
-  // Viewer is seat 0 (TRZYNU). Seat 1 (KAEL) is the opponent.
-  // Foe side (top-left, asides affecting the viewer): viewer's venom +
-  // doomstrike curse sitting beside the victim (KAEL's asides list).
-  // Self side (bottom-right, asides affecting KAEL... no: beside viewer):
-  // viewer's regrowth + thornbond + warbanner. Plus KAEL's regrowth beside
-  // KAEL also lands on the foe side. Total 6 active asides (3 + 3).
+  return {
+    seq: 1,
+    you: 0,
+    turn: 4,
+    active: 0,
+    status: 'playing',
+    winner: null,
+    reason: null,
+    deadline: now + 120_000,
+    serverNow: now,
+    turnTimeMs: 120_000,
+    log: [],
+    ...partial,
+    players,
+  };
+}
+
+function scenario1(): GameSnapshot {
   const self = view({
     name: 'TRZYNU',
     hp: 46,
-    energy: 3,
+    energy: 1,
     strength: 1,
+    weak: 1,
     hand: [
       inst('d1', 'strike'),
       inst('d2', 'defend'),
@@ -62,13 +82,18 @@ export function buildDemoSnapshot(): GameSnapshot {
       { uid: 'a-thorn', cardId: 'thornbond', owner: 0, kind: 'thornsSelf', amount: 1, roundsLeft: 3 },
       { uid: 'a-ban', cardId: 'warbanner', owner: 0, kind: 'strengthSelf', amount: 1, roundsLeft: 1 },
     ],
-    wards: [{ uid: 'd2', cardId: 'defend', hp: 5, maxHp: 5 }],
+    wards: [
+      { uid: 'd2', cardId: 'defend', hp: 5, maxHp: 5 },
+      { uid: 'w2', cardId: 'barricade', hp: 9, maxHp: 9 },
+      { uid: 'w3', cardId: 'bulwark', hp: 3, maxHp: 3 },
+    ],
     drawCount: 15,
     discardCount: 9,
   });
   const foe = view({
     name: 'KAEL',
     hp: 48,
+    vuln: 2,
     energy: 2,
     poison: { amount: 2, rounds: 2 },
     handCount: 5,
@@ -82,20 +107,112 @@ export function buildDemoSnapshot(): GameSnapshot {
     drawCount: 20,
     discardCount: 10,
   });
-  return {
-    seq: 1,
-    you: 0,
-    turn: 4,
-    active: 0,
-    status: 'playing',
-    winner: null,
-    reason: null,
-    players: [self, foe],
-    deadline: now + 120_000,
-    serverNow: now,
-    turnTimeMs: 120_000,
-    log: [],
-  };
+  return snap({}, [self, foe]);
+}
+
+function scenario2(): GameSnapshot {
+  // Opponent's turn: my hand locks, opp hand backs show, foe queue backs on mat,
+  // empty draw pile (0) edge, max status chips, low-HP self.
+  const self = view({
+    name: 'TRZYNU',
+    hp: 12,
+    energy: 0,
+    strength: 3,
+    vuln: 2,
+    weak: 2,
+    hand: [inst('e1', 'strike'), inst('e2', 'defend'), inst('e3', 'sunder')],
+    handCount: 3,
+    asides: [{ uid: 'b-reg', cardId: 'regrowth', owner: 0, kind: 'healSelf', amount: 2, roundsLeft: 1 }],
+    wards: [],
+    drawCount: 0,
+    discardCount: 30,
+  });
+  const foe = view({
+    name: 'KAEL',
+    hp: 31,
+    energy: 3,
+    handCount: 4,
+    queuedCount: 3,
+    asides: [{ uid: 'b-ven', cardId: 'venom', owner: 1, kind: 'poisonTarget', amount: 2, roundsLeft: 1 }],
+    wards: [
+      { uid: 'g1', cardId: 'barricade', hp: 9, maxHp: 9 },
+      { uid: 'g2', cardId: 'defend', hp: 5, maxHp: 5 },
+    ],
+    drawCount: 8,
+    discardCount: 12,
+  });
+  return snap({ active: 1, turn: 7 }, [self, foe]);
+}
+
+function scenario3(): GameSnapshot {
+  // Defeat by surrender: overlay copy + terminal HUD (timer DUEL OVER).
+  const self = view({
+    name: 'TRZYNU',
+    hp: 22,
+    energy: 2,
+    hand: [inst('h1', 'strike'), inst('h2', 'defend')],
+    handCount: 2,
+    drawCount: 10,
+    discardCount: 14,
+  });
+  const foe = view({
+    name: 'KAEL',
+    hp: 40,
+    energy: 3,
+    handCount: 5,
+    drawCount: 12,
+    discardCount: 8,
+  });
+  return snap(
+    { status: 'over', winner: 1, reason: 'surrender', active: 1, turn: 9, deadline: null },
+    [self, foe],
+  );
+}
+
+function scenario4(): GameSnapshot {
+  // Victory by lethal: foe at 0 HP, shield overflow bar, long names.
+  const self = view({
+    name: 'TRZYNU',
+    hp: 4,
+    energy: 3,
+    strength: 2,
+    hand: [inst('i1', 'executioner')],
+    handCount: 1,
+    drawCount: 3,
+    discardCount: 20,
+    wards: [{ uid: 'i2', cardId: 'barricade', hp: 9, maxHp: 9 }],
+  });
+  const foe = view({
+    name: 'KAELTHEGREAT',
+    hp: 0,
+    energy: 1,
+    handCount: 0,
+    drawCount: 0,
+    discardCount: 25,
+  });
+  return snap(
+    { status: 'over', winner: 0, reason: 'hp', active: 0, turn: 12, deadline: null },
+    [self, foe],
+  );
+}
+
+export function buildDemoSnapshot(): GameSnapshot {
+  let n = 1;
+  try {
+    n = Number(new URLSearchParams(window.location.search).get('demo')) || 1;
+  } catch {
+    n = 1;
+  }
+  switch (n) {
+    case 2:
+      return scenario2();
+    case 3:
+      return scenario3();
+    case 4:
+      return scenario4();
+    default:
+      return scenario1();
+  }
 }
 
 export function wantsDemo(): boolean {
