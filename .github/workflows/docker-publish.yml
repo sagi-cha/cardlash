@@ -93,13 +93,16 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
       - name: Create and push multi-arch manifest
         working-directory: /tmp/digests
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           args=()
-          for tag in ${{ steps.meta.outputs.tags }}; do
-            args+=( -t "$tag" )
-          done
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && args+=( -t "$tag" )
+          done <<< "$TAGS"
           refs=()
           for d in *; do
             refs+=( "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@sha256:$d" )
           done
+          printf 'tags: %s\nrefs: %s\n' "${args[*]}" "${refs[*]}"
           docker buildx imagetools create "${args[@]}" "${refs[@]}"
