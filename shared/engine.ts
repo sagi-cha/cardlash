@@ -567,7 +567,10 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
     },
 
     poisonAside(amount: number, rounds: number, kind: AsideKind = 'poisonTarget'): void {
-      placeAside(state, target, card.uid, card.cardId, side, amount, rounds, kind, events);
+      // True aside cards (Venom) BECOME the aside and keep card.uid. Attack
+      // cards (Venomstrike) spend to discard after resolving, so their poison
+      // aside is a copy effect and needs a fresh uid to avoid duplicating it.
+      placeAside(state, target, def.type === 'aside' ? card.uid : `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events);
       outcome.aside = { amount, rounds, onTarget: true };
     },
 
@@ -577,7 +580,7 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
     },
 
     leaveAsideOnTarget(amount: number, rounds: number, kind: AsideKind): void {
-      placeAside(state, target, card.uid, card.cardId, side, amount, rounds, kind, events);
+      placeAside(state, target, `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events);
       outcome.aside = { amount, rounds, onTarget: true };
     },
 
@@ -585,7 +588,7 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
       const last = state.players[side].lastAside;
       if (!last) return false;
       const holder = last.onTarget ? target : side;
-      placeAside(state, holder, card.uid, card.cardId, side, last.amount, last.rounds, last.kind, events);
+      placeAside(state, holder, `c${state.nextUid++}`, card.cardId, side, last.amount, last.rounds, last.kind, events);
       outcome.aside = { amount: last.amount, rounds: last.rounds, onTarget: last.onTarget };
       return true;
     },
@@ -597,6 +600,8 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
   // their holder. Every other resolved card is spent to its owner's discard now.
   // Note: outcome.ward is set by leaveWard/steal/duplicate; outcome.aside by aside placements.
   // A card that both wards and does more (Hearthfire) still lives on as its ward.
+  // Attack cards that also place an aside (Venomstrike, Doomstrike) still spend
+  // to discard — their aside is a copy effect with a fresh uid.
   if (def.type === 'aside' && outcome.aside) {
     // stays as aside; do not discard
   } else if (outcome.ward) {
