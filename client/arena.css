@@ -326,6 +326,13 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 }
 .card__desc span{display:block; max-width:100%}
 .card__desc b{font-weight:900; color:#fff}
+/* Resting asides are small on the mat: trim art height and desc size so
+   long texts fit without clipping. The peek copy keeps full sizing, but
+   also trims its art a touch so the longest texts (Venom) fit. */
+.aside-wrap .aside-card{font-size:calc(var(--card-w) / 9.2)}
+.aside-wrap .aside-card .card__art{height:4.3em}
+.aside-wrap .aside-card .card__desc{font-size:.8em; line-height:1.18; padding:0 .3em .35em}
+.aside-peek-fixed .card__art{height:4.9em}
 .card__pill{
   position:absolute; bottom:-.45em; left:50%; transform:translateX(-50%); z-index:6;
   display:flex; align-items:center; gap:.32em;
@@ -590,17 +597,18 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .hand-card{touch-action:none}
 .drag-card{filter:drop-shadow(0 18px 30px rgba(0,0,0,.7)); will-change:transform,left,top}
 
-/* aside side zones: vertical columns on the side edges of the mat */
-.aside-side{
-  position:absolute; z-index:9; pointer-events:auto;
-  display:flex; flex-direction:column; align-items:center; gap:8px;
-}
-/* On the mat surface, inside the gold border: top-left = affecting the opponent,
-   bottom-right = affecting you. (The playmat polygon insets from the stage edges,
-   so these offsets keep cards fully on the mat, not straddling its border.) */
-.aside-side--foe{top:36px; left:196px}
-.aside-side--self{bottom:42px; right:118px}
-.aside-wrap{position:relative}
+/* Aside cards lie flat ON the playmat surface. Each column anchor is the
+   top-left corner of that side's card quad inside the mat's gold border;
+   the wrap's matrix3d is the exact homography from the 104x146 card rect
+   onto that quad (solved from the playmat SVG corners in stage coords),
+   so card edges converge with the mat edges and every card stays fully
+   on the mat. Extra cards step along the mat depth axis via a card-space
+   translateY appended to the matrix (Match.tsx sets it inline).
+   Top-left = affecting the opponent, bottom-right = affecting you. */
+.aside-side{position:absolute; width:104px; height:146px; pointer-events:none; z-index:9}
+.aside-side--foe{left:264px; top:42px}
+.aside-side--self{left:1304px; top:392px}
+.aside-wrap{position:absolute; left:0; top:0; width:104px; height:146px; transform-origin:0 0; pointer-events:auto}
 .aside-card{cursor:default}
 .aside-card.is-queued{outline:2px dashed rgba(255,226,148,.85); outline-offset:3px; cursor:grab; touch-action:none}
 .aside-rounds{
@@ -620,19 +628,36 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   box-shadow:0 24px 48px rgba(0,0,0,.85), 0 0 26px rgba(255,224,130,.5);
 }
 .aside-card{cursor:zoom-in}
-.aside-side--foe .card{transform-origin:left center}
-.aside-side--self .card{transform-origin:right center}
-/* aside cards lie flat on the mat corners, perspective-foreshortened like the
-   face-down cards in the middle of the mat: stronger flattening at the far
-   (top) side, milder at the near (bottom) side, slightly askew like thrown cards */
+/* Enlargement is a real second render at full card size (see .aside-peek) —
+   never transform:scale(), which rasterizes the small layout and looks
+   blurry. The peek is rendered OUTSIDE the mat-plane wrap (arena level,
+   Match.tsx) so it stays upright and crisp on hover/tap. */
 .aside-card{box-shadow:0 4px 10px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.35)}
-/* identical treatment to the center queue cards: own-center perspective,
-   uniform mild flattening — no convergence shear, no stretching */
-.aside-side .aside-wrap{transform:perspective(900px) rotateX(18deg)}
 .aside-card:hover,.aside-card.is-enlarged{
-  transform:scale(1.8); z-index:70 !important; position:relative;
+  z-index:70 !important; position:relative;
   box-shadow:0 24px 48px rgba(0,0,0,.85), 0 0 26px rgba(255,224,130,.5);
 }
+/* Mat-plane homographies (card rect 104x146 -> quad inside the gold
+   border; translations are zero because .aside-side anchors already sit
+   at the quad's top-left in arena coords). Base matrices; Match.tsx
+   appends the stack step as translateY in card space. */
+/* Side edges are parallel to the mat's side edges (99.9° foe / 80.1°
+   self) and top/bottom edges stay horizontal like the mat's. */
+.aside-side--foe .aside-wrap{transform:matrix3d(0.750095, 0, 0, 0, -0.129061, 0.738812, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)}
+.aside-side--self .aside-wrap{transform:matrix3d(0.865385, 0, 0, 0, 0.148985, 0.852869, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)}
+/* hover/tap peek: full-size upright copy at arena level, pinned to the
+   mat corner it belongs to (the card stays put underneath, dimmed).
+   Match.tsx renders one .aside-peek-fixed for the peeked uid. */
+.aside-peek-fixed{
+  position:absolute; z-index:95; width:140px; height:196px;
+  pointer-events:none;
+  box-shadow:0 24px 48px rgba(0,0,0,.85), 0 0 26px rgba(255,224,130,.5);
+  border-radius:12px;
+}
+.aside-peek-fixed .card{width:140px; height:196px}
+.aside-peek-fixed--foe{left:256px; top:34px}
+.aside-peek-fixed--self{left:1244px; top:326px}
+.aside-wrap.is-peeking .aside-card{filter:brightness(.55) saturate(.7)}
 .queue-card:hover{transform:scale(1.12); z-index:60 !important}
 
 /* hideable combat log: small corner eye toggle */
