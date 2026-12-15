@@ -1,0 +1,516 @@
+import { CARDS } from '../shared/cards';
+import type { CardInstance, GameEvent, GameSnapshot, PlayerIndex } from '../shared/types';
+import type { ArenaDom } from './arenaDom';
+import {
+  ASIDE_W,
+  FIELD_W,
+  QUEUE_W,
+  TIMING,
+  WARD_GAP,
+  WARD_W,
+  captureHandSource,
+  centerOf,
+  chargeCard,
+  crackOpacity,
+  createBackClone,
+  createFlyCard,
+  createGhostWard,
+  dealHandIn,
+  flashScreen,
+  floatText,
+  landCard,
+  opponentSource,
+  pulseFlash,
+  queueSlotCenter,
+  rectCenter,
+  rectInStage,
+  reducedMotion,
+  shatterCard,
+  shake,
+  sleep,
+  spawnBolt,
+  spawnRing,
+  throwCard,
+  type Point,
+  type Rect,
+} from './fx';
+
+export interface FxContext {
+  dom: ArenaDom;
+  me: PlayerIndex;
+  /** Snapshot currently on screen (before the incoming update is adopted). */
+  shown: GameSnapshot;
+}
+
+type Side = 'self' | 'foe';
+
+const sideOf = (ctx: FxContext, seat: PlayerIndex): Side => (seat === ctx.me ? 'self' : 'foe');
+const otherSeat = (seat: PlayerIndex): PlayerIndex => (seat === 0 ? 1 : 0);
+
+function wardRow(dom: ArenaDom, side: Side): HTMLElement | null {
+  return side === 'foe' ? dom.foeWards : dom.selfWards;
+}
+
+function wardEl(dom: ArenaDom, side: Side, uid: string): HTMLElement | null {
+  return wardRow(dom, side)?.querySelector<HTMLElement>(`[data-ward="${uid}"]`) ?? null;
+}
+
+function anchor(dom: ArenaDom, side: Side, kind: 'hp' | 'hud' | 'wards'): Point {
+  const stage = dom.stage;
+  if (!stage) return { x: 800, y: 450 };
+  if (kind === 'hp') {
+    const el = side === 'foe' ? dom.foeHpTrack : dom.selfHpTrack;
+    if (el) return centerOf(stage, el);
+  }
+  if (kind === 'hud') {
+    const el = side === 'foe' ? dom.foeHud : dom.selfHud;
+    if (el) return centerOf(stage, el);
+  }
+  if (kind === 'wards') {
+    const row = wardRow(dom, side);
+    const first = row?.firstElementChild;
+    if (row && first) return centerOf(stage, first);
+    if (row) return centerOf(stage, row);
+  }
+  const el = side === 'foe' ? dom.foeHud : dom.selfHud;
+  return el ? centerOf(stage, el) : { x: 800, y: 450 };
+}
+
+function wardSlotCenter(dom: ArenaDom, side: Side, index: number, count: number): Point {
+  const stage = dom.stage;
+  const row = wardRow(dom, side);
+  if (!stage || !row) return { x: 800, y: 450 };
+  const zc = centerOf(stage, row);
+  const total = count * WARD_W + (count - 1) * WARD_GAP;
+  return { x: zc.x - total / 2 + index * (WARD_W + WARD_GAP) + WARD_W / 2, y: zc.y };
+}
+
+function patchWardEl(el: HTMLElement, hp: number, maxHp: number): void {
+  const value = el.querySelector('.card__pill-value');
+  if (value) value.textContent = String(hp);
+  const cracks = el.querySelector<HTMLElement>('.card__cracks');
+  if (cracks) cracks.style.opacity = String(crackOpacity(hp, maxHp));
+}
+
+function handCardEl(dom: ArenaDom, uid: string): HTMLElement | null {
+  return dom.playerHand?.querySelector<HTMLElement>(`[data-uid="${uid}"]`) ?? null;
+}
+
+function queueCardEl(dom: ArenaDom, uid: string): HTMLElement | null {
+  return dom.queueRow?.querySelector<HTMLElement>(`[data-uid="${uid}"]`) ?? null;
+}
+
+const ASIDE_CARD_H = Math.round(ASIDE_W * 1.4);
+const ASIDE_GAP = 8;
+
+/** Approximate slot center for the idx-th aside in a side column (foe top-anchored, self bottom-anchored). */
+function asideSlotPoint(dom: ArenaDom, side: Side, idx: number): Point {
+  const stage = dom.stage;
+  const row = side === 'foe' ? dom.foeAsides : dom.selfAsides;
+  if (!stage || !row) return { x: 1470, y: side === 'foe' ? 200 : 620 };
+  const r = rectInStage(stage, row);
+  const x = r.x + r.w / 2;
+  const y =
+    side === 'foe'
+      ? r.y + ASIDE_CARD_H / 2 + idx * (ASIDE_CARD_H + ASIDE_GAP)
+      : r.y + r.h - ASIDE_CARD_H / 2 - idx * (ASIDE_CARD_H + ASIDE_GAP);
+  return { x: Math.max(r.x + ASIDE_W / 2, Math.min(x, r.x + Math.max(ASIDE_W / 2, r.w - ASIDE_W / 2))), y };
+}
+
+/** Cards currently lying in a side column: resolved asides there plus queued asides targeting that side. */
+function sideItemCount(shown: GameSnapshot, rowSeat: PlayerIndex): number {
+  const other = rowSeat === 0 ? 1 : 0;
+  const queuedHere =
+    shown.players[rowSeat].queuedAsides.filter(a => a.cardId === 'regrowth').length +
+    shown.players[other].queuedAsides.filter(a => a.cardId === 'venom').length;
+  return shown.players[rowSeat].asides.length + queuedHere;
+}
+
+function asideSeatFor(card: CardInstance, player: PlayerIndex): PlayerIndex {
+  return card.cardId === 'venom' ? (player === 0 ? 1 : 0) : player;
+}
+
+function asideEl(dom: ArenaDom, side: Side, uid: string): HTMLElement | null {
+  const row = side === 'foe' ? dom.foeAsides : dom.selfAsides;
+  return row?.querySelector<HTMLElement>(`[data-uid="${uid}"]`) ?? null;
+}
+
+function queueRowCenter(dom: ArenaDom): Point {
+  const stage = dom.stage;
+  if (!stage) return { x: 800, y: 450 };
+  if (dom.queueRow) return centerOf(stage, dom.queueRow);
+  if (dom.field) return centerOf(stage, dom.field);
+  return { x: 800, y: 450 };
+}
+
+/**
+ * Replay one server update's events against the snapshot currently on screen.
+ * Only imperative DOM patches happen here (fly cards, floats, ward pill/cracks);
+ * the authoritative snapshot is adopted by the caller afterwards.
+ */
+export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): Promise<void> {
+  const { dom, me, shown } = ctx;
+  if (!dom.stage || !dom.fx || !dom.fly || !dom.flash) return;
+  const stage = dom.stage;
+  const resolvedCount = new Map<PlayerIndex, number>();
+  const asidePlacedCount = new Map<PlayerIndex, number>();
+
+  for (const ev of events) {
+    switch (ev.type) {
+      case 'cardQueued': {
+        const isMe = ev.player === me;
+        if (CARDS[ev.card.cardId].type === 'aside') {
+          // Aside cards lay face-up on the side of the mat from the moment they are placed.
+          const rowSeat = asideSeatFor(ev.card, ev.player);
+          const idx = sideItemCount(shown, rowSeat);
+          const target = asideSlotPoint(dom, sideOf(ctx, rowSeat), idx);
+          let src;
+          if (isMe) {
+            const handEl = handCardEl(dom, ev.card.uid);
+            src = handEl ? captureHandSource(stage, handEl) : { cx: 800, cy: 800, w: 140, rot: 0 };
+            if (handEl) handEl.style.display = 'none';
+          } else {
+            src = dom.oppCards ? opponentSource(stage, dom.oppCards) : { cx: 1300, cy: 80, w: 46, rot: -14 };
+          }
+          const clone = createFlyCard(dom.fly, ev.card.cardId, ASIDE_W, target);
+          await throwCard(clone, ASIDE_W, src, target, { arc: 55, fromFoe: !isMe, duration: 280 });
+          await landCard(dom.fx, clone, target);
+          clone.remove();
+          await sleep(40);
+          break;
+        }
+        const before = shown.players[ev.player].queuedCount;
+        const target = queueSlotCenter(queueRowCenter(dom), before, before + 1);
+        if (ev.hidden) {
+          const src = dom.oppCards ? opponentSource(stage, dom.oppCards) : { cx: 1300, cy: 80, w: 46, rot: -14 };
+          const clone = createBackClone(dom.fly, QUEUE_W, target);
+          await throwCard(clone, QUEUE_W, src, target, { arc: 60, fromFoe: true, duration: 260 });
+          await landCard(dom.fx, clone, target);
+          clone.remove();
+        } else if (isMe) {
+          const handEl = handCardEl(dom, ev.card.uid);
+          const src = handEl
+            ? captureHandSource(stage, handEl)
+            : { cx: 800, cy: 800, w: 140, rot: 0 };
+          if (handEl) handEl.style.display = 'none';
+          const clone = createFlyCard(dom.fly, ev.card.cardId, QUEUE_W, target);
+          await throwCard(clone, QUEUE_W, src, target, { arc: 70, duration: 280 });
+          await landCard(dom.fx, clone, target);
+          clone.remove();
+        }
+        await sleep(40);
+        break;
+      }
+
+      case 'cardUnqueued': {
+        const isMe = ev.player === me;
+        if (CARDS[ev.card.cardId].type === 'aside') {
+          const rowSeat = asideSeatFor(ev.card, ev.player);
+          const side = sideOf(ctx, rowSeat);
+          const srcEl = asideEl(dom, side, ev.card.uid);
+          const srcC = srcEl ? centerOf(stage, srcEl) : asideSlotPoint(dom, side, 0);
+          const src = { cx: srcC.x, cy: srcC.y, w: ASIDE_W, rot: 0 };
+          if (srcEl) srcEl.style.display = 'none';
+          const target = isMe
+            ? dom.playerHand
+              ? centerOf(stage, dom.playerHand)
+              : { x: 800, y: 810 }
+            : dom.oppCards
+              ? centerOf(stage, dom.oppCards)
+              : { x: 1300, y: 80 };
+          const clone = createFlyCard(dom.fly, ev.card.cardId, ASIDE_W, target);
+          await throwCard(clone, ASIDE_W, src, target, { arc: 40, fromFoe: !isMe, duration: 240 });
+          clone.remove();
+          await sleep(40);
+          break;
+        }
+        if (ev.hidden) {
+          const srcC = queueRowCenter(dom);
+          const src = { cx: srcC.x, cy: srcC.y, w: QUEUE_W, rot: -8 };
+          const target = dom.oppCards ? centerOf(stage, dom.oppCards) : { x: 1300, y: 80 };
+          const clone = createBackClone(dom.fly, QUEUE_W, srcC);
+          await throwCard(clone, QUEUE_W, src, target, { arc: 50, fromFoe: true, duration: 240 });
+          clone.remove();
+        } else if (isMe) {
+          const qEl = queueCardEl(dom, ev.card.uid);
+          const center = queueRowCenter(dom);
+          const src = qEl ? captureHandSource(stage, qEl) : { cx: center.x, cy: center.y, w: QUEUE_W, rot: 0 };
+          if (qEl) qEl.style.display = 'none';
+          const target = dom.playerHand ? centerOf(stage, dom.playerHand) : { x: 800, y: 810 };
+          const clone = createFlyCard(dom.fly, ev.card.cardId, QUEUE_W, target);
+          await throwCard(clone, QUEUE_W, src, target, { arc: 40, duration: 240 });
+          clone.remove();
+        }
+        await sleep(40);
+        break;
+      }
+
+      case 'queueReordered':
+        await sleep(90);
+        break;
+
+      case 'cardPlayed': {
+        const side = sideOf(ctx, ev.player);
+        const targetSeat = otherSeat(ev.player);
+        const targetSide = sideOf(ctx, targetSeat);
+        const isMe = ev.player === me;
+        const resolveIdx = resolvedCount.get(ev.player) ?? 0;
+        resolvedCount.set(ev.player, resolveIdx + 1);
+
+        let src;
+        if (isMe) {
+          const qEl = queueCardEl(dom, ev.card.uid) ?? handCardEl(dom, ev.card.uid);
+          if (qEl) {
+            src = captureHandSource(stage, qEl);
+            qEl.style.display = 'none';
+          } else {
+            const c = queueSlotCenter(queueRowCenter(dom), resolveIdx, Math.max(1, shown.players[ev.player].queuedCount));
+            src = { cx: c.x, cy: c.y, w: QUEUE_W, rot: 0 };
+          }
+        } else {
+          const count = Math.max(1, shown.players[ev.player].queuedCount);
+          const c = queueSlotCenter(queueRowCenter(dom), resolveIdx, count);
+          src = { cx: c.x, cy: c.y, w: QUEUE_W, rot: -8 };
+          const back = dom.queueRow?.children[resolveIdx] as HTMLElement | undefined;
+          if (back) back.style.display = 'none';
+        }
+
+        if (ev.cardType === 'aside') {
+          // The card has been lying on the side since placement; activation is a short
+          // settle-in hop from its side slot (no shatter, no trip through the field).
+          const rowSeat = ev.card.cardId === 'venom' ? targetSeat : ev.player;
+          const idx = asidePlacedCount.get(rowSeat) ?? 0;
+          asidePlacedCount.set(rowSeat, idx + 1);
+          const target = asideSlotPoint(dom, sideOf(ctx, rowSeat), idx);
+          const sideEl = asideEl(dom, sideOf(ctx, rowSeat), ev.card.uid);
+          const asideSrc = sideEl
+            ? captureHandSource(stage, sideEl)
+            : { cx: target.x, cy: target.y - 40, w: ASIDE_W, rot: 0 };
+          // Fade (not display:none): React reuses this node for the resolved aside, and an
+          // imperatively hidden node would never be un-hidden by a later render.
+          if (sideEl) sideEl.style.opacity = '0';
+          const clone = createFlyCard(dom.fly, ev.card.cardId, ASIDE_W, target);
+          await throwCard(clone, ASIDE_W, asideSrc, target, { arc: 18, fromFoe: !isMe && rowSeat !== ev.player, duration: 240 });
+          await landCard(dom.fx, clone, target);
+          spawnRing(dom.fx, target, { color: '#7fe0a0', from: 0.4, to: 1.25, size: 110, duration: 320, border: 2 });
+          clone.remove();
+          if (sideEl) sideEl.style.opacity = '';
+          await sleep(120);
+        } else if (ev.cardType === 'skill') {
+          const before = shown.players[ev.player].wards.length;
+          const target = wardSlotCenter(dom, side, before, before + 1);
+          const clone = createFlyCard(dom.fly, ev.card.cardId, WARD_W, target);
+          await throwCard(clone, WARD_W, src, target, { arc: 70, fromFoe: !isMe });
+          await landCard(dom.fx, clone, target);
+          spawnRing(dom.fx, target, { color: '#8fc6ff', from: 0.55, to: 1.35, size: 160, duration: 380, border: 3 });
+          clone.animate(
+            [
+              { filter: 'brightness(1.9) drop-shadow(0 0 20px rgba(120,190,255,.9))' },
+              { filter: 'brightness(1.15) drop-shadow(0 0 10px rgba(120,190,255,.5))', offset: 0.5 },
+              { filter: 'brightness(1) drop-shadow(0 0 0 rgba(120,190,255,0))' },
+            ],
+            { duration: 420, easing: 'ease-out' },
+          );
+          clone.remove();
+          await sleep(170);
+        } else {
+          const fieldC = dom.field ? centerOf(stage, dom.field) : { x: 800, y: 450 };
+          const clone = createFlyCard(dom.fly, ev.card.cardId, FIELD_W, fieldC);
+          await throwCard(clone, FIELD_W, src, fieldC, { arc: 95, fromFoe: !isMe });
+          await landCard(dom.fx, clone, fieldC);
+          await sleep(170);
+          await chargeCard(clone);
+          const isAttack = ev.cardType === 'attack';
+          shatterCard(dom.fx, clone, fieldC, ev.cardType, {
+            count: isAttack ? 18 : 12,
+            power: isAttack ? 1.1 : 0.8,
+          });
+          if (isAttack) {
+            const boltColor = isMe ? '#ffb14a' : '#c084fc';
+            const impact = anchor(dom, targetSide, shown.players[targetSeat].wards.length > 0 ? 'wards' : targetSide === 'self' ? 'hud' : 'hp');
+            spawnBolt(dom.fx, fieldC, impact, boltColor);
+            await sleep(TIMING.boltMs);
+            spawnRing(dom.fx, impact, { color: boltColor, from: 0.3, to: 1.15, size: 120, duration: 300 });
+          }
+        }
+        break;
+      }
+
+      case 'poisonTicked': {
+        const side = sideOf(ctx, ev.player);
+        const hudEl = side === 'foe' ? dom.foeHud : dom.selfHud;
+        shake(hudEl, 8, 300);
+        floatText(dom.fx, `-${ev.amount}`, anchor(dom, side, 'hp'), 'float--poison', 950);
+        await sleep(150);
+        break;
+      }
+
+      case 'regrowthTicked': {
+        if (ev.amount > 0) {
+          const side = sideOf(ctx, ev.player);
+          floatText(dom.fx, `+${ev.amount}`, anchor(dom, side, 'hp'), 'float--heal', 900);
+        }
+        await sleep(90);
+        break;
+      }
+
+      case 'asidePlaced': {
+        const side = sideOf(ctx, ev.player);
+        const idx = Math.max(0, (asidePlacedCount.get(ev.player) ?? 1) - 1);
+        const target = asideSlotPoint(dom, side, idx);
+        spawnRing(dom.fx, target, { color: '#7fe0a0', from: 0.4, to: 1.2, size: 110, duration: 320, border: 2 });
+        floatText(
+          dom.fx,
+          ev.aside.cardId === 'venom' ? 'POISONED' : 'REGROWTH',
+          anchor(dom, side, 'hp'),
+          ev.aside.cardId === 'venom' ? 'float--poison' : 'float--heal',
+          850,
+          6,
+        );
+        await sleep(70);
+        break;
+      }
+
+      case 'asideExpired': {
+        const side = sideOf(ctx, ev.player);
+        const row = side === 'foe' ? dom.foeAsides : dom.selfAsides;
+        const el = row?.querySelector<HTMLElement>(`[data-uid="${ev.aside.uid}"]`);
+        if (el) {
+          el.animate(
+            [
+              { opacity: 1, filter: 'brightness(1) blur(0)' },
+              { opacity: 0, filter: 'brightness(1.4) blur(3px)' },
+            ],
+            { duration: 300, easing: 'ease-in', fill: 'forwards' },
+          );
+        }
+        await sleep(180);
+        break;
+      }
+
+      case 'wardHit': {
+        const side = sideOf(ctx, ev.target);
+        const el = wardEl(dom, side, ev.wardUid);
+        const rect: Rect | null = el ? rectInStage(stage, el) : null;
+        const center = rect ? rectCenter(rect) : anchor(dom, side, 'wards');
+        if (ev.destroyed) {
+          if (rect) {
+            const ghost = createGhostWard(dom.fly, ev.cardId, ev.hpBefore, ev.hpBefore, rect, 1);
+            if (el) el.style.display = 'none';
+            shatterCard(dom.fx, ghost, center, 'skill', { count: 14, power: 0.9 });
+          }
+        } else if (el) {
+          patchWardEl(el, ev.hpAfter, ev.hpBefore > ev.hpAfter ? Math.max(ev.hpBefore, 5) : 5);
+          pulseFlash(el, 0.95, 220);
+          shake(el, 9, 340);
+        }
+        floatText(dom.fx, `-${ev.absorbed}`, center, 'float--block', 650);
+        break;
+      }
+
+      case 'hpLost': {
+        const side = sideOf(ctx, ev.target);
+        const pos = anchor(dom, side, 'hp');
+        if (ev.absorbed > 0) await sleep(TIMING.wardAbsorbMs);
+        if (ev.amount > 0) {
+          const hudEl = side === 'foe' ? dom.foeHud : dom.selfHud;
+          shake(hudEl, 10, 360);
+          flashScreen(
+            dom.flash,
+            ev.target === me
+              ? 'radial-gradient(circle at 50% 82%, rgba(255,60,50,.8), rgba(255,60,50,0) 62%)'
+              : 'radial-gradient(circle at 22% 16%, rgba(255,210,130,.6), rgba(255,210,130,0) 56%)',
+            ev.target === me ? 0.42 : 0.3,
+          );
+          floatText(dom.fx, `-${ev.amount}`, pos, 'float--dmg', 980);
+          await sleep(TIMING.hpHitMs);
+        } else {
+          if (ev.absorbed > 0) floatText(dom.fx, 'BLOCKED', pos, 'float--absorb', 840);
+          await sleep(TIMING.blockedMs);
+        }
+        break;
+      }
+
+      case 'vulnApplied': {
+        const side = sideOf(ctx, ev.target);
+        const vp = anchor(dom, side, 'hp');
+        if (ev.absorbed > 0) vp.x += 150;
+        floatText(dom.fx, `${ev.amount} VULNERABLE`, vp, 'float--debuff', 980, 10);
+        spawnRing(dom.fx, anchor(dom, side, 'hp'), { color: '#ff7a66', from: 0.35, to: 1.0, size: 150, duration: 340, border: 2 });
+        await sleep(110);
+        break;
+      }
+
+      case 'strengthGained': {
+        const side = sideOf(ctx, ev.player);
+        floatText(dom.fx, `+${ev.amount} STRENGTH`, anchor(dom, side, 'hp'), 'float--buff', 950);
+        spawnRing(dom.fx, anchor(dom, side, 'hud'), { color: '#ffe08a', from: 0.5, to: 1.3, size: 200, duration: 420 });
+        await sleep(140);
+        break;
+      }
+
+      case 'handDiscarded': {
+        const wrap = ev.player === me ? dom.playerHand : dom.oppCards;
+        if (wrap && ev.count > 0) {
+          const cards = [...wrap.children].filter(el => (el as HTMLElement).style.display !== 'none');
+          cards.forEach((el, i) => {
+            el.animate(
+              [
+                { opacity: 1 },
+                { opacity: 0, translate: '0 70px' },
+              ],
+              { duration: 240, delay: i * 28, easing: 'ease-in', fill: 'forwards' },
+            );
+          });
+          await sleep(240 + (cards.length - 1) * 28 + 20);
+        } else {
+          await sleep(120);
+        }
+        break;
+      }
+
+      case 'wardsExpired': {
+        const side = sideOf(ctx, ev.player);
+        const row = wardRow(dom, side);
+        if (row && ev.wards.length > 0) {
+          const cards = [...row.children].filter(el => (el as HTMLElement).style.display !== 'none');
+          floatText(dom.fx, 'EXPIRED', centerOf(stage, row), 'float--absorb', 780, -8);
+          cards.forEach((el, i) => {
+            el.animate(
+              [
+                { opacity: 1, translate: '0 0', filter: 'brightness(1) blur(0)' },
+                { opacity: 0, translate: '0 16px', filter: 'brightness(1.5) blur(4px)' },
+              ],
+              { duration: 360, delay: i * 60, easing: 'ease-in', fill: 'forwards' },
+            );
+          });
+          await sleep(360 + (cards.length - 1) * 60 + 20);
+        }
+        break;
+      }
+
+      case 'vulnTicked':
+      case 'turnStart':
+      case 'shuffle':
+        await sleep(60);
+        break;
+
+      case 'draw':
+        break;
+
+      case 'matchOver':
+        await sleep(240);
+        break;
+    }
+  }
+}
+
+/** Animations that run after the authoritative snapshot has been adopted. */
+export async function playAdopted(ctx: FxContext, events: readonly GameEvent[], initial: boolean): Promise<void> {
+  const { dom, me } = ctx;
+  if (!dom.stage || !dom.playerHand) return;
+  const drewMine = events.some(ev => ev.type === 'draw' && ev.player === me && ev.count > 0);
+  if ((drewMine || initial) && !reducedMotion()) {
+    await dealHandIn(dom.playerHand);
+  }
+}

@@ -1,0 +1,11 @@
+# User reference inputs (not project assets)
+Gemini_Generated_Image_*.jpeg
+ai_studio_code.html
+
+# deps / build
+node_modules/
+dist/
+
+# local
+.env
+.DS_Store

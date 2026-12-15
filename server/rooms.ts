@@ -1,0 +1,640 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { WebSocket, type RawData } from 'ws';
+import { MAX_NAME_LENGTH, RECONNECT_GRACE_MS, ROOM_CODE_LENGTH, TURN_TIME_MS } from '../shared/cards';
+import { applyAction, createMatch } from '../shared/engine';
+import { redactEventsFor, toSnapshot } from '../shared/view';
+import type { ClientMessage, ErrorCode, ServerMessage } from '../shared/protocol';
+import type { GameEvent, GameState, PlayerIndex } from '../shared/types';
+
+export interface RoomManagerOptions {
+  /** Turn timer length in ms (default 30s). */
+  turnTimeMs?: number;
+  /** How long a disconnected player has to reconnect before forfeiting (default 60s). */
+  graceMs?: number;
+  /** Match seed generator (injectable for tests). */
+  seed?: () => number;
+}
+
+const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CLEANUP_EXTRA_MS = 10_000;
+const SEAT_INDEXES: readonly PlayerIndex[] = [0, 1];
+
+interface Seat {
+  token: string;
+  name: string;
+  conn: Conn | null;
+  disconnectTimer: NodeJS.Timeout | null;
+  graceDeadline: number | null;
+}
+
+interface Conn {
+  id: number;
+  ws: WebSocket;
+  roomCode: string | null;
+  seat: PlayerIndex | null;
+}
+
+type RoomStatus = 'waiting' | 'playing' | 'over';
+
+interface Room {
+  code: string;
+  status: RoomStatus;
+  seats: [Seat, Seat | null];
+  state: GameState | null;
+  seq: number;
+  turnTimer: NodeJS.Timeout | null;
+  deadline: number | null;
+  cleanupTimer: NodeJS.Timeout | null;
+  createdAt: number;
+}
+
+/* ================= validation helpers ================= */
+
+export function cleanName(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_NAME_LENGTH);
+}
+
+export function normalizeCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, ROOM_CODE_LENGTH);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function parseClientMessage(raw: string): ClientMessage | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed) || typeof parsed.type !== 'string') return null;
+  switch (parsed.type) {
+    case 'createRoom':
+      return typeof parsed.name === 'string' ? { type: 'createRoom', name: parsed.name } : null;
+    case 'joinRoom': {
+      if (typeof parsed.code !== 'string' || typeof parsed.name !== 'string') return null;
+      const msg: ClientMessage = { type: 'joinRoom', code: parsed.code, name: parsed.name };
+      if (typeof parsed.token === 'string' && parsed.token.length > 0) msg.token = parsed.token;
+      return msg;
+    }
+    case 'placeCard':
+      return typeof parsed.cardUid === 'string' ? { type: 'placeCard', cardUid: parsed.cardUid } : null;
+    case 'unplaceCard':
+      return typeof parsed.cardUid === 'string' ? { type: 'unplaceCard', cardUid: parsed.cardUid } : null;
+    case 'moveQueued':
+      return typeof parsed.cardUid === 'string' && typeof parsed.toIndex === 'number'
+        ? { type: 'moveQueued', cardUid: parsed.cardUid, toIndex: parsed.toIndex }
+        : null;
+    case 'endTurn':
+      return { type: 'endTurn' };
+    case 'surrender':
+      return { type: 'surrender' };
+    case 'leaveRoom':
+      return { type: 'leaveRoom' };
+    default:
+      return null;
+  }
+}
+
+function rawToString(data: RawData): string {
+  if (Array.isArray(data)) return Buffer.concat(data).toString('utf8');
+  if (Buffer.isBuffer(data)) return data.toString('utf8');
+  if (data instanceof ArrayBuffer) return Buffer.from(data).toString('utf8');
+  return Buffer.from(data as ArrayBuffer).toString('utf8');
+}
+
+/* ================= room manager ================= */
+
+export class RoomManager {
+  private readonly rooms = new Map<string, Room>();
+  private readonly conns = new Map<number, Conn>();
+  private connSeq = 0;
+  private readonly turnTimeMs: number;
+  private readonly graceMs: number;
+  private readonly seed: () => number;
+
+  constructor(options: RoomManagerOptions = {}) {
+    this.turnTimeMs = options.turnTimeMs ?? TURN_TIME_MS;
+    this.graceMs = options.graceMs ?? RECONNECT_GRACE_MS;
+    this.seed = options.seed ?? (() => randomBytes(4).readUInt32LE(0));
+  }
+
+  /** Attach a freshly accepted WebSocket connection. */
+  connect(ws: WebSocket): void {
+    const conn: Conn = { id: ++this.connSeq, ws, roomCode: null, seat: null };
+    this.conns.set(conn.id, conn);
+    ws.on('message', data => this.onRaw(conn, data));
+    ws.on('close', () => this.onClose(conn));
+    ws.on('error', () => {
+      // 'close' follows; nothing else to do.
+    });
+  }
+
+  /** Clear every timer and drop all sockets (used on shutdown and by tests). */
+  dispose(): void {
+    for (const room of [...this.rooms.values()]) {
+      this.clearTimers(room);
+    }
+    this.rooms.clear();
+    for (const conn of this.conns.values()) {
+      conn.roomCode = null;
+      conn.seat = null;
+      try {
+        conn.ws.terminate();
+      } catch {
+        // already closed
+      }
+    }
+    this.conns.clear();
+  }
+
+  /* ---------- incoming messages ---------- */
+
+  private onRaw(conn: Conn, data: RawData): void {
+    const msg = parseClientMessage(rawToString(data));
+    if (!msg) {
+      this.sendError(conn, 'INVALID_MESSAGE', 'Unrecognized message.');
+      return;
+    }
+    switch (msg.type) {
+      case 'createRoom':
+        this.onCreateRoom(conn, msg.name);
+        return;
+      case 'joinRoom':
+        this.onJoinRoom(conn, msg.code, msg.name, msg.token);
+        return;
+      case 'placeCard':
+        this.onPlaceCard(conn, msg.cardUid);
+        return;
+      case 'unplaceCard':
+        this.onUnplaceCard(conn, msg.cardUid);
+        return;
+      case 'moveQueued':
+        this.onMoveQueued(conn, msg.cardUid, msg.toIndex);
+        return;
+      case 'endTurn':
+        this.onEndTurn(conn);
+        return;
+      case 'surrender':
+        this.onSurrender(conn);
+        return;
+      case 'leaveRoom':
+        this.onLeaveRoom(conn);
+        return;
+    }
+  }
+
+  private onCreateRoom(conn: Conn, rawName: string): void {
+    if (conn.roomCode) {
+      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
+      return;
+    }
+    const name = cleanName(rawName);
+    if (!name) {
+      this.sendError(conn, 'INVALID_NAME', 'Enter a name before creating a duel.');
+      return;
+    }
+    const code = this.makeCode();
+    const seat0: Seat = {
+      token: randomUUID(),
+      name,
+      conn: null,
+      disconnectTimer: null,
+      graceDeadline: null,
+    };
+    const room: Room = {
+      code,
+      status: 'waiting',
+      seats: [seat0, null],
+      state: null,
+      seq: 0,
+      turnTimer: null,
+      deadline: null,
+      cleanupTimer: null,
+      createdAt: Date.now(),
+    };
+    this.rooms.set(code, room);
+    this.bindSeat(room, 0, conn);
+    this.send(conn, { type: 'session', code, you: 0, token: seat0.token });
+    this.send(conn, { type: 'waiting', code, you: 0 });
+  }
+
+  private onJoinRoom(conn: Conn, rawCode: string, rawName: string, token?: string): void {
+    if (conn.roomCode) {
+      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
+      return;
+    }
+    const code = normalizeCode(rawCode);
+    const room = this.rooms.get(code);
+    if (!room) {
+      this.sendError(conn, 'ROOM_NOT_FOUND', 'No room with that code. Check the code and try again.');
+      return;
+    }
+
+    // Resume an existing seat when the token matches (reconnect / page reload).
+    if (token) {
+      const seatIndex = SEAT_INDEXES.find(i => {
+        const seat = room.seats[i];
+        return seat != null && seat.token === token;
+      });
+      if (seatIndex !== undefined) {
+        const seat = room.seats[seatIndex];
+        if (!seat) return;
+        this.bindSeat(room, seatIndex, conn);
+        this.send(conn, { type: 'session', code: room.code, you: seatIndex, token: seat.token });
+        if (room.status === 'waiting' || !room.state) {
+          this.send(conn, { type: 'waiting', code: room.code, you: seatIndex });
+        } else {
+          // Fresh initial snapshot so the reconnecting client can resync immediately.
+          this.sendUpdate(room, seatIndex, [], true);
+          this.broadcastPresence(room);
+        }
+        return;
+      }
+    }
+
+    // Otherwise join as the second seat of a room that is still waiting.
+    if (room.status !== 'waiting' || room.seats[1] !== null) {
+      this.sendError(conn, 'ROOM_FULL', 'That room already has two duelists.');
+      return;
+    }
+    const name = cleanName(rawName);
+    if (!name) {
+      this.sendError(conn, 'INVALID_NAME', 'Enter a name before joining.');
+      return;
+    }
+    const seat1: Seat = {
+      token: randomUUID(),
+      name,
+      conn: null,
+      disconnectTimer: null,
+      graceDeadline: null,
+    };
+    room.seats[1] = seat1;
+    this.bindSeat(room, 1, conn);
+    this.send(conn, { type: 'session', code: room.code, you: 1, token: seat1.token });
+    this.startMatch(room);
+  }
+
+  private onPlaceCard(conn: Conn, cardUid: string): void {
+    this.applyBoundAction(conn, { type: 'placeCard', cardUid });
+  }
+
+  private onUnplaceCard(conn: Conn, cardUid: string): void {
+    this.applyBoundAction(conn, { type: 'unplaceCard', cardUid });
+  }
+
+  private onMoveQueued(conn: Conn, cardUid: string, toIndex: number): void {
+    this.applyBoundAction(conn, { type: 'moveQueued', cardUid, toIndex });
+  }
+
+  private applyBoundAction(
+    conn: Conn,
+    action: { type: 'placeCard'; cardUid: string } | { type: 'unplaceCard'; cardUid: string } | { type: 'moveQueued'; cardUid: string; toIndex: number },
+  ): void {
+    const bound = this.binding(conn);
+    if (!bound || !bound.room.state) return;
+    const result = applyAction(bound.room.state, { ...action, side: bound.seat });
+    if (!result.ok) {
+      this.reject(conn, result.message);
+      return;
+    }
+    this.commit(bound.room, result.state, result.events);
+  }
+
+  private onEndTurn(conn: Conn): void {
+    const bound = this.binding(conn);
+    if (!bound || !bound.room.state) return;
+    const result = applyAction(bound.room.state, { type: 'endTurn', side: bound.seat });
+    if (!result.ok) {
+      this.reject(conn, result.message);
+      return;
+    }
+    this.commit(bound.room, result.state, result.events);
+  }
+
+  private onSurrender(conn: Conn): void {
+    const bound = this.binding(conn);
+    if (!bound || !bound.room.state) return;
+    const result = applyAction(bound.room.state, { type: 'surrender', side: bound.seat });
+    if (!result.ok) {
+      this.reject(conn, result.message);
+      return;
+    }
+    this.commit(bound.room, result.state, result.events);
+  }
+
+  private onLeaveRoom(conn: Conn): void {
+    if (!conn.roomCode || conn.seat === null) return;
+    const room = this.rooms.get(conn.roomCode);
+    const seatIndex = conn.seat;
+    if (!room) {
+      this.clearConn(conn);
+      return;
+    }
+    if (room.status === 'waiting') {
+      // Host cancelled while waiting for an opponent: close the room.
+      this.deleteRoom(room);
+      return;
+    }
+    if (room.status === 'playing' && room.state) {
+      // Leaving a live match counts as a surrender.
+      const result = applyAction(room.state, { type: 'surrender', side: seatIndex });
+      this.detachConn(conn);
+      if (result.ok) this.commit(room, result.state, result.events);
+      this.maybeCleanup(room);
+      return;
+    }
+    // Match already over: just leave the finished room.
+    this.detachConn(conn);
+    this.maybeCleanup(room);
+  }
+
+  /* ---------- socket close / reconnect / forfeit ---------- */
+
+  private onClose(conn: Conn): void {
+    this.conns.delete(conn.id);
+    if (!conn.roomCode || conn.seat === null) {
+      conn.roomCode = null;
+      conn.seat = null;
+      return;
+    }
+    const room = this.rooms.get(conn.roomCode);
+    const seatIndex = conn.seat;
+    conn.roomCode = null;
+    conn.seat = null;
+    if (!room) return;
+    const seat = room.seats[seatIndex];
+    if (!seat || seat.conn !== conn) return; // replaced or already detached
+
+    seat.conn = null;
+    if (room.status === 'playing') {
+      if (seat.disconnectTimer) clearTimeout(seat.disconnectTimer);
+      seat.graceDeadline = Date.now() + this.graceMs;
+      seat.disconnectTimer = setTimeout(() => {
+        seat.disconnectTimer = null;
+        this.onGraceExpired(room.code, seatIndex);
+      }, this.graceMs);
+      this.broadcastPresence(room);
+      this.maybeCleanup(room);
+      return;
+    }
+    // Waiting room with no host (kept briefly for resume), or finished room with nobody connected.
+    this.maybeCleanup(room);
+  }
+
+  private onGraceExpired(code: string, seatIndex: PlayerIndex): void {
+    const room = this.rooms.get(code);
+    if (!room || room.status !== 'playing' || !room.state) return;
+    const seat = room.seats[seatIndex];
+    if (!seat || seat.conn) return; // reconnected in time
+    seat.disconnectTimer = null;
+    seat.graceDeadline = null;
+    const result = applyAction(room.state, { type: 'forfeit', side: seatIndex });
+    if (result.ok) this.commit(room, result.state, result.events);
+    this.broadcastPresence(room);
+    this.maybeCleanup(room);
+  }
+
+  /* ---------- match lifecycle ---------- */
+
+  private startMatch(room: Room): void {
+    const seat0 = room.seats[0];
+    const seat1 = room.seats[1];
+    if (!seat0 || !seat1) return;
+    room.state = createMatch({ seed: this.seed() >>> 0, names: [seat0.name, seat1.name] });
+    room.status = 'playing';
+    room.seq = 1;
+    this.startTurnTimer(room);
+    this.sendUpdate(room, 0, [], true);
+    this.sendUpdate(room, 1, [], true);
+    this.broadcastPresence(room);
+  }
+
+  private startTurnTimer(room: Room): void {
+    this.clearTurnTimer(room);
+    if (room.status !== 'playing') {
+      room.deadline = null;
+      return;
+    }
+    room.deadline = Date.now() + this.turnTimeMs;
+    room.turnTimer = setTimeout(() => {
+      room.turnTimer = null;
+      this.onTurnTimeout(room.code);
+    }, this.turnTimeMs);
+  }
+
+  private clearTurnTimer(room: Room): void {
+    if (room.turnTimer) {
+      clearTimeout(room.turnTimer);
+      room.turnTimer = null;
+    }
+  }
+
+  private onTurnTimeout(code: string): void {
+    const room = this.rooms.get(code);
+    if (!room || room.status !== 'playing' || !room.state) return;
+    const result = applyAction(room.state, { type: 'endTurn', side: room.state.active });
+    if (result.ok) this.commit(room, result.state, result.events);
+  }
+
+  /** Store the new authoritative state, manage the turn timer, and broadcast the update. */
+  private commit(room: Room, newState: GameState, events: GameEvent[]): void {
+    const prevActive = room.state?.active;
+    room.state = newState;
+    room.seq += 1;
+    if (newState.status !== 'playing') {
+      this.clearTurnTimer(room);
+      room.deadline = null;
+    } else if (prevActive !== newState.active) {
+      this.startTurnTimer(room);
+    }
+    this.broadcastUpdate(room, events);
+  }
+
+  /* ---------- sending ---------- */
+
+  private send(conn: Conn | null, msg: ServerMessage): void {
+    if (!conn || conn.ws.readyState !== WebSocket.OPEN) return;
+    try {
+      conn.ws.send(JSON.stringify(msg));
+    } catch {
+      // Socket went away; the close handler cleans up.
+    }
+  }
+
+  private sendError(conn: Conn, code: ErrorCode, message: string): void {
+    this.send(conn, { type: 'error', code, message });
+  }
+
+  private reject(conn: Conn, message: string): void {
+    this.send(conn, { type: 'actionRejected', code: 'ILLEGAL_ACTION', message });
+  }
+
+  private sendUpdate(room: Room, seatIndex: PlayerIndex, events: GameEvent[], initial: boolean): void {
+    const seat = room.seats[seatIndex];
+    const state = room.state;
+    if (!seat || !seat.conn || !state) return;
+    const snapshot = toSnapshot(state, seatIndex, {
+      seq: room.seq,
+      deadline: room.deadline,
+      serverNow: Date.now(),
+      turnTimeMs: this.turnTimeMs,
+    });
+    this.send(seat.conn, {
+      type: 'matchUpdate',
+      snapshot,
+      events: redactEventsFor(events, seatIndex),
+      initial,
+    });
+  }
+
+  private broadcastUpdate(room: Room, events: GameEvent[]): void {
+    for (const seat of SEAT_INDEXES) this.sendUpdate(room, seat, events, false);
+  }
+
+  private broadcastPresence(room: Room): void {
+    const connected: [boolean, boolean] = [!!room.seats[0]?.conn, !!room.seats[1]?.conn];
+    const deadlines = SEAT_INDEXES.map(i => room.seats[i]?.graceDeadline).filter((d): d is number => d != null);
+    const graceDeadline = deadlines.length > 0 ? Math.max(...deadlines) : null;
+    for (const i of SEAT_INDEXES) {
+      const conn = room.seats[i]?.conn;
+      if (conn) this.send(conn, { type: 'presence', connected, graceDeadline });
+    }
+  }
+
+  /* ---------- binding helpers ---------- */
+
+  private binding(conn: Conn): { room: Room; seat: PlayerIndex } | null {
+    if (!conn.roomCode || conn.seat === null) {
+      this.sendError(conn, 'NOT_IN_ROOM', 'Join a room first.');
+      return null;
+    }
+    const room = this.rooms.get(conn.roomCode);
+    if (!room) {
+      this.clearConn(conn);
+      this.sendError(conn, 'NOT_IN_ROOM', 'That room no longer exists.');
+      return null;
+    }
+    return { room, seat: conn.seat };
+  }
+
+  /** Bind a connection to a seat, replacing any old connection on that seat. */
+  private bindSeat(room: Room, seatIndex: PlayerIndex, conn: Conn): void {
+    const seat = room.seats[seatIndex];
+    if (!seat) return;
+    if (seat.conn && seat.conn !== conn) {
+      const old = seat.conn;
+      old.roomCode = null;
+      old.seat = null;
+      seat.conn = null;
+      try {
+        old.ws.close(4001, 'Session resumed elsewhere');
+      } catch {
+        // already closed
+      }
+    }
+    seat.conn = conn;
+    conn.roomCode = room.code;
+    conn.seat = seatIndex;
+    if (seat.disconnectTimer) {
+      clearTimeout(seat.disconnectTimer);
+      seat.disconnectTimer = null;
+    }
+    seat.graceDeadline = null;
+    if (room.cleanupTimer) {
+      clearTimeout(room.cleanupTimer);
+      room.cleanupTimer = null;
+    }
+  }
+
+  /** Detach a connection from its seat without starting a disconnect grace timer. */
+  private detachConn(conn: Conn): void {
+    if (!conn.roomCode || conn.seat === null) {
+      this.clearConn(conn);
+      return;
+    }
+    const room = this.rooms.get(conn.roomCode);
+    const seatIndex = conn.seat;
+    this.clearConn(conn);
+    const seat = room?.seats[seatIndex];
+    if (seat && seat.conn === conn) {
+      seat.conn = null;
+      if (seat.disconnectTimer) {
+        clearTimeout(seat.disconnectTimer);
+        seat.disconnectTimer = null;
+      }
+      seat.graceDeadline = null;
+    }
+  }
+
+  private clearConn(conn: Conn): void {
+    conn.roomCode = null;
+    conn.seat = null;
+  }
+
+  /* ---------- room housekeeping ---------- */
+
+  private makeCode(): string {
+    for (let attempt = 0; attempt < 1000; attempt++) {
+      const bytes = randomBytes(ROOM_CODE_LENGTH);
+      let code = '';
+      for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+        code += ROOM_ALPHABET[bytes[i] % ROOM_ALPHABET.length];
+      }
+      if (!this.rooms.has(code)) return code;
+    }
+    throw new Error('Unable to allocate a room code.');
+  }
+
+  private maybeCleanup(room: Room): void {
+    const hasConn = room.seats.some(seat => seat != null && seat.conn != null);
+    if (hasConn) return;
+    // Finished rooms with nobody connected are dropped at once. Waiting and live rooms get a
+    // cleanup window so a disconnected player can resume with their token first.
+    if (room.status === 'over') {
+      this.deleteRoom(room);
+      return;
+    }
+    if (room.cleanupTimer) return;
+    room.cleanupTimer = setTimeout(() => {
+      room.cleanupTimer = null;
+      const current = this.rooms.get(room.code);
+      if (current && !current.seats.some(seat => seat != null && seat.conn != null)) {
+        this.deleteRoom(current);
+      }
+    }, this.graceMs + CLEANUP_EXTRA_MS);
+  }
+
+  private clearTimers(room: Room): void {
+    this.clearTurnTimer(room);
+    if (room.cleanupTimer) {
+      clearTimeout(room.cleanupTimer);
+      room.cleanupTimer = null;
+    }
+    for (const seat of room.seats) {
+      if (seat?.disconnectTimer) {
+        clearTimeout(seat.disconnectTimer);
+        seat.disconnectTimer = null;
+      }
+    }
+  }
+
+  private deleteRoom(room: Room): void {
+    this.clearTimers(room);
+    for (const seat of room.seats) {
+      if (seat?.conn) {
+        seat.conn.roomCode = null;
+        seat.conn.seat = null;
+        seat.conn = null;
+      }
+    }
+    this.rooms.delete(room.code);
+  }
+}

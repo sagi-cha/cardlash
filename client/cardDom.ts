@@ -1,0 +1,27 @@
+import { CARDS } from '../shared/cards';
+import type { CardId } from '../shared/types';
+import { CARD_ART, CARD_DESC_HTML, CRACK_SVG, PILL_ICON_SVG, PILL_INFO } from './cardArt';
+
+/** Build a card element imperatively for fly / ghost effects (never React-managed). */
+export function buildCardEl(
+  cardId: CardId,
+  opts: { pillValue?: number; cracks?: number; className?: string } = {},
+): HTMLDivElement {
+  const def = CARDS[cardId];
+  const pill = PILL_INFO[cardId];
+  const el = document.createElement('div');
+  el.className = `card card--${def.type}${opts.className ? ` ${opts.className}` : ''}`;
+  el.dataset.card = cardId;
+  const cracksStyle = opts.cracks != null ? ` style="opacity:${opts.cracks}"` : '';
+  el.innerHTML = `
+    <div class="card__cost">${def.cost}</div>
+    <div class="card__frame">
+      <div class="card__art">${CARD_ART[cardId]}</div>
+      <div class="card__title">${def.name}</div>
+      <div class="card__desc"><span>${CARD_DESC_HTML[cardId]}</span></div>
+    </div>
+    <div class="card__pill"><span class="card__pill-icon">${PILL_ICON_SVG[pill.icon]}</span><span class="card__pill-value">${opts.pillValue ?? pill.value}</span></div>
+    <div class="card__cracks"${cracksStyle}>${CRACK_SVG}</div>
+    <div class="card__flash"></div>`;
+  return el;
+}

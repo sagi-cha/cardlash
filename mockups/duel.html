@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="en" data-style="arena">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cardlash — arena recreations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   CARD LASH — recreations of the two reference screens.
+   Everything is CSS + inline SVG: gold rims are layered ring
+   shadows, stone is layered gradients + turbulence noise.
+   ============================================================ */
+:root{
+  --gold-hi:#ffe9b8; --gold:#d9ad57; --gold-lo:#a97b2c; --gold-dk:#5a3c12;
+  --font-display:'Cinzel', 'Trajan Pro', Georgia, serif;
+  --font-ui:'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
+  --noise:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E");
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font-family:var(--font-ui);
+  background:var(--page); color:var(--ink);
+  -webkit-font-smoothing:antialiased;
+  transition:background-color .3s ease;
+}
+h1,h2,h3,p{margin:0}
+b{font-weight:800; color:#fff3d6}
+
+/* ---------- switcher ---------- */
+.switcher{
+  position:sticky; top:0; z-index:90;
+  display:flex; align-items:center; gap:.4rem; flex-wrap:wrap;
+  padding:.5rem 1rem;
+  background:rgba(6,5,12,.82); backdrop-filter:blur(14px);
+  border-bottom:1px solid rgba(217,173,87,.35);
+  color:#f3ecff;
+}
+.switcher__mark{
+  font-family:var(--font-display); font-size:.9rem; letter-spacing:.16em;
+  color:var(--gold-hi); margin-right:.5rem;
+}
+.switcher button{
+  font-family:var(--font-ui); font-weight:700; font-size:.7rem;
+  letter-spacing:.16em; text-transform:uppercase;
+  padding:.42rem .95rem; cursor:pointer;
+  background:rgba(255,255,255,.04); color:#b9aed6;
+  border:1px solid rgba(217,173,87,.25); border-radius:3px;
+  transition:color .15s, background .15s, border-color .15s;
+}
+.switcher button:hover{color:#fff}
+.switcher button[aria-selected="true"]{
+  color:#1a1208; border-color:var(--gold-hi);
+  background:linear-gradient(180deg,#ffe9b8,#d9ad57);
+}
+.switcher__note{
+  margin-left:auto; font-size:.68rem; color:#9d92bb; letter-spacing:.02em;
+}
+
+/* ---------- screen ---------- */
+.screen{
+  position:relative;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+  min-height:860px;
+  background-image:var(--noise);
+  background-blend-mode:overlay;
+}
+.screen::before{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:var(--page-wash);
+}
+
+/* ---------- gold frame ---------- */
+.frame{
+  position:relative; padding:3px; border-radius:16px;
+  background:linear-gradient(180deg,var(--gold-hi) 0%,var(--gold) 16%,var(--gold-lo) 48%,var(--gold) 68%,var(--gold-dk) 100%);
+  box-shadow:
+    0 0 0 1px rgba(0,0,0,.65),
+    0 14px 30px -12px rgba(0,0,0,.85),
+    inset 0 1px 0 rgba(255,252,232,.9),
+    inset 0 -2px 3px rgba(0,0,0,.5);
+}
+.frame__inner{
+  position:relative; height:100%; border-radius:13px;
+  background:var(--panel);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.75), inset 0 3px 14px rgba(0,0,0,.6);
+  overflow:hidden;
+}
+.orn{
+  position:absolute; width:46px; height:46px; pointer-events:none; z-index:3;
+}
+.orn::before{
+  content:""; position:absolute; inset:0;
+  border-left:2px solid var(--gold); border-top:2px solid var(--gold);
+  border-top-left-radius:9px;
+  box-shadow:-1px -1px 0 rgba(0,0,0,.5);
+}
+.orn::after{
+  content:""; position:absolute; left:-4px; top:-4px; width:7px; height:7px;
+  background:var(--gold-hi); transform:rotate(45deg);
+  box-shadow:0 0 8px rgba(255,225,160,.7);
+}
+.orn--tl{left:6px; top:6px}
+.orn--tr{right:6px; top:6px; transform:rotate(90deg)}
+.orn--br{right:6px; bottom:6px; transform:rotate(180deg)}
+.orn--bl{left:6px; bottom:6px; transform:rotate(270deg)}
+
+/* ---------- top bar ---------- */
+.topbar{
+  position:relative; z-index:5;
+  display:grid; grid-template-columns:1fr auto 1fr; align-items:start;
+  gap:1rem; padding:.7rem 1rem .4rem;
+}
+.player{display:flex; align-items:center; gap:.8rem; min-width:0}
+.player--foe{justify-self:start}
+.player--self{justify-self:start}
+.portrait{
+  position:relative; width:84px; height:84px; flex:none; border-radius:50%;
+  display:grid; place-items:center;
+  background:radial-gradient(circle at 50% 30%, #3b2a63 0%, #1a1130 65%, #0d0818 100%);
+  box-shadow:
+    0 0 0 2px var(--gold-dk), 0 0 0 4px var(--gold), 0 0 0 5px var(--gold-dk),
+    0 0 0 7px rgba(0,0,0,.6), 0 8px 18px rgba(0,0,0,.7),
+    inset 0 0 20px rgba(0,0,0,.8);
+  color:#b79cff;
+}
+.portrait svg{width:66%; height:66%; filter:drop-shadow(0 0 8px rgba(150,110,255,.55))}
+.portrait--foe{background:radial-gradient(circle at 50% 30%, #4a1a2a 0%, #220d16 65%, #10060a 100%); color:#ff8f7a}
+.portrait--foe svg{filter:drop-shadow(0 0 8px rgba(255,90,60,.5))}
+.player__meta{display:flex; flex-direction:column; gap:.3rem; min-width:0}
+.player__name{
+  font-family:var(--font-display); font-weight:700; font-size:1rem;
+  letter-spacing:.12em; text-transform:uppercase; color:#fff4d9;
+  text-shadow:0 2px 4px rgba(0,0,0,.9);
+}
+.hpbar{
+  position:relative; display:flex; align-items:center; gap:.3rem;
+  width:230px; max-width:44vw; height:1.6rem; padding:0 .6rem;
+  border-radius:999px; overflow:hidden;
+  background:#2b1116;
+  box-shadow:inset 0 0 0 1px #000, inset 0 3px 8px rgba(0,0,0,.85), 0 0 0 1px rgba(217,173,87,.35);
+}
+.hpbar__fill{
+  position:absolute; inset:1px auto 1px 1px; width:var(--pct);
+  border-radius:999px;
+  background:linear-gradient(180deg,#f06a5e 0%,#d33a34 42%,#9c1d20 100%);
+  box-shadow:inset 0 1px 0 rgba(255,190,170,.6), 0 0 10px rgba(220,60,50,.5);
+}
+.hpbar__heart{width:1rem; height:1rem; flex:none; color:#ff8a7d; z-index:1; filter:drop-shadow(0 1px 2px #000)}
+.hpbar__val{
+  z-index:1; font-weight:800; font-size:.86rem; color:#fff;
+  letter-spacing:.02em; text-shadow:0 1px 3px rgba(0,0,0,.9);
+}
+.hpbar__val small{font-weight:500; font-size:.7em; opacity:.85}
+.crystals{display:flex; align-items:center; gap:.26rem}
+.crystal{
+  width:.66rem; height:.66rem; transform:rotate(45deg); border-radius:1px;
+  background:linear-gradient(135deg,#d8c2ff,#8b5cf6 55%,#5b21b6);
+  box-shadow:0 0 7px rgba(139,92,246,.8), inset 0 0 2px #fff;
+}
+.crystal--off{background:#2b2440; box-shadow:inset 0 0 0 1px #4a3f66}
+.crystals__n{
+  margin-left:.35rem; font-size:.68rem; font-weight:700;
+  letter-spacing:.1em; color:#cbbcf0;
+}
+.statuses{display:flex; gap:.3rem; flex-wrap:wrap}
+.status{
+  font-size:.6rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+  padding:.1rem .42rem; border-radius:3px;
+  color:#ffd9a8; background:rgba(0,0,0,.4);
+  box-shadow:inset 0 0 0 1px rgba(217,173,87,.4);
+}
+.status--bad{color:#ff9d8f; box-shadow:inset 0 0 0 1px rgba(220,80,60,.5)}
+
+/* block shield badge */
+.block{
+  display:flex; align-items:center; gap:.25rem; padding:.15rem .4rem;
+  border-radius:4px; background:rgba(20,30,60,.85);
+  box-shadow:inset 0 0 0 1px rgba(120,170,255,.5), 0 2px 6px rgba(0,0,0,.6);
+  color:#a8c8ff; font-weight:800; font-size:.9rem;
+}
+.block svg{width:1.15rem; height:1.15rem; color:#cfe0ff}
+
+/* ---------- turn plate ---------- */
+.turnplate{
+  justify-self:center; display:flex; align-items:center; gap:.7rem;
+  padding:.5rem 1.4rem; border-radius:6px;
+  background:linear-gradient(180deg,#2a2350,#191233 60%,#120c26);
+  box-shadow:
+    inset 0 1px 0 rgba(255,240,200,.25), inset 0 -3px 10px rgba(0,0,0,.7),
+    0 0 0 2px var(--gold-dk), 0 0 0 3px var(--gold), 0 0 0 4px var(--gold-dk),
+    0 10px 20px -8px rgba(0,0,0,.8);
+}
+.turnplate svg{width:1.7rem; height:1.7rem; color:var(--gold-hi); filter:drop-shadow(0 0 6px rgba(255,220,150,.5))}
+.turnplate__col{display:flex; flex-direction:column; gap:.1rem}
+.turnplate__t{
+  font-family:var(--font-display); font-weight:700; font-size:.95rem;
+  letter-spacing:.2em; color:#fff4d9; line-height:1;
+}
+.turnplate__s{
+  font-size:.56rem; font-weight:700; letter-spacing:.18em;
+  text-transform:uppercase; color:#b9a9e6;
+}
+
+/* ---------- top right ---------- */
+.topright{justify-self:end; display:flex; align-items:center; gap:.7rem}
+.opphand{display:flex; align-items:center; gap:.5rem}
+.opphand__stack{position:relative; width:66px; height:52px}
+.opphand__stack .cardback{position:absolute; top:0; width:34px}
+.opphand__stack .cardback:nth-child(1){left:0; transform:rotate(-12deg)}
+.opphand__stack .cardback:nth-child(2){left:15px; transform:rotate(-2deg)}
+.opphand__stack .cardback:nth-child(3){left:30px; transform:rotate(9deg)}
+.opphand__label{font-size:.6rem; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:#b9a9e6}
+.iconbtn{
+  width:38px; height:38px; display:grid; place-items:center; cursor:pointer;
+  border:0; border-radius:6px; color:#e8dcc0;
+  background:linear-gradient(180deg,#2c2550,#181230);
+  box-shadow:inset 0 1px 0 rgba(255,240,200,.2), 0 0 0 1px var(--gold-dk), 0 0 0 2px rgba(217,173,87,.7), 0 4px 10px rgba(0,0,0,.6);
+}
+.iconbtn svg{width:1.1rem; height:1.1rem}
+
+/* ---------- arena ---------- */
+.arena{
+  position:relative; z-index:2;
+  display:grid; grid-template-columns:150px minmax(0,1fr) 170px;
+  align-items:stretch; gap:1rem;
+  padding:.3rem 1.2rem .9rem;
+  min-height:0;
+}
+.log{
+  display:flex; flex-direction:column; justify-content:center; gap:.45rem;
+  align-self:center;
+}
+.log__item{
+  display:flex; align-items:center; gap:.45rem;
+  padding:.35rem .5rem; border-radius:5px;
+  background:rgba(10,8,20,.7);
+  box-shadow:inset 0 0 0 1px rgba(217,173,87,.22), 0 2px 6px rgba(0,0,0,.5);
+  font-size:.64rem; color:#cfc3e8;
+}
+.log__item svg{width:.95rem; height:.95rem; flex:none; color:var(--gold-hi)}
+.log__item b{color:#fff}
+
+.mat{
+  position:relative; min-height:0; display:flex;
+  padding:5px; border-radius:18px;
+}
+.mat > .frame__inner{
+  flex:1; display:grid; grid-template-rows:1fr auto 1fr;
+}
+.zone{
+  position:relative; z-index:2; display:flex; justify-content:center;
+  min-height:0; padding:.7rem 1rem;
+}
+.zone--foe{align-items:flex-end; padding-bottom:.35rem}
+.zone--self{align-items:flex-start; padding-top:.35rem}
+.zone__label{
+  position:absolute; left:1.4rem; top:50%; transform:translateY(-50%);
+  font-family:var(--font-display); font-size:.6rem; font-weight:600;
+  letter-spacing:.26em; text-transform:uppercase; color:var(--zone-label);
+}
+.seam{
+  position:relative; align-self:center; height:8px;
+  display:flex; align-items:center; justify-content:center;
+}
+.seam::before{
+  content:""; position:absolute; left:2%; right:2%; height:2px;
+  background:linear-gradient(90deg,transparent,var(--seam) 18%,#fff 50%,var(--seam) 82%,transparent);
+  box-shadow:0 0 10px var(--seam), 0 0 22px var(--seam-glow);
+}
+.seam::after{
+  content:""; width:9px; height:9px; transform:rotate(45deg);
+  background:#fff; box-shadow:0 0 12px var(--seam), 0 0 26px var(--seam-glow);
+}
+.mat__rings{position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; z-index:1}
+.mat__rings span{
+  position:absolute; aspect-ratio:1; border-radius:50%;
+  border:1px dashed rgba(255,228,175,.17);
+}
+.mat__rings span:nth-child(1){width:min(340px,44%)}
+.mat__rings span:nth-child(2){width:min(520px,66%); border-color:rgba(255,228,175,.09)}
+.clash{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  display:grid; place-items:center; pointer-events:none; z-index:4;
+}
+.clash__burst{
+  position:absolute; width:118px; height:118px; color:var(--seam);
+  opacity:.7; filter:drop-shadow(0 0 14px var(--seam-glow));
+  animation:pulse 3.4s ease-in-out infinite;
+}
+.clash__label{
+  position:relative; font-family:var(--font-display); font-weight:700;
+  font-size:.72rem; letter-spacing:.3em; text-transform:uppercase;
+  color:#fff; text-shadow:0 0 10px var(--seam), 0 2px 4px #000;
+  background:rgba(8,6,16,.7); padding:.15rem .55rem; border-radius:2px;
+}
+@keyframes pulse{0%,100%{transform:scale(.94); opacity:.55}50%{transform:scale(1.05); opacity:.9}}
+
+/* ---------- end turn ---------- */
+.actions{
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:.7rem;
+}
+.endturn{display:none}
+.endturn--pill{
+  display:flex; align-items:center; gap:.55rem; cursor:pointer;
+  padding:.7rem 1.4rem; border:0; border-radius:6px;
+  font-family:var(--font-display); font-weight:700; font-size:.82rem;
+  letter-spacing:.16em; text-transform:uppercase; color:#2a1a05;
+  background:linear-gradient(180deg,#ffeeb8 0%,#e8bf68 38%,#c9973c 72%,#f2d68f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.85), inset 0 -3px 6px rgba(90,60,18,.5),
+    0 0 0 1px #6b4a15, 0 0 0 3px #2a1a05, 0 0 0 4px rgba(217,173,87,.6),
+    0 8px 18px rgba(0,0,0,.65);
+  transition:filter .15s, transform .1s;
+}
+.endturn--pill svg{width:1.05rem; height:1.05rem}
+.endturn--pill:hover{filter:brightness(1.1)}
+.endturn--pill:active{transform:translateY(1px)}
+.timer{
+  display:flex; align-items:center; gap:.3rem;
+  font-weight:800; font-size:.95rem; color:#ffe6a8;
+  text-shadow:0 2px 4px #000;
+}
+.timer svg{width:1rem; height:1rem; color:#ffd98a}
+.endturn--medal{
+  position:relative; width:124px; height:124px; border:0; border-radius:50%;
+  cursor:pointer; display:grid; place-items:center;
+  background:
+    radial-gradient(circle at 50% 34%, #fff2c4 0%, #e6c274 26%, #b98a34 58%, #7a5416 82%, #4a3010 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(255,255,255,.7), inset 0 -6px 14px rgba(60,35,5,.6),
+    0 0 0 2px #3d2708, 0 0 0 4px var(--gold), 0 0 0 6px #2a1a05,
+    0 12px 26px rgba(0,0,0,.7), 0 0 30px rgba(255,190,90,.25);
+}
+.endturn--medal::before{
+  content:""; position:absolute; inset:17px; border-radius:50%;
+  background:radial-gradient(circle at 50% 30%, #6b4c18 0%, #3a2708 70%, #241703 100%);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.9), inset 0 -2px 2px rgba(255,220,150,.25);
+}
+.endturn--medal span{
+  position:relative; font-family:var(--font-display); font-weight:700;
+  font-size:.72rem; line-height:1.25; letter-spacing:.12em; color:#ffe9b8;
+  text-align:center; text-shadow:0 0 8px rgba(255,200,110,.6), 0 2px 3px #000;
+}
+.endturn--medal svg.medal__ring{
+  position:absolute; inset:-14px; width:calc(100% + 28px); height:calc(100% + 28px);
+  animation:spin 22s linear infinite;
+}
+.endturn--medal svg.medal__ring text{
+  font-family:var(--font-display); font-size:7.4px; font-weight:600;
+  letter-spacing:.28em; fill:#e8c979; text-transform:uppercase;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- bottom bar ---------- */
+.bottom{
+  position:relative; z-index:6;
+  display:flex; align-items:center; justify-content:space-between;
+  gap:1rem; padding:.55rem 1.4rem .8rem;
+  border-top:1px solid rgba(217,173,87,.28);
+  background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.6));
+}
+.bottom .player__name{font-size:.92rem}
+.bottom .portrait{width:72px; height:72px}
+.piles{display:flex; gap:.9rem; align-items:flex-end}
+.pile{position:relative; display:flex; flex-direction:column; align-items:center; gap:.25rem}
+.pile__n{
+  position:absolute; right:-8px; bottom:14px;
+  min-width:20px; height:20px; padding:0 4px; display:grid; place-items:center;
+  border-radius:4px; font-size:.7rem; font-weight:800; color:#fff4d9;
+  background:linear-gradient(180deg,#3a2c66,#1d1436);
+  box-shadow:0 0 0 1px var(--gold-lo), 0 2px 6px #000;
+}
+.pile__l{font-size:.55rem; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:#9d92bb}
+.cardback{
+  width:46px; aspect-ratio:5/7; border-radius:6px; display:grid; place-items:center;
+  background:
+    radial-gradient(60% 50% at 50% 42%, rgba(150,110,255,.5), transparent 70%),
+    linear-gradient(180deg,#2b2054,#150e2c);
+  box-shadow:
+    inset 0 0 0 2px var(--gold-lo), inset 0 0 0 3px rgba(0,0,0,.7),
+    0 4px 10px rgba(0,0,0,.6);
+  color:var(--gold-hi);
+}
+.cardback svg{width:54%; aspect-ratio:1; height:auto; filter:drop-shadow(0 0 6px rgba(255,220,150,.5))}
+
+/* ---------- card ---------- */
+.card{
+  --card-w:150px;
+  --f1:#b3262c; --f2:#7c1418; --f3:#4a0b0d;
+  --ribbon:#a5222a; --glow:rgba(240,90,70,.45);
+  width:var(--card-w); flex:none; position:relative;
+  font-size:calc(var(--card-w) / 11.5);
+  aspect-ratio:5 / 7;
+  display:flex; flex-direction:column;
+  padding:.5em; border-radius:.9em;
+  background:linear-gradient(180deg,var(--f1) 0%,var(--f2) 46%,var(--f3) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,235,190,.5),
+    inset 0 -3px 6px rgba(0,0,0,.55),
+    0 0 0 2px var(--gold-dk),
+    0 0 0 3.5px var(--gold),
+    0 0 0 5px var(--gold-dk),
+    0 16px 30px -12px rgba(0,0,0,.8),
+    0 0 22px -6px var(--glow);
+  transition:transform .16s ease, box-shadow .16s ease;
+  color:#f4ead2;
+}
+.card--attack{--f1:#c0392b;--f2:#8a1c1e;--f3:#4a0b0d;--ribbon:#a5222a;--glow:rgba(240,90,70,.45)}
+.card--skill{--f1:#3f7fd1;--f2:#1d4380;--f3:#122a52;--ribbon:#2a5fa8;--glow:rgba(90,150,255,.4)}
+.card--power{--f1:#d9a441;--f2:#8a5f1e;--f3:#4a3010;--ribbon:#a5762a;--glow:rgba(230,180,80,.4)}
+.card--shadow{--f1:#8b5cf6;--f2:#4c2a86;--f3:#2a1550;--ribbon:#6d3fa8;--glow:rgba(150,110,255,.5)}
+.card--lg{--card-w:252px}
+.card__cost{
+  position:absolute; top:-.42em; left:-.42em; z-index:3;
+  width:2.15em; height:2.15em; border-radius:50%;
+  display:grid; place-items:center;
+  font-family:var(--font-display); font-weight:700; font-size:1em; line-height:1;
+  color:#fff6e0;
+  background:radial-gradient(circle at 36% 28%, var(--f1), var(--f2) 58%, var(--f3));
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.5), inset 0 -2px 4px rgba(0,0,0,.6),
+    0 0 0 2px var(--gold-dk), 0 0 0 3.5px var(--gold-hi), 0 0 0 4.5px var(--gold-dk),
+    0 3px 8px rgba(0,0,0,.7);
+  text-shadow:0 1px 3px rgba(0,0,0,.9);
+}
+.card__art{
+  position:relative; height:50%; border-radius:.62em; overflow:hidden;
+  display:grid; place-items:center;
+  background:
+    radial-gradient(65% 55% at 50% 42%, var(--glow), transparent 72%),
+    linear-gradient(180deg,#1c1526 0%,#0c0913 100%);
+  box-shadow:
+    inset 0 0 0 2px var(--gold-dk),
+    inset 0 0 0 3px rgba(255,220,150,.28),
+    inset 0 10px 24px rgba(0,0,0,.7);
+}
+.card__art svg{
+  width:50%; height:50%; color:#fff6e6;
+  filter:drop-shadow(0 0 9px var(--glow)) drop-shadow(0 2px 3px rgba(0,0,0,.8));
+}
+.card__art::after{
+  content:""; position:absolute; inset:0;
+  background:radial-gradient(90% 60% at 50% 0%, rgba(255,255,255,.14), transparent 55%);
+  pointer-events:none;
+}
+.card__ribbon{
+  position:relative; z-index:2; margin:-1.15em .1em 0;
+  padding:.34em .5em .32em;
+  text-align:center;
+  background:linear-gradient(180deg,rgba(255,255,255,.28) 0%,transparent 42%),var(--ribbon);
+  clip-path:polygon(3% 0,97% 0,100% 50%,97% 100%,3% 100%,0 50%);
+  box-shadow:0 3px 7px rgba(0,0,0,.55);
+}
+.card__name{
+  font-family:var(--font-display); font-weight:700; font-size:.86em;
+  letter-spacing:.06em; line-height:1.15; text-transform:uppercase;
+  color:#fff7e4; text-shadow:0 1px 2px rgba(0,0,0,.85);
+}
+.card__body{
+  flex:1; margin-top:.4em; padding:.42em .42em .2em;
+  border-radius:.45em; text-align:center;
+  background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(0,0,0,.28));
+  box-shadow:inset 0 0 0 1px rgba(255,225,160,.2), inset 0 2px 6px rgba(0,0,0,.35);
+}
+.card__type{
+  font-size:.5em; font-weight:800; letter-spacing:.2em; text-transform:uppercase;
+  color:rgba(255,240,210,.65);
+}
+.card__text{
+  margin-top:.25em; font-size:.78em; line-height:1.32;
+  color:#f6eeda; text-shadow:0 1px 2px rgba(0,0,0,.8);
+}
+.card__gem{
+  position:absolute; left:50%; bottom:-.6em; transform:translateX(-50%) rotate(45deg);
+  width:1.7em; height:1.7em; z-index:3;
+  display:grid; place-items:center;
+  background:linear-gradient(135deg,var(--f1),var(--f3));
+  box-shadow:
+    inset 0 0 0 1px rgba(255,235,190,.5),
+    0 0 0 1.5px var(--gold-dk), 0 0 0 2.5px var(--gold),
+    0 4px 8px rgba(0,0,0,.7);
+}
+.card__gem span{
+  transform:rotate(-45deg); font-size:.62em; font-weight:800; color:#fff6e0;
+  text-shadow:0 1px 2px #000;
+}
+
+/* ---------- hand ---------- */
+.hand{
+  position:absolute; left:50%; bottom:.7rem; transform:translateX(-50%);
+  display:flex; align-items:flex-end; z-index:10;
+  padding-top:1rem;
+}
+.hand .card{--card-w:138px; margin:0 -11px; cursor:pointer}
+.hand .card:nth-child(1){transform:rotate(-7deg) translateY(14px)}
+.hand .card:nth-child(2){transform:rotate(-3.5deg) translateY(5px)}
+.hand .card:nth-child(3){transform:rotate(0deg)}
+.hand .card:nth-child(4){transform:rotate(3.5deg) translateY(5px)}
+.hand .card:nth-child(5){transform:rotate(7deg) translateY(14px)}
+.hand .card:hover,.hand .card:focus-visible{
+  transform:rotate(0deg) translateY(-30px) scale(1.08); z-index:20;
+  box-shadow:
+    inset 0 1px 0 rgba(255,235,190,.6),
+    inset 0 -3px 6px rgba(0,0,0,.55),
+    0 0 0 2px var(--gold-dk), 0 0 0 3.5px var(--gold-hi), 0 0 0 5px var(--gold-dk),
+    0 26px 40px -14px rgba(0,0,0,.9), 0 0 34px -4px var(--glow);
+}
+
+/* ---------- detail sheet ---------- */
+.sheet{
+  padding:2.2rem 1.4rem 3.4rem;
+  border-top:1px solid rgba(217,173,87,.3);
+  background:var(--page);
+}
+.sheet__head{
+  display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:.5rem;
+  max-width:1000px; margin:0 auto 1.6rem;
+  font-size:.64rem; font-weight:700; letter-spacing:.2em; text-transform:uppercase;
+  color:#9d92bb;
+}
+.sheet__head strong{color:#ffe9b8; font-family:var(--font-display); font-size:.8rem; letter-spacing:.14em}
+.sheet__cards{display:flex; justify-content:center; gap:2.2rem; flex-wrap:wrap}
+.sheet__cards .card:hover{transform:translateY(-8px)}
+
+/* ============================================================
+   VARIANT 1 — ARENA (reference 1)
+   ============================================================ */
+[data-style="arena"]{
+  --page:#0b0918; --panel:#1a1533; --ink:#f1e9ff;
+  --zone-label:rgba(205,190,255,.36);
+  --page-wash:
+    radial-gradient(80% 55% at 50% -6%, rgba(120,90,220,.28) 0%, transparent 62%),
+    radial-gradient(60% 40% at 50% 106%, rgba(80,60,160,.22) 0%, transparent 65%);
+  --mat:linear-gradient(165deg,#2a2153 0%,#1d1740 52%,#15102f 100%);
+  --seam:#9d8bff; --seam-glow:rgba(140,110,255,.65);
+  color-scheme:dark;
+}
+[data-style="arena"] .mat .frame__inner{
+  background:var(--mat);
+}
+[data-style="arena"] .screen{
+  background-color:#151030;
+}
+[data-style="arena"] .mat .frame__inner::before{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(70% 55% at 50% 50%, rgba(140,110,255,.16) 0%, transparent 70%),
+    radial-gradient(100% 70% at 50% 0%, rgba(255,255,255,.05) 0%, transparent 60%);
+}
+[data-style="arena"] .endturn--pill{display:flex}
+[data-style="arena"] .endturn--medal{display:none}
+[data-style="arena"] .card--foe{--f1:#8b5cf6;--f2:#4c2a86;--f3:#2a1550;--ribbon:#6d3fa8;--glow:rgba(150,110,255,.5)}
+[data-style="arena"] .card--self{--f1:#c0392b;--f2:#8a1c1e;--f3:#4a0b0d;--ribbon:#a5222a;--glow:rgba(240,90,70,.45)}
+
+/* ============================================================
+   VARIANT 2 — DUNGEON (reference 2)
+   ============================================================ */
+[data-style="dungeon"]{
+  --page:#1e1710; --panel:#241c12; --ink:#f6e9cf;
+  --zone-label:rgba(48,34,18,.55);
+  --page-wash:
+    radial-gradient(70% 45% at 50% -4%, rgba(255,214,150,.13) 0%, transparent 60%),
+    radial-gradient(80% 60% at 50% 110%, rgba(0,0,0,.6) 0%, transparent 70%),
+    repeating-linear-gradient(0deg, rgba(0,0,0,.11) 0 2px, transparent 2px 70px),
+    repeating-linear-gradient(90deg, rgba(0,0,0,.08) 0 2px, transparent 2px 108px);
+  --mat:linear-gradient(168deg,#948062 0%,#78664c 46%,#5f4f38 100%);
+  --seam:#5fd4ff; --seam-glow:rgba(80,200,255,.7);
+  color-scheme:dark;
+}
+[data-style="dungeon"] .screen{
+  background-color:#3a2f21;
+  background-blend-mode:overlay,normal;
+}
+[data-style="dungeon"] .mat .frame__inner{
+  background:var(--mat);
+}
+[data-style="dungeon"] .mat .frame__inner::before{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(60% 45% at 50% 50%, rgba(255,235,200,.22) 0%, transparent 72%),
+    radial-gradient(105% 85% at 50% 0%, rgba(0,0,0,.4) 0%, transparent 62%),
+    radial-gradient(110% 90% at 50% 100%, rgba(0,0,0,.45) 0%, transparent 60%);
+}
+[data-style="dungeon"] .turnplate{
+  background:linear-gradient(180deg,#3a2c1a,#241a0e 60%,#191207);
+}
+[data-style="dungeon"] .portrait{
+  border-radius:46% 46% 50% 50% / 40% 40% 60% 60%;
+  background:radial-gradient(circle at 50% 28%, #3a2a1a 0%, #1d150c 65%, #0d0906 100%);
+}
+[data-style="dungeon"] .endturn--pill{display:none}
+[data-style="dungeon"] .endturn--medal{display:grid}
+[data-style="dungeon"] .log__item{background:rgba(24,17,10,.78)}
+[data-style="dungeon"] .card{
+  box-shadow:
+    inset 0 1px 0 rgba(255,235,190,.55),
+    inset 0 -3px 6px rgba(0,0,0,.6),
+    0 0 0 2px var(--gold-dk),
+    0 0 0 4px var(--gold),
+    0 0 0 5.5px var(--gold-dk),
+    0 18px 32px -12px rgba(0,0,0,.85),
+    0 0 22px -8px var(--glow);
+}
+
+/* ---------- responsive ---------- */
+@media (max-width:1180px){
+  .arena{grid-template-columns:1fr 150px; padding-inline:.8rem}
+  .log{display:none}
+}
+@media (max-width:900px){
+  .screen{min-height:0}
+  .topbar{grid-template-columns:1fr auto; gap:.6rem}
+  .turnplate{grid-column:1 / -1; grid-row:2; justify-self:center}
+  .arena{grid-template-columns:1fr; padding-bottom:1rem}
+  .actions{flex-direction:row; justify-content:center}
+  .hand{position:relative; left:auto; bottom:auto; transform:none; margin:0 auto}
+  .hand .card{--card-w:118px; margin:0 -30px}
+  .bottom{flex-wrap:wrap}
+  .card--lg{--card-w:210px}
+  .player__name{font-size:.82rem}
+  .hpbar{width:190px}
+}
+@media (max-width:620px){
+  .hand .card{--card-w:96px; margin:0 -34px}
+  .sheet__cards .card{--card-w:100%; max-width:240px}
+  .portrait{width:64px; height:64px}
+  .bottom .portrait{width:56px; height:56px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none !important; transition:none !important}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= SVG GLYPHS ================= -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-sword" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square">
+      <path d="M32 8 L32 46"/><path d="M21 38 L43 38"/><path d="M32 50 L32 57"/>
+      <path d="M27 14 L32 8 L37 14"/>
+    </g>
+  </symbol>
+  <symbol id="i-shield" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="4">
+      <path d="M32 6 L54 14 V32 C54 45 32 58 32 58 C32 58 10 45 10 32 V14 Z"/>
+      <path d="M22 32 L29 39 L43 24"/>
+    </g>
+  </symbol>
+  <symbol id="i-riposte" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square">
+      <path d="M15 49 L49 15"/><path d="M49 49 L15 15"/>
+      <path d="M37 7 L57 27"/><path d="M7 27 L27 7"/>
+    </g>
+  </symbol>
+  <symbol id="i-sunder" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="miter">
+      <path d="M32 5 L59 32 L32 59 L5 32 Z"/>
+      <path d="M32 5 L26 24 L37 31 L27 47 L32 59"/>
+    </g>
+  </symbol>
+  <symbol id="i-flame" viewBox="0 0 64 64">
+    <path d="M32 4 C36 18 48 22 48 36 C48 48 41 56 32 56 C23 56 16 48 16 36 C16 28 21 24 24 18 C25 26 29 28 30 24 C31 18 32 12 32 4 Z"
+      fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-heart" viewBox="0 0 64 64">
+    <path d="M32 55 C10 39 5 27 12 18 C18 10 28 12 32 20 C36 12 46 10 52 18 C59 27 54 39 32 55 Z"
+      fill="currentColor"/>
+  </symbol>
+  <symbol id="i-skull" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="4">
+      <path d="M32 8 C18 8 12 19 12 30 C12 38 16 42 18 46 L18 54 L46 54 L46 46 C48 42 52 38 52 30 C52 19 46 8 32 8 Z"/>
+      <circle cx="24" cy="30" r="4.5" fill="currentColor" stroke="none"/>
+      <circle cx="40" cy="30" r="4.5" fill="currentColor" stroke="none"/>
+      <path d="M32 40 L32 48"/>
+    </g>
+  </symbol>
+  <symbol id="i-sun" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+      <circle cx="32" cy="32" r="11"/>
+      <path d="M32 8 L32 16 M32 48 L32 56 M8 32 L16 32 M48 32 L56 32"/>
+      <path d="M15 15 L20.5 20.5 M43.5 43.5 L49 49 M49 15 L43.5 20.5 M20.5 43.5 L15 49"/>
+    </g>
+  </symbol>
+  <symbol id="i-hourglass" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round">
+      <path d="M18 8 L46 8 M18 56 L46 56"/>
+      <path d="M22 8 L42 8 L32 30 Z" fill="currentColor" opacity=".55"/>
+      <path d="M22 56 L42 56 L32 34 Z" fill="currentColor" opacity=".55"/>
+    </g>
+  </symbol>
+  <symbol id="i-clock" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+      <circle cx="32" cy="32" r="23"/><path d="M32 18 L32 33 L42 39"/>
+    </g>
+  </symbol>
+  <symbol id="i-gear" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="4">
+      <circle cx="32" cy="32" r="20" stroke-dasharray="6 5"/>
+      <circle cx="32" cy="32" r="9"/>
+    </g>
+  </symbol>
+  <symbol id="i-sound" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+      <path d="M12 26 L22 26 L34 14 L34 50 L22 38 L12 38 Z"/>
+      <path d="M42 22 C47 27 47 37 42 42"/><path d="M49 15 C58 24 58 40 49 49"/>
+    </g>
+  </symbol>
+  <symbol id="i-return" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round">
+      <path d="M50 32 A18 18 0 1 1 32 14"/><path d="M24 8 L34 14 L24 20"/>
+    </g>
+  </symbol>
+  <symbol id="i-burst" viewBox="0 0 100 100">
+    <path d="M50 2 L58 30 L80 12 L68 38 L98 36 L72 50 L98 64 L68 62 L80 88 L58 70 L50 98 L42 70 L20 88 L32 62 L2 64 L28 50 L2 36 L32 38 L20 12 L42 30 Z"
+      fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
+  <symbol id="i-demon" viewBox="0 0 64 64">
+    <g fill="currentColor">
+      <path d="M16 22 C12 12 8 8 5 5 C11 8 18 12 23 17 Z"/>
+      <path d="M48 22 C52 12 56 8 59 5 C53 8 46 12 41 17 Z"/>
+      <path d="M32 11 C43 11 49 20 49 30 C49 41 42 47 32 47 C22 47 15 41 15 30 C15 20 21 11 32 11 Z"/>
+      <path d="M12 57 C14 47 21 42 32 42 C43 42 50 47 52 57 Z"/>
+    </g>
+    <circle cx="25" cy="28" r="2.6" fill="#ffd0c4"/>
+    <circle cx="39" cy="28" r="2.6" fill="#ffd0c4"/>
+  </symbol>
+  <symbol id="i-mage" viewBox="0 0 64 64">
+    <g fill="currentColor">
+      <path d="M32 6 C43 6 49 16 49 29 L49 38 C45 33 40 31 32 31 C24 31 19 33 15 38 L15 29 C15 16 21 6 32 6 Z"/>
+      <path d="M20 33 C22 41 26 45 32 45 C38 45 42 41 44 33 C40 35 24 35 20 33 Z" opacity=".55"/>
+      <path d="M10 58 C12 49 20 44 32 44 C44 44 52 49 54 58 Z"/>
+    </g>
+    <circle cx="26" cy="30" r="2.2" fill="#e9dcff"/>
+    <circle cx="38" cy="30" r="2.2" fill="#e9dcff"/>
+  </symbol>
+</svg>
+
+<nav class="switcher" aria-label="Visual direction">
+  <span class="switcher__mark">CARDLASH</span>
+  <button data-style="arena" aria-selected="true">Arena</button>
+  <button data-style="dungeon" aria-selected="false">Dungeon</button>
+  <span class="switcher__note" id="note">Dark arena: violet mat, gold bevels, clash zone. Adapted from reference 1.</span>
+</nav>
+
+<main class="screen">
+
+  <!-- ================= TOP BAR ================= -->
+  <header class="topbar">
+    <div class="player player--foe">
+      <div class="portrait portrait--foe"><svg><use href="#i-demon"/></svg></div>
+      <div class="player__meta">
+        <div class="player__name">Malakor</div>
+        <div class="hpbar">
+          <i class="hpbar__fill" style="--pct:90%"></i>
+          <svg class="hpbar__heart"><use href="#i-heart"/></svg>
+          <span class="hpbar__val">45 <small>/ 50</small></span>
+        </div>
+        <div class="crystals">
+          <span class="crystal"></span>
+          <span class="crystal crystal--off"></span><span class="crystal crystal--off"></span>
+          <span class="crystals__n">1 / 3</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="turnplate">
+      <svg><use href="#i-hourglass"/></svg>
+      <div class="turnplate__col">
+        <span class="turnplate__t">Turn 5</span>
+        <span class="turnplate__s">Opponent just played</span>
+      </div>
+    </div>
+
+    <div class="topright">
+      <div class="opphand">
+        <div class="opphand__stack">
+          <div class="cardback"><svg><use href="#i-sun"/></svg></div>
+          <div class="cardback"><svg><use href="#i-sun"/></svg></div>
+          <div class="cardback"><svg><use href="#i-sun"/></svg></div>
+        </div>
+        <span class="opphand__label">3 cards</span>
+      </div>
+      <button class="iconbtn" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+      <button class="iconbtn" aria-label="Sound"><svg><use href="#i-sound"/></svg></button>
+    </div>
+  </header>
+
+  <!-- ================= ARENA ================= -->
+  <section class="arena">
+
+    <div class="log" aria-label="Turn history">
+      <div class="log__item"><svg><use href="#i-sword"/></svg><span>Turn 4 · Strike <b>6</b></span></div>
+      <div class="log__item"><svg><use href="#i-shield"/></svg><span>Turn 4 · Block <b>5</b></span></div>
+      <div class="log__item"><svg><use href="#i-sunder"/></svg><span>Turn 4 · Sunder <b>12</b></span></div>
+    </div>
+
+    <div class="mat frame">
+      <div class="frame__inner">
+        <span class="orn orn--tl"></span><span class="orn orn--tr"></span>
+        <span class="orn orn--br"></span><span class="orn orn--bl"></span>
+        <div class="mat__rings" aria-hidden="true"><span></span><span></span></div>
+
+        <div class="zone zone--foe">
+          <span class="zone__label">Their play</span>
+          <article class="card card--foe" style="--card-w:126px">
+            <span class="card__cost">2</span>
+            <div class="card__art"><svg><use href="#i-sunder"/></svg></div>
+            <div class="card__ribbon"><h3 class="card__name">Sunder</h3></div>
+            <div class="card__body">
+              <p class="card__type">Attack</p>
+              <p class="card__text">Deal <b>12</b> damage.<br>Apply <b>2</b> Vulnerable.</p>
+            </div>
+            <span class="card__gem"><span>12</span></span>
+          </article>
+        </div>
+
+        <div class="seam"></div>
+
+        <div class="zone zone--self">
+          <span class="zone__label">Your play</span>
+          <article class="card card--self" style="--card-w:126px">
+            <span class="card__cost">1</span>
+            <div class="card__art"><svg><use href="#i-riposte"/></svg></div>
+            <div class="card__ribbon"><h3 class="card__name">Riposte</h3></div>
+            <div class="card__body">
+              <p class="card__type">Skill</p>
+              <p class="card__text">Gain <b>5</b> Block.<br>Deal <b>5</b> damage.</p>
+            </div>
+            <span class="card__gem"><span>5</span></span>
+          </article>
+        </div>
+
+        <div class="clash">
+          <svg class="clash__burst"><use href="#i-burst"/></svg>
+          <span class="clash__label">Clash</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="endturn endturn--pill">
+        <svg><use href="#i-return"/></svg>
+        <span>End turn</span>
+      </button>
+      <button class="endturn endturn--medal" aria-label="End turn">
+        <svg class="medal__ring" viewBox="0 0 100 100" aria-hidden="true">
+          <defs><path id="ringpath" d="M50,50 m-43,0 a43,43 0 1,1 86,0 a43,43 0 1,1 -86,0"/></defs>
+          <text><textPath href="#ringpath" startOffset="0">YOUR TURN · YOUR TURN · </textPath></text>
+        </svg>
+        <span>END<br>TURN</span>
+      </button>
+      <div class="timer"><svg><use href="#i-clock"/></svg>15s</div>
+    </div>
+  </section>
+
+  <!-- ================= BOTTOM BAR ================= -->
+  <footer class="bottom">
+    <div class="player player--self">
+      <div class="portrait"><svg><use href="#i-mage"/></svg></div>
+      <div class="player__meta">
+        <div class="player__name">Aeloria</div>
+        <div class="hpbar">
+          <i class="hpbar__fill" style="--pct:68%"></i>
+          <svg class="hpbar__heart"><use href="#i-heart"/></svg>
+          <span class="hpbar__val">34 <small>/ 50</small></span>
+        </div>
+        <div class="crystals">
+          <span class="crystal"></span><span class="crystal"></span>
+          <span class="crystal crystal--off"></span>
+          <span class="crystals__n">2 / 3</span>
+        </div>
+        <div class="statuses">
+          <span class="status status--bad">2 vulnerable</span>
+        </div>
+      </div>
+      <div class="block"><svg><use href="#i-shield"/></svg>5</div>
+    </div>
+
+    <div class="piles">
+      <div class="pile">
+        <div class="cardback"><svg><use href="#i-sun"/></svg></div>
+        <span class="pile__n">12</span>
+        <span class="pile__l">Deck</span>
+      </div>
+      <div class="pile">
+        <div class="cardback"><svg><use href="#i-skull"/></svg></div>
+        <span class="pile__n">3</span>
+        <span class="pile__l">Discard</span>
+      </div>
+    </div>
+
+    <div class="hand">
+      <article class="card card--attack" tabindex="0">
+        <span class="card__cost">1</span>
+        <div class="card__art"><svg><use href="#i-sword"/></svg></div>
+        <div class="card__ribbon"><h3 class="card__name">Strike</h3></div>
+        <div class="card__body">
+          <p class="card__type">Attack</p>
+          <p class="card__text">Deal <b>6</b> damage.</p>
+        </div>
+        <span class="card__gem"><span>6</span></span>
+      </article>
+
+      <article class="card card--skill" tabindex="0">
+        <span class="card__cost">1</span>
+        <div class="card__art"><svg><use href="#i-riposte"/></svg></div>
+        <div class="card__ribbon"><h3 class="card__name">Riposte</h3></div>
+        <div class="card__body">
+          <p class="card__type">Skill</p>
+          <p class="card__text">Gain <b>5</b> Block.<br>Deal <b>5</b> damage.</p>
+        </div>
+        <span class="card__gem"><span>5</span></span>
+      </article>
+
+      <article class="card card--attack" tabindex="0">
+        <span class="card__cost">2</span>
+        <div class="card__art"><svg><use href="#i-sunder"/></svg></div>
+        <div class="card__ribbon"><h3 class="card__name">Sunder</h3></div>
+        <div class="card__body">
+          <p class="card__type">Attack</p>
+          <p class="card__text">Deal <b>12</b> damage.<br>Apply <b>2</b> Vulnerable.</p>
+        </div>
+        <span class="card__gem"><span>12</span></span>
+      </article>
+
+      <article class="card card--skill" tabindex="0">
+        <span class="card__cost">1</span>
+        <div class="card__art"><svg><use href="#i-shield"/></svg></div>
+        <div class="card__ribbon"><h3 class="card__name">Defend</h3></div>
+        <div class="card__body">
+          <p class="card__type">Skill</p>
+          <p class="card__text">Gain <b>5</b> Block.</p>
+        </div>
+        <span class="card__gem"><span>5</span></span>
+      </article>
+
+      <article class="card card--power" tabindex="0">
+        <span class="card__cost">1</span>
+        <div class="card__art"><svg><use href="#i-flame"/></svg></div>
+        <div class="card__ribbon"><h3 class="card__name">Sharpen</h3></div>
+        <div class="card__body">
+          <p class="card__type">Power</p>
+          <p class="card__text">Gain <b>2</b> Strength.</p>
+        </div>
+        <span class="card__gem"><span>2</span></span>
+      </article>
+    </div>
+  </footer>
+</main>
+
+<!-- ================= CARD DETAIL ================= -->
+<section class="sheet">
+  <div class="sheet__head">
+    <span><strong>Card detail</strong> — frame colour encodes type</span>
+    <span>Attack · Skill · Power</span>
+  </div>
+  <div class="sheet__cards">
+    <article class="card card--lg card--attack" tabindex="0">
+      <span class="card__cost">2</span>
+      <div class="card__art"><svg><use href="#i-sunder"/></svg></div>
+      <div class="card__ribbon"><h3 class="card__name">Sunder</h3></div>
+      <div class="card__body">
+        <p class="card__type">Attack</p>
+        <p class="card__text">Deal <b>12</b> damage.<br>Apply <b>2</b> Vulnerable.</p>
+      </div>
+      <span class="card__gem"><span>12</span></span>
+    </article>
+
+    <article class="card card--lg card--skill" tabindex="0">
+      <span class="card__cost">1</span>
+      <div class="card__art"><svg><use href="#i-riposte"/></svg></div>
+      <div class="card__ribbon"><h3 class="card__name">Riposte</h3></div>
+      <div class="card__body">
+        <p class="card__type">Skill</p>
+        <p class="card__text">Gain <b>5</b> Block.<br>Deal <b>5</b> damage.</p>
+      </div>
+      <span class="card__gem"><span>5</span></span>
+    </article>
+
+    <article class="card card--lg card--power" tabindex="0">
+      <span class="card__cost">1</span>
+      <div class="card__art"><svg><use href="#i-flame"/></svg></div>
+      <div class="card__ribbon"><h3 class="card__name">Sharpen</h3></div>
+      <div class="card__body">
+        <p class="card__type">Power</p>
+        <p class="card__text">Gain <b>2</b> Strength.</p>
+      </div>
+      <span class="card__gem"><span>2</span></span>
+    </article>
+  </div>
+</section>
+
+<script>
+const NOTES = {
+  arena: "Dark arena: violet mat, gold bevels, clash zone. Adapted from reference 1.",
+  dungeon: "Stone hall: lit seam, carved frames, medallion turn button. Adapted from reference 2.",
+};
+const buttons = [...document.querySelectorAll(".switcher button")];
+const note = document.getElementById("note");
+
+function pick(style) {
+  document.documentElement.dataset.style = style;
+  buttons.forEach(b => b.setAttribute("aria-selected", String(b.dataset.style === style)));
+  note.textContent = NOTES[style];
+}
+buttons.forEach(b => b.addEventListener("click", () => pick(b.dataset.style)));
+addEventListener("keydown", e => {
+  const i = Number(e.key);
+  if (i >= 1 && i <= buttons.length) pick(buttons[i - 1].dataset.style);
+});
+if (NOTES[location.hash.slice(1)]) pick(location.hash.slice(1));
+</script>
+</body>
+</html>

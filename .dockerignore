@@ -1,0 +1,10 @@
+.git
+.opencode
+node_modules
+dist
+mockups
+tests
+coverage
+ai_studio_code.html
+*.jpeg
+*.log

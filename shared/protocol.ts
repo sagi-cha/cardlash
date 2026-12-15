@@ -1,0 +1,30 @@
+import type { GameEvent, GameSnapshot, PlayerIndex } from './types';
+
+/** WebSocket message protocol shared by browser client and server. */
+
+export type ClientMessage =
+  | { type: 'createRoom'; name: string }
+  | { type: 'joinRoom'; code: string; name: string; token?: string }
+  | { type: 'placeCard'; cardUid: string }
+  | { type: 'unplaceCard'; cardUid: string }
+  | { type: 'moveQueued'; cardUid: string; toIndex: number }
+  | { type: 'endTurn' }
+  | { type: 'surrender' }
+  | { type: 'leaveRoom' };
+
+export type ErrorCode =
+  | 'ROOM_NOT_FOUND'
+  | 'ROOM_FULL'
+  | 'INVALID_NAME'
+  | 'INVALID_MESSAGE'
+  | 'ILLEGAL_ACTION'
+  | 'NOT_IN_ROOM'
+  | 'SERVER_ERROR';
+
+export type ServerMessage =
+  | { type: 'session'; code: string; you: PlayerIndex; token: string }
+  | { type: 'waiting'; code: string; you: PlayerIndex }
+  | { type: 'matchUpdate'; snapshot: GameSnapshot; events: GameEvent[]; initial: boolean }
+  | { type: 'presence'; connected: [boolean, boolean]; graceDeadline: number | null }
+  | { type: 'error'; code: ErrorCode; message: string }
+  | { type: 'actionRejected'; code: ErrorCode; message: string };

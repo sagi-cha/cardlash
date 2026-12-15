@@ -1,0 +1,183 @@
+/** Core Cardlash types. Pure data — no DOM or Node APIs. */
+
+export type PlayerIndex = 0 | 1;
+export type CardId = 'strike' | 'sunder' | 'defend' | 'sharpen' | 'venom' | 'regrowth';
+export type CardType = 'attack' | 'skill' | 'power' | 'aside';
+export type GameStatus = 'playing' | 'over';
+export type MatchEndReason = 'hp' | 'surrender' | 'forfeit';
+
+export interface CardInstance {
+  uid: string;
+  cardId: CardId;
+}
+
+/**
+ * A defense card living on the table. Its uid is the uid of the card instance it
+ * came from, so it can be returned to its owner's discard pile when it leaves play.
+ */
+export interface Ward {
+  uid: string;
+  cardId: CardId;
+  hp: number;
+  maxHp: number;
+}
+
+/**
+ * A persistent side card living on the mat until its rounds run out: Regrowth beside its
+ * caster (heals the caster), Venom beside its victim (poisons the victim each round).
+ */
+export interface Aside {
+  uid: string;
+  cardId: CardId;
+  /** Seat whose discard pile the card returns to when it expires. */
+  owner: PlayerIndex;
+  /** Effect magnitude per round (e.g. HP healed / poison damage per tick). */
+  amount: number;
+  roundsLeft: number;
+}
+
+export interface PlayerState {
+  name: string;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  maxEnergy: number;
+  strength: number;
+  vuln: number;
+  hand: CardInstance[];
+  /** Cards placed on the mat this turn, in resolution order. Resolved on End Turn. */
+  queued: CardInstance[];
+  asides: Aside[];
+  draw: CardInstance[];
+  discard: CardInstance[];
+  wards: Ward[];
+  turnPlays: CardId[];
+}
+
+export type LogEntry =
+  | { kind: 'attack'; actor: PlayerIndex; cardId: CardId; damage: number; vuln: number | null }
+  | { kind: 'skill'; actor: PlayerIndex; cardId: CardId; ward: number }
+  | { kind: 'power'; actor: PlayerIndex; cardId: CardId; strength: number }
+  | { kind: 'aside'; actor: PlayerIndex; cardId: CardId; target: PlayerIndex; amount: number; rounds: number }
+  | { kind: 'system'; code: 'start' | 'surrender' | 'forfeit'; actor?: PlayerIndex }
+  | { kind: 'result'; winner: PlayerIndex; reason: MatchEndReason };
+
+export interface GameState {
+  /** Seed the match was created with. Kept for replay; never sent while a match is live. */
+  seed: number;
+  rngState: number;
+  nextUid: number;
+  /** Duel round: 1 on the first player's turn, increments when that player's turn comes around again. */
+  turn: number;
+  active: PlayerIndex;
+  status: GameStatus;
+  winner: PlayerIndex | null;
+  reason: MatchEndReason | null;
+  players: [PlayerState, PlayerState];
+  log: LogEntry[];
+}
+
+/* ================= EVENTS (deltas the client animates / replays) ================= */
+
+export type GameEvent =
+  | { type: 'cardQueued'; player: PlayerIndex; card: CardInstance; hidden?: boolean }
+  | { type: 'cardUnqueued'; player: PlayerIndex; card: CardInstance; hidden?: boolean }
+  | { type: 'queueReordered'; player: PlayerIndex; order: string[] }
+  | { type: 'cardPlayed'; player: PlayerIndex; card: CardInstance; cardType: CardType; energyLeft: number }
+  | { type: 'poisonTicked'; player: PlayerIndex; amount: number; roundsLeft: number; hpAfter: number; lethal: boolean }
+  | { type: 'regrowthTicked'; player: PlayerIndex; amount: number; roundsLeft: number; hpAfter: number }
+  | { type: 'asidePlaced'; player: PlayerIndex; source: PlayerIndex; aside: Aside }
+  | { type: 'asideExpired'; player: PlayerIndex; aside: Aside }
+  | { type: 'wardPlaced'; player: PlayerIndex; ward: Ward }
+  | {
+      type: 'wardHit';
+      target: PlayerIndex;
+      wardUid: string;
+      cardId: CardId;
+      hpBefore: number;
+      hpAfter: number;
+      absorbed: number;
+      destroyed: boolean;
+    }
+  | {
+      type: 'hpLost';
+      source: PlayerIndex;
+      target: PlayerIndex;
+      amount: number;
+      absorbed: number;
+      hpAfter: number;
+      lethal: boolean;
+    }
+  | { type: 'vulnApplied'; source: PlayerIndex; target: PlayerIndex; amount: number; vulnAfter: number; absorbed: number }
+  | { type: 'strengthGained'; player: PlayerIndex; amount: number; strengthAfter: number }
+  | { type: 'handDiscarded'; player: PlayerIndex; count: number }
+  | { type: 'vulnTicked'; player: PlayerIndex; from: number; to: number }
+  | { type: 'turnStart'; player: PlayerIndex; turn: number }
+  | { type: 'wardsExpired'; player: PlayerIndex; wards: Ward[] }
+  | { type: 'shuffle'; player: PlayerIndex; count: number }
+  | { type: 'draw'; player: PlayerIndex; count: number; cards?: CardInstance[] }
+  | { type: 'matchOver'; winner: PlayerIndex; reason: MatchEndReason };
+
+export type GameAction =
+  | { type: 'placeCard'; side: PlayerIndex; cardUid: string }
+  | { type: 'unplaceCard'; side: PlayerIndex; cardUid: string }
+  | { type: 'moveQueued'; side: PlayerIndex; cardUid: string; toIndex: number }
+  | { type: 'endTurn'; side: PlayerIndex }
+  | { type: 'surrender'; side: PlayerIndex }
+  | { type: 'forfeit'; side: PlayerIndex };
+
+export type RuleErrorCode =
+  | 'GAME_OVER'
+  | 'NOT_ACTIVE'
+  | 'CARD_NOT_IN_HAND'
+  | 'CARD_NOT_IN_QUEUE'
+  | 'NOT_ENOUGH_ENERGY'
+  | 'BAD_ACTION';
+
+export type ActionResult =
+  | { ok: true; state: GameState; events: GameEvent[] }
+  | { ok: false; code: RuleErrorCode; message: string };
+
+/* ================= PERSONALIZED VIEWS (what a player is allowed to see) ================= */
+
+export interface PlayerView {
+  name: string;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  maxEnergy: number;
+  strength: number;
+  vuln: number;
+  /** Public poison status: damage taken at this player's turn start, ticks remaining. */
+  poison: { amount: number; rounds: number };
+  /** Only populated for the viewer's own seat. */
+  hand: CardInstance[];
+  handCount: number;
+  /** Own queued cards in resolution order; empty for the opponent (see queuedCount). */
+  queued: CardInstance[];
+  /** Non-aside queued cards; aside cards lay face-up on the side from placement, so they are not counted here. */
+  queuedCount: number;
+  /** Queued aside cards (public: they lie face-up on the side of the mat from the moment they are placed). */
+  queuedAsides: CardInstance[];
+  asides: Aside[];
+  drawCount: number;
+  discardCount: number;
+  wards: Ward[];
+}
+
+export interface GameSnapshot {
+  seq: number;
+  you: PlayerIndex;
+  turn: number;
+  active: PlayerIndex;
+  status: GameStatus;
+  winner: PlayerIndex | null;
+  reason: MatchEndReason | null;
+  players: [PlayerView, PlayerView];
+  /** Epoch ms when the active turn ends, or null if no turn timer is running. */
+  deadline: number | null;
+  /** Server clock at the time the snapshot was produced (for client clock offset). */
+  serverNow: number;
+  turnTimeMs: number;
+  log: LogEntry[];
+}

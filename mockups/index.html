@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en" data-style="grimoire">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cardlash — style explorations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Bodoni+Moda:opsz,wght@6..96,400;6..96,700&family=Fraunces:opsz,wght@9..144,400;9..144,600&family=IBM+Plex+Mono:wght@400;600&family=Lora:wght@400;600&family=Space+Grotesk:wght@500;700&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   BASE — layout + structure. Every colour/type choice comes
+   from the per-style variable block below.
+   ============================================================ */
+:root{
+  --bg:#0A0C11; --panel:#141922; --panel-2:#1A2030;
+  --text:#E8E3D9; --text-dim:#8B8F99;
+  --accent:#C9A227; --accent-2:#8C1C13; --danger:#B4302A;
+  --hp:#B4302A; --hp-track:#221A1C;
+  --rule:rgba(201,162,39,.22);
+  --radius:3px; --radius-inner:1px;
+  --card-bg:#141922; --card-border:1px solid rgba(201,162,39,.35);
+  --card-shadow:0 18px 34px -20px #000;
+  --card-art-bg:rgba(0,0,0,.35);
+  --cost-bg:#0A0C11; --cost-fg:#C9A227; --cost-border:1px solid #C9A227; --cost-radius:50%;
+  --font-display:'Bodoni Moda', Didot, serif;
+  --font-body:'Spectral', Georgia, serif;
+  --font-mono:'IBM Plex Mono', ui-monospace, monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:var(--font-body);
+  -webkit-font-smoothing:antialiased;
+  transition:background-color .35s ease, color .35s ease;
+}
+h1,h2,h3,p{margin:0}
+b{font-weight:600}
+
+/* ---------- style switcher ---------- */
+.switcher{
+  position:sticky; top:0; z-index:60;
+  display:flex; align-items:center; gap:.35rem; flex-wrap:wrap;
+  padding:.55rem 1.1rem;
+  background:color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--rule);
+}
+.switcher__mark{
+  font-family:var(--font-display); font-size:.95rem; letter-spacing:.02em;
+  margin-right:.6rem; color:var(--text);
+}
+.switcher button{
+  font-family:var(--font-mono); font-size:.64rem; font-weight:600;
+  text-transform:uppercase; letter-spacing:.16em;
+  padding:.45rem .85rem; cursor:pointer;
+  background:none; color:var(--text-dim);
+  border:1px solid transparent; border-radius:var(--radius);
+  transition:color .15s, border-color .15s;
+}
+.switcher button:hover{color:var(--text)}
+.switcher button[aria-selected="true"]{color:var(--accent); border-color:var(--accent)}
+.switcher__note{
+  margin-left:auto; font-family:var(--font-mono); font-size:.62rem;
+  letter-spacing:.06em; color:var(--text-dim); text-align:right;
+}
+
+/* ---------- stage ---------- */
+.stage{
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+  min-height:calc(100vh - 3.1rem);
+}
+.fighter{padding:1rem 1.6rem}
+.fighter--foe{border-bottom:1px solid var(--rule)}
+.fighter__bar{
+  display:flex; align-items:center; gap:1.1rem; flex-wrap:wrap;
+}
+.fighter__id{display:flex; flex-direction:column; gap:.15rem; min-width:9rem}
+.fighter__name{font-family:var(--font-display); font-size:1.1rem; line-height:1.1}
+.fighter__sub{
+  font-family:var(--font-mono); font-size:.6rem; text-transform:uppercase;
+  letter-spacing:.16em; color:var(--text-dim);
+}
+.fighter__stats{display:flex; flex-direction:column; gap:.45rem; min-width:16rem}
+.fighter__state{
+  margin-left:auto; font-family:var(--font-mono); font-size:.6rem;
+  text-transform:uppercase; letter-spacing:.18em; color:var(--text-dim);
+}
+
+/* sigil — the per-style signature block */
+.sigil{
+  width:54px; height:54px; flex:none;
+  display:grid; place-items:center;
+  font-family:var(--font-display); font-size:1.25rem; line-height:1;
+  border:1px solid var(--accent); color:var(--accent); border-radius:50%;
+}
+
+/* hp */
+.hp{display:flex; align-items:baseline; gap:.5rem; flex-wrap:wrap}
+.hp__num{
+  font-family:var(--font-display); font-size:2.5rem; line-height:.9;
+  font-variant-numeric:tabular-nums; letter-spacing:-.02em;
+}
+.hp__max{font-family:var(--font-mono); font-size:.68rem; color:var(--text-dim)}
+.hp__track{
+  position:relative; width:min(240px,42vw); height:5px;
+  background:var(--hp-track); border-radius:1px; overflow:hidden;
+  margin-top:.35rem;
+}
+.hp__fill{
+  position:absolute; inset:0 auto 0 0; width:var(--pct);
+  background:var(--hp); transition:width .5s cubic-bezier(.2,.7,.2,1);
+}
+
+/* chips */
+.chips{display:flex; gap:.35rem; flex-wrap:wrap}
+.chip{
+  font-family:var(--font-mono); font-size:.58rem; text-transform:uppercase;
+  letter-spacing:.12em; padding:.22rem .5rem;
+  border:1px solid var(--rule); border-radius:999px; color:var(--text-dim);
+}
+.chip--block{color:var(--accent); border-color:color-mix(in srgb, var(--accent) 45%, transparent)}
+.chip--vuln{color:var(--danger); border-color:color-mix(in srgb, var(--danger) 45%, transparent)}
+
+/* energy */
+.energy{
+  width:58px; height:58px; flex:none; display:grid; place-items:center;
+  border-radius:50%; border:1px solid var(--accent); color:var(--accent);
+  font-family:var(--font-display); position:relative;
+}
+.energy__num{font-size:1.45rem; line-height:1}
+.energy__max{position:absolute; bottom:5px; font-family:var(--font-mono); font-size:.5rem; letter-spacing:.08em; opacity:.7}
+
+/* end turn */
+.endturn{
+  font-family:var(--font-mono); font-size:.66rem; font-weight:600;
+  text-transform:uppercase; letter-spacing:.16em;
+  padding:.75rem 1.4rem; cursor:pointer;
+  background:transparent; color:var(--text);
+  border:1px solid var(--accent); border-radius:var(--radius);
+  transition:background-color .15s, color .15s;
+}
+.endturn:hover{background:var(--accent); color:var(--bg)}
+.endturn:focus-visible,.switcher button:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+/* ---------- board ---------- */
+.board{
+  display:grid; grid-template-columns:1fr auto 1fr; align-items:center;
+  gap:1.5rem; padding:.4rem 2.4rem;
+}
+.board__side{display:flex; align-items:center; gap:.6rem}
+.board__side--right{justify-content:flex-end}
+.pile{display:flex; flex-direction:column; align-items:center; gap:.35rem}
+.pile__stack{
+  width:38px; height:52px; border:1px solid var(--rule);
+  background:var(--panel); border-radius:var(--radius);
+  box-shadow:3px 3px 0 var(--panel), 4px 4px 0 var(--rule);
+}
+.pile__count{font-family:var(--font-mono); font-size:.6rem; color:var(--text-dim); letter-spacing:.1em}
+.turnbar{display:flex; align-items:baseline; gap:.8rem}
+.turnbar__label{
+  font-family:var(--font-mono); font-size:.62rem; text-transform:uppercase;
+  letter-spacing:.22em; color:var(--accent);
+}
+.turnbar__timer{font-family:var(--font-display); font-size:1.5rem; line-height:1; font-variant-numeric:tabular-nums}
+
+/* ---------- hand ---------- */
+.hand{
+  display:flex; justify-content:center; align-items:flex-end;
+  padding:1.1rem 0 .6rem; min-height:calc(124px * 1.43 + 1rem);
+}
+.hand .card{margin:0 -18px}
+.hand .card:nth-child(1){transform:rotate(-7deg) translateY(13px)}
+.hand .card:nth-child(2){transform:rotate(-3.5deg) translateY(4px)}
+.hand .card:nth-child(3){transform:rotate(0deg)}
+.hand .card:nth-child(4){transform:rotate(3.5deg) translateY(4px)}
+.hand .card:nth-child(5){transform:rotate(7deg) translateY(13px)}
+.hand .card:hover,.hand .card:focus-visible{
+  transform:translateY(-22px) rotate(0deg) scale(1.07); z-index:5;
+  box-shadow:0 26px 40px -18px #000;
+}
+
+/* ---------- card ---------- */
+.card{
+  --card-w:124px;
+  width:var(--card-w); flex:none; position:relative;
+  font-size:calc(var(--card-w) / 12);
+  aspect-ratio:3 / 4.3;
+  display:flex; flex-direction:column;
+  padding:.6em;
+  background:var(--card-bg);
+  border:var(--card-border);
+  border-radius:var(--radius);
+  box-shadow:var(--card-shadow);
+  transition:transform .18s ease, box-shadow .18s ease;
+}
+.card--lg{--card-w:246px}
+.card__cost{
+  position:absolute; top:-.45em; left:-.45em;
+  width:2.3em; height:2.3em; display:grid; place-items:center;
+  font-family:var(--font-display); font-size:1em; line-height:1;
+  background:var(--cost-bg); color:var(--cost-fg);
+  border:var(--cost-border); border-radius:var(--cost-radius);
+  z-index:2;
+}
+.card__art{
+  aspect-ratio:1.42 / 1; display:grid; place-items:center;
+  background:var(--card-art-bg); color:var(--accent);
+  border-radius:var(--radius-inner); overflow:hidden;
+}
+.card__art svg{width:58%; height:58%}
+.card__name{
+  margin:.5em 0 .1em; text-align:center;
+  font-family:var(--font-display); font-size:1.05em; line-height:1.05;
+}
+.card__type{
+  text-align:center; font-family:var(--font-mono);
+  font-size:.5em; letter-spacing:.18em; text-transform:uppercase;
+  color:var(--text-dim);
+}
+.card__text{
+  margin-top:auto; padding:.55em .2em 0; text-align:center;
+  font-size:.72em; line-height:1.4;
+}
+
+/* ---------- sheet ---------- */
+.sheet{border-top:1px solid var(--rule); padding:1.6rem 1.6rem 3.5rem}
+.sheet__head{
+  display:flex; justify-content:space-between; align-items:baseline;
+  max-width:960px; margin:0 auto 1.4rem;
+  font-family:var(--font-mono); font-size:.62rem; text-transform:uppercase;
+  letter-spacing:.2em; color:var(--text-dim);
+}
+.sheet__head strong{color:var(--text); font-weight:600}
+.sheet__cards{display:flex; justify-content:center; gap:2rem; flex-wrap:wrap}
+.sheet__cards .card:hover{transform:translateY(-6px)}
+
+/* ============================================================
+   1 · GRIMOIRE — engraved brass on obsidian. A duel recorded
+   in a ledger. Didone numerals, hairline frames, no glow.
+   ============================================================ */
+[data-style="grimoire"]{
+  --bg:#0A0C11; --panel:#131822; --panel-2:#1A2030;
+  --text:#E8E3D9; --text-dim:#8B8F99;
+  --accent:#C9A227; --accent-2:#8C1C13; --danger:#C0392B;
+  --hp:#B4302A; --hp-track:#241A1B;
+  --rule:rgba(201,162,39,.2);
+  --radius:2px; --radius-inner:1px;
+  --card-bg:linear-gradient(168deg,#1C2331 0%,#121721 55%,#0E121A 100%);
+  --card-border:1px solid rgba(201,162,39,.32);
+  --card-shadow:0 22px 40px -24px #000, inset 0 0 0 1px rgba(0,0,0,.55);
+  --card-art-bg:radial-gradient(120% 100% at 50% 0%, #232B3C 0%, #0C1017 100%);
+  --cost-bg:#0A0C11; --cost-fg:#C9A227;
+  --cost-border:1px solid rgba(201,162,39,.75); --cost-radius:50%;
+  color-scheme:dark;
+}
+[data-style="grimoire"] body{
+  background:
+    radial-gradient(90% 55% at 50% -8%, #1B2334 0%, transparent 58%),
+    radial-gradient(70% 45% at 50% 108%, #151B28 0%, transparent 62%),
+    #0A0C11;
+}
+[data-style="grimoire"] .sigil{
+  border-radius:50%;
+  box-shadow:inset 0 0 0 3px #0A0C11, inset 0 0 0 4px rgba(201,162,39,.4);
+  font-family:'Bodoni Moda', serif;
+}
+[data-style="grimoire"] .hp__num{font-size:2.9rem}
+[data-style="grimoire"] .hp__track{
+  height:2px;
+  background:linear-gradient(90deg, rgba(201,162,39,.16), rgba(201,162,39,.04));
+}
+[data-style="grimoire"] .hp__fill{background:linear-gradient(90deg,#6E1410,#C0392B 70%,#D9614F)}
+[data-style="grimoire"] .card::before{
+  content:""; position:absolute; inset:3px; pointer-events:none;
+  border:1px solid rgba(201,162,39,.18); border-radius:1px;
+}
+[data-style="grimoire"] .card__cost{
+  box-shadow:inset 0 0 0 2px #0A0C11;
+}
+[data-style="grimoire"] .card__art{border:1px solid rgba(201,162,39,.16)}
+[data-style="grimoire"] .card__name{letter-spacing:.01em}
+[data-style="grimoire"] .endturn{
+  font-family:'Spectral', serif; letter-spacing:.22em; font-weight:600;
+}
+[data-style="grimoire"] .turnbar__label{color:#C9A227}
+
+/* ============================================================
+   2 · VOLT — arcade fighting-game HUD. Segmented health bars,
+   skewed plates, cyan/rose side coding, mono data type.
+   ============================================================ */
+[data-style="volt"]{
+  --bg:#06070C; --panel:#0E1320; --panel-2:#151B2B;
+  --text:#E7ECF5; --text-dim:#7C879E;
+  --accent:#22D3EE; --accent-2:#A3E635; --danger:#F43F5E;
+  --hp:#F43F5E; --hp-track:#1A2130;
+  --rule:rgba(124,135,158,.22);
+  --radius:6px; --radius-inner:4px;
+  --card-bg:linear-gradient(180deg,#141B2A 0%,#0B101A 100%);
+  --card-border:1px solid rgba(34,211,238,.34);
+  --card-shadow:0 18px 34px -22px #000;
+  --card-art-bg:linear-gradient(160deg, rgba(34,211,238,.13), rgba(34,211,238,.02) 60%, transparent);
+  --cost-bg:#06070C; --cost-fg:#22D3EE;
+  --cost-border:1px solid #22D3EE; --cost-radius:6px;
+  --font-display:'Space Grotesk', system-ui, sans-serif;
+  --font-body:'Space Grotesk', system-ui, sans-serif;
+  color-scheme:dark;
+}
+[data-style="volt"] body{
+  background:
+    radial-gradient(80% 50% at 50% 120%, rgba(34,211,238,.10) 0%, transparent 60%),
+    repeating-linear-gradient(0deg, rgba(124,135,158,.05) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(90deg, rgba(124,135,158,.05) 0 1px, transparent 1px 44px),
+    #06070C;
+}
+[data-style="volt"] .fighter--foe{--hp:#F43F5E; --accent:#F43F5E}
+[data-style="volt"] .fighter--self{--hp:#22D3EE; --accent:#22D3EE}
+[data-style="volt"] .sigil{
+  border:0; border-radius:0; background:var(--panel-2); color:var(--accent);
+  clip-path:polygon(14% 0, 100% 0, 86% 100%, 0 100%);
+  font-family:'Space Grotesk', sans-serif; font-weight:700;
+}
+[data-style="volt"] .fighter__stats{
+  background:color-mix(in srgb, var(--panel) 75%, transparent);
+  padding:.55rem 1.1rem .7rem;
+  clip-path:polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+[data-style="volt"] .hp__num{
+  font-size:2.4rem; font-weight:700; letter-spacing:-.03em;
+  color:var(--hp);
+}
+[data-style="volt"] .hp__track{
+  height:13px; border-radius:0;
+  background:repeating-linear-gradient(90deg, var(--hp-track) 0 8px, transparent 8px 10px);
+  overflow:visible;
+}
+[data-style="volt"] .hp__fill{
+  background:repeating-linear-gradient(90deg, var(--hp) 0 8px, transparent 8px 10px);
+  filter:drop-shadow(0 0 6px color-mix(in srgb, var(--hp) 60%, transparent));
+}
+[data-style="volt"] .chip{
+  border-radius:0; font-family:'IBM Plex Mono', monospace;
+  background:rgba(255,255,255,.03);
+  clip-path:polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+[data-style="volt"] .energy{
+  border-radius:0; border:0; background:var(--panel-2);
+  clip-path:polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  font-family:'Space Grotesk', sans-serif; font-weight:700;
+}
+[data-style="volt"] .energy__max{display:none}
+[data-style="volt"] .card__cost{
+  clip-path:polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  border-radius:0; font-weight:700; font-size:1.05em;
+}
+[data-style="volt"] .card__name{font-weight:700; text-transform:uppercase; letter-spacing:.02em; font-size:.98em}
+[data-style="volt"] .card__art{border:1px solid rgba(34,211,238,.14)}
+[data-style="volt"] .turnbar__label{
+  color:var(--accent);
+  text-shadow:0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+[data-style="volt"] .turnbar__timer{font-weight:700}
+[data-style="volt"] .endturn{
+  border:0; background:var(--accent); color:#06070C; font-weight:700;
+  clip-path:polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+[data-style="volt"] .endturn:hover{background:#7DE7F8}
+
+/* ============================================================
+   3 · VELLUM — a duel on paper. Letterpress plates, oxblood wax
+   seals, Fraunces with soft/wonky axes. Light and tactile.
+   ============================================================ */
+[data-style="vellum"]{
+  --bg:#F3EDE1; --panel:#EDE5D6; --panel-2:#E6DCCA;
+  --text:#1E1B18; --text-dim:#7A6A4F;
+  --accent:#9F1239; --accent-2:#7A6A4F; --danger:#9F1239;
+  --hp:#9F1239; --hp-track:#D8CBB4;
+  --rule:rgba(30,27,24,.2);
+  --radius:0px; --radius-inner:0px;
+  --card-bg:#FBF6EA;
+  --card-border:1px solid #1E1B18;
+  --card-shadow:0 12px 22px -16px rgba(30,27,24,.55);
+  --card-art-bg:linear-gradient(170deg,#F6EFE0,#EBE1CE);
+  --cost-bg:#9F1239; --cost-fg:#FBF6EA;
+  --cost-border:1px solid #7A0F27; --cost-radius:50%;
+  --font-display:'Fraunces', Georgia, serif;
+  --font-body:'Lora', Georgia, serif;
+  color-scheme:light;
+}
+[data-style="vellum"] body{
+  background-color:#F3EDE1;
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 27px, rgba(30,27,24,.035) 27px 28px);
+}
+[data-style="vellum"] .sigil{
+  border:0; border-radius:50%;
+  background:radial-gradient(circle at 36% 30%, #B3223F 0%, #8A0E2A 55%, #6B0A20 100%);
+  color:#F7EFDF;
+  box-shadow:inset 0 -2px 4px rgba(0,0,0,.35), 0 2px 0 rgba(30,27,24,.25);
+  font-family:'Fraunces', serif; font-weight:600;
+}
+[data-style="vellum"] .hp__num{
+  font-size:2.9rem; font-weight:600;
+  font-variation-settings:"SOFT" 100, "WONK" 1;
+}
+[data-style="vellum"] .hp__track{
+  height:2px; background:#1E1B18; border-radius:0; overflow:visible;
+}
+[data-style="vellum"] .hp__fill{background:#9F1239}
+[data-style="vellum"] .hp__track::after{
+  content:""; position:absolute; right:0; top:-4px;
+  width:1px; height:10px; background:#1E1B18;
+}
+[data-style="vellum"] .chip{
+  border-radius:0; border:1px solid rgba(30,27,24,.4);
+  background:rgba(30,27,24,.04); color:#4A3F2E;
+}
+[data-style="vellum"] .energy{
+  border-radius:50%; border:1px solid #1E1B18;
+  color:#1E1B18; background:rgba(30,27,24,.03);
+  font-family:'Fraunces', serif; font-weight:600;
+}
+[data-style="vellum"] .card{
+  box-shadow:0 12px 22px -16px rgba(30,27,24,.55);
+}
+[data-style="vellum"] .card::before{
+  content:""; position:absolute; inset:4px; pointer-events:none;
+  border:1px solid rgba(30,27,24,.3);
+}
+[data-style="vellum"] .card__cost{
+  font-family:'Fraunces', serif; font-weight:600;
+  box-shadow:inset 0 0 0 2px rgba(0,0,0,.18), 0 2px 4px rgba(0,0,0,.25);
+}
+[data-style="vellum"] .card__art{
+  background-image:
+    repeating-linear-gradient(135deg, rgba(30,27,24,.045) 0 1px, transparent 1px 6px);
+  border:1px solid rgba(30,27,24,.25);
+}
+[data-style="vellum"] .card__name{
+  font-weight:600; font-variation-settings:"SOFT" 60, "WONK" 1;
+  font-size:1.02em;
+}
+[data-style="vellum"] .endturn{
+  background:#1E1B18; color:#F3EDE1; border-color:#1E1B18;
+}
+[data-style="vellum"] .endturn:hover{background:#9F1239; border-color:#9F1239; color:#FBF6EA}
+[data-style="vellum"] .pile__stack{box-shadow:3px 3px 0 #EDE5D6, 4px 4px 0 rgba(30,27,24,.35)}
+[data-style="vellum"] .sheet{border-top:1px solid rgba(30,27,24,.25)}
+
+/* ============================================================
+   4 · SLAB — brutalist scoreboard. Page inverts at the halfway
+   line: opponent on white, you on black. Anton numerals.
+   ============================================================ */
+[data-style="slab"]{
+  --bg:#0B0B0B; --panel:#141414; --panel-2:#1D1D1D;
+  --text:#F5F5F0; --text-dim:#8A8A84;
+  --accent:#E10600; --accent-2:#F5F5F0; --danger:#E10600;
+  --hp:#E10600; --hp-track:#2A2A2A;
+  --rule:rgba(245,245,240,.2);
+  --radius:0px; --radius-inner:0px;
+  --card-bg:#F5F5F0; --card-border:2px solid #0B0B0B;
+  --card-shadow:6px 6px 0 #E10600;
+  --card-art-bg:#EDEDE6;
+  --cost-bg:#0B0B0B; --cost-fg:#F5F5F0;
+  --cost-border:0; --cost-radius:0;
+  --font-display:'Anton', Impact, sans-serif;
+  --font-body:'IBM Plex Mono', ui-monospace, monospace;
+  color-scheme:dark;
+}
+[data-style="slab"] .fighter--foe{
+  background:#F5F5F0; color:#0B0B0B;
+  --text:#0B0B0B; --text-dim:#6B6B66;
+  --rule:rgba(11,11,11,.18); --hp-track:#D8D8D0;
+}
+[data-style="slab"] .sigil{
+  border:0; border-radius:0; background:var(--text); color:var(--bg);
+  font-family:'Anton', sans-serif; font-size:1.15rem;
+}
+[data-style="slab"] .hp__num{
+  font-family:'Anton', sans-serif; font-size:3.4rem; letter-spacing:0;
+}
+[data-style="slab"] .hp__track{height:3px; border-radius:0}
+[data-style="slab"] .hp__fill{background:#E10600}
+[data-style="slab"] .chip{
+  border-radius:0; border:1px solid currentColor;
+  color:var(--text-dim); letter-spacing:.14em;
+}
+[data-style="slab"] .chip--block{color:var(--text)}
+[data-style="slab"] .chip--vuln{color:#E10600}
+[data-style="slab"] .energy{
+  border-radius:0; border:2px solid var(--accent);
+  color:var(--accent); font-family:'Anton', sans-serif;
+}
+[data-style="slab"] .energy__num{font-size:1.5rem}
+[data-style="slab"] .endturn{
+  border:2px solid #F5F5F0; background:#F5F5F0; color:#0B0B0B;
+  font-family:'Anton', sans-serif; font-size:.8rem; letter-spacing:.1em;
+  padding:.6rem 1.5rem;
+}
+[data-style="slab"] .endturn:hover{background:#E10600; border-color:#E10600; color:#F5F5F0}
+[data-style="slab"] .card{color:#0B0B0B; box-shadow:6px 6px 0 #E10600}
+[data-style="slab"] .card__cost{
+  top:0; left:0; width:2.1em; height:2.1em;
+  font-family:'Anton', sans-serif;
+}
+[data-style="slab"] .card__art{background:#EDEDE6; border-bottom:2px solid #0B0B0B}
+[data-style="slab"] .card__art svg{color:#E10600}
+[data-style="slab"] .card__name{
+  font-family:'Anton', sans-serif; text-transform:uppercase;
+  font-size:1.12em; letter-spacing:.02em; color:#0B0B0B;
+}
+[data-style="slab"] .card__type{color:#6B6B66}
+[data-style="slab"] .card__text{color:#0B0B0B}
+[data-style="slab"] .turnbar__label{color:#E10600; font-weight:600}
+[data-style="slab"] .turnbar__timer{font-family:'Anton', sans-serif; font-size:1.7rem}
+[data-style="slab"] .pile__stack{box-shadow:3px 3px 0 #141414, 4px 4px 0 rgba(245,245,240,.35)}
+[data-style="slab"] .sheet{background:#F5F5F0; color:#0B0B0B; border-top:0}
+[data-style="slab"] .sheet__head{color:#6B6B66}
+[data-style="slab"] .sheet__head strong{color:#0B0B0B}
+
+/* ---------- responsive ---------- */
+@media (max-width:880px){
+  .fighter{padding:.8rem 1rem}
+  .board{padding:.3rem 1rem; gap:.6rem}
+  .hand .card{--card-w:104px; margin:0 -26px}
+  .sheet__cards .card{--card-w:200px}
+  .switcher__note{display:none}
+  .hp__num{font-size:2rem}
+  .fighter__stats{min-width:0}
+}
+@media (max-width:480px){
+  .hand .card{--card-w:88px; margin:0 -30px}
+  .sheet__cards .card{--card-w:100%; max-width:260px}
+  .fighter__bar{gap:.7rem}
+  .sigil{width:44px; height:44px; font-size:1rem}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none !important; animation:none !important}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="g-strike" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="square">
+      <path d="M32 7 L32 46"/>
+      <path d="M20 38 L44 38"/>
+      <path d="M32 50 L32 58"/>
+      <path d="M27 13 L32 7 L37 13"/>
+    </g>
+  </symbol>
+  <symbol id="g-defend" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="3.5">
+      <path d="M32 6 L54 14 V32 C54 45 32 58 32 58 C32 58 10 45 10 32 V14 Z"/>
+      <path d="M22 32 L29 39 L43 24"/>
+    </g>
+  </symbol>
+  <symbol id="g-riposte" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="square">
+      <path d="M14 50 L50 14"/>
+      <path d="M50 50 L14 14"/>
+      <path d="M38 8 L56 26"/>
+      <path d="M8 26 L26 8"/>
+    </g>
+  </symbol>
+  <symbol id="g-sunder" viewBox="0 0 64 64">
+    <g fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter">
+      <path d="M32 5 L59 32 L32 59 L5 32 Z"/>
+      <path d="M32 5 L26 24 L37 31 L27 47 L32 59"/>
+    </g>
+  </symbol>
+</svg>
+
+<nav class="switcher" aria-label="Visual direction">
+  <span class="switcher__mark">Cardlash</span>
+  <button data-style="grimoire" aria-selected="true">Grimoire</button>
+  <button data-style="volt" aria-selected="false">Volt</button>
+  <button data-style="vellum" aria-selected="false">Vellum</button>
+  <button data-style="slab" aria-selected="false">Slab</button>
+  <span class="switcher__note" id="note">Engraved brass on obsidian. Didone numerals, hairline frames.</span>
+</nav>
+
+<main class="stage">
+
+  <section class="fighter fighter--foe">
+    <div class="fighter__bar">
+      <div class="sigil">V</div>
+      <div class="fighter__id">
+        <span class="fighter__name">Vex</span>
+        <span class="fighter__sub">Opponent · 4 in hand</span>
+      </div>
+      <div class="fighter__stats">
+        <div class="hp">
+          <span class="hp__num">41</span>
+          <span class="hp__max">/ 50</span>
+          <div class="hp__track"><div class="hp__fill" style="--pct:82%"></div></div>
+        </div>
+        <div class="chips">
+          <span class="chip chip--block">8 block</span>
+          <span class="chip chip--vuln">2 vulnerable</span>
+        </div>
+      </div>
+      <div class="fighter__state">Thinking…</div>
+    </div>
+  </section>
+
+  <section class="board">
+    <div class="board__side">
+      <div class="pile">
+        <div class="pile__stack"></div>
+        <span class="pile__count">12 draw</span>
+      </div>
+    </div>
+    <div class="turnbar">
+      <span class="turnbar__label">Your turn</span>
+      <span class="turnbar__timer">0:24</span>
+    </div>
+    <div class="board__side board__side--right">
+      <div class="pile">
+        <div class="pile__stack"></div>
+        <span class="pile__count">3 discard</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="fighter fighter--self">
+    <div class="fighter__bar">
+      <div class="sigil">K</div>
+      <div class="fighter__id">
+        <span class="fighter__name">Kade</span>
+        <span class="fighter__sub">You · turn 3</span>
+      </div>
+      <div class="fighter__stats">
+        <div class="hp">
+          <span class="hp__num">34</span>
+          <span class="hp__max">/ 50</span>
+          <div class="hp__track"><div class="hp__fill" style="--pct:68%"></div></div>
+        </div>
+        <div class="chips">
+          <span class="chip chip--block">5 block</span>
+        </div>
+      </div>
+      <div class="energy">
+        <span class="energy__num">3</span>
+        <span class="energy__max">/3</span>
+      </div>
+      <button class="endturn" style="margin-left:auto">End turn</button>
+    </div>
+
+    <div class="hand">
+      <article class="card" tabindex="0">
+        <span class="card__cost">1</span>
+        <div class="card__art"><svg viewBox="0 0 64 64"><use href="#g-strike"/></svg></div>
+        <h3 class="card__name">Strike</h3>
+        <p class="card__type">Attack</p>
+        <p class="card__text">Deal <b>6</b> damage.</p>
+      </article>
+      <article class="card" tabindex="0">
+        <span class="card__cost">1</span>
+        <div class="card__art"><svg viewBox="0 0 64 64"><use href="#g-riposte"/></svg></div>
+        <h3 class="card__name">Riposte</h3>
+        <p class="card__type">Skill</p>
+        <p class="card__text">Gain <b>5</b> Block.<br>Deal <b>5</b> damage.</p>
+      </article>
+      <article class="card" tabindex="0">
+        <span class="card__cost">2</span>
+        <div class="card__art"><svg viewBox="0 0 64 64"><use href="#g-sunder"/></svg></div>
+        <h3 class="card__name">Sunder</h3>
+        <p class="card__type">Attack</p>
+        <p class="card__text">Deal <b>12</b> damage.<br>Apply <b>2</b> Vulnerable.</p>
+      </article>
+      <article class="card" tabindex="0">
+        <span class="card__cost">1</span>
+        <div class="card__art"><svg viewBox="0 0 64 64"><use href="#g-defend"/></svg></div>
+        <h3 class="card__name">Defend</h3>
+        <p class="card__type">Skill</p>
+        <p class="card__text">Gain <b>5</b> Block.</p>
+      </article>
+      <article class="card" tabindex="0">
+        <span class="card__cost">1</span>
+        <div class="card__art"><svg viewBox="0 0 64 64"><use href="#g-strike"/></svg></div>
+        <h3 class="card__name">Strike</h3>
+        <p class="card__type">Attack</p>
+        <p class="card__text">Deal <b>6</b> damage.</p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<section class="sheet">
+  <div class="sheet__head">
+    <span><strong>Card detail</strong> — 1 attack, 1 skill</span>
+    <span>Hover a card to lift it</span>
+  </div>
+  <div class="sheet__cards">
+    <article class="card card--lg" tabindex="0">
+      <span class="card__cost">2</span>
+      <div class="card__art"><svg viewBox="0 0 64 64"><use href="#g-sunder"/></svg></div>
+      <h3 class="card__name">Sunder</h3>
+      <p class="card__type">Attack</p>
+      <p class="card__text">Deal <b>12</b> damage.<br>Apply <b>2</b> Vulnerable.</p>
+    </article>
+    <article class="card card--lg" tabindex="0">
+      <span class="card__cost">1</span>
+      <div class="card__art"><svg viewBox="0 0 64 64"><use href="#g-riposte"/></svg></div>
+      <h3 class="card__name">Riposte</h3>
+      <p class="card__type">Skill</p>
+      <p class="card__text">Gain <b>5</b> Block.<br>Deal <b>5</b> damage.</p>
+    </article>
+  </div>
+</section>
+
+<script>
+const NOTES = {
+  grimoire: "Engraved brass on obsidian. Didone numerals, hairline frames.",
+  volt: "Arcade HUD. Segmented health bars, skewed plates, side-coded colour.",
+  vellum: "A duel on paper. Letterpress plates, wax seals, soft serif.",
+  slab: "Brutalist scoreboard. The page inverts at the halfway line.",
+};
+const buttons = [...document.querySelectorAll(".switcher button")];
+const note = document.getElementById("note");
+
+function pick(style) {
+  document.documentElement.dataset.style = style;
+  buttons.forEach(b => b.setAttribute("aria-selected", String(b.dataset.style === style)));
+  note.textContent = NOTES[style];
+}
+
+buttons.forEach(b => b.addEventListener("click", () => pick(b.dataset.style)));
+
+addEventListener("keydown", e => {
+  const i = Number(e.key);
+  if (i >= 1 && i <= buttons.length) pick(buttons[i - 1].dataset.style);
+});
+</script>
+</body>
+</html>

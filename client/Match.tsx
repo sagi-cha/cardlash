@@ -1,0 +1,808 @@
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefCallback } from 'react';
+import { CARDS, wardTotal } from '../shared/cards';
+import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/types';
+import type { ArenaDom } from './arenaDom';
+import { buildCardEl } from './cardDom';
+import { CardView, SvgDefs } from './cards';
+import { forecastDamage } from './forecast';
+import { ASIDE_W, QUEUE_W, denyCard, handFan, pointInRect, pointerToStage, rectInStage } from './fx';
+import { formatLog, LogIcon } from './log';
+import type { ConnectionStatus } from './net';
+
+interface MatchProps {
+  snapshot: GameSnapshot;
+  dom: ArenaDom;
+  busy: boolean;
+  connection: ConnectionStatus;
+  presence: { connected: [boolean, boolean]; graceDeadline: number | null } | null;
+  onPlace: (uid: string) => boolean;
+  onUnplace: (uid: string) => void;
+  onMoveQueued: (uid: string, toIndex: number) => void;
+  onEndTurn: () => void;
+  onSurrender: () => void;
+  onLeave: () => void;
+}
+
+function ManaRow({ view, side, register }: { view: PlayerView; side: 'self' | 'foe'; register: RefCallback<HTMLDivElement> }) {
+  return (
+    <div className="mana-row" ref={register}>
+      {Array.from({ length: view.maxEnergy }, (_, i) => {
+        const lit = i < view.energy;
+        const gem = lit ? (side === 'foe' ? 'purple' : 'blue') : 'empty';
+        return (
+          <svg
+            key={i}
+            className={`mana-gem ${side === 'foe' ? '' : 'blue'} ${lit ? '' : 'empty'}`}
+            width="20"
+            height="20"
+            viewBox="0 0 20 18"
+            aria-hidden="true"
+          >
+            <use href={`#gem-${gem}`} />
+          </svg>
+        );
+      })}
+      <span className="mana-label">
+        {Math.max(0, view.energy)} / {view.maxEnergy}
+      </span>
+    </div>
+  );
+}
+
+function PlayerHudBlock({
+  view,
+  side,
+  register,
+  forecastLoss = 0,
+}: {
+  view: PlayerView;
+  side: 'self' | 'foe';
+  register: {
+    hud: RefCallback<HTMLDivElement>;
+    hpTrack: RefCallback<HTMLDivElement>;
+    mana: RefCallback<HTMLDivElement>;
+  };
+  /** Predicted HP loss from my queued cards (shown on the opponent's bar only). */
+  forecastLoss?: number;
+}) {
+  // Status effects (poison, vulnerable, strength) are shown by the cards/asides
+  // themselves on the mat, not as chips next to the name.
+  const shieldTotal = wardTotal(view.wards);
+  // The track represents hp + shield once shield would overflow maxHp, so both
+  // segments stay visible (e.g. 30 HP + 10 shield on a 50 max-HP pool).
+  const barMax = Math.max(view.maxHp, view.hp + shieldTotal);
+  return (
+    <>
+      <div className="player-hud" ref={register.hud}>
+        <div className="avatar-placeholder">
+          <div className={`avatar-placeholder-inner ${side === 'foe' ? 'opp' : 'ally'}`}>
+            <div className="avatar-placeholder-ring" />
+            <svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+              <circle
+                cx="24"
+                cy="17"
+                r="8"
+                fill={side === 'foe' ? 'rgba(225, 160, 168, 0.24)' : 'rgba(145, 210, 255, 0.24)'}
+                stroke={side === 'foe' ? 'rgba(255, 190, 195, 0.45)' : 'rgba(180, 230, 255, 0.45)'}
+                strokeWidth="1.8"
+              />
+              <path
+                d="M9 40c1.8-7.5 7.5-11 15-11s13.2 3.5 15 11"
+                fill="none"
+                stroke={side === 'foe' ? 'rgba(225, 160, 168, 0.18)' : 'rgba(145, 210, 255, 0.18)'}
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+        </div>
+        <div className="hud-stats">
+          <div className="char-name">{view.name}</div>
+          <div className="hp-row">
+            <svg className="hp-heart-badge" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+              <use href="#heart-icon" />
+            </svg>
+            <div className="hp-track" ref={register.hpTrack}>
+              <div className="hp-fill" style={{ width: `${Math.max(0, (view.hp / barMax) * 100)}%` }} />
+              {shieldTotal > 0 && (
+                <div
+                  className="hp-shield-fill"
+                  style={{
+                    left: `${Math.max(0, (view.hp / barMax) * 100)}%`,
+                    width: `${(shieldTotal / barMax) * 100}%`,
+                  }}
+                />
+              )}
+              {forecastLoss > 0 && (
+                <div
+                  className="hp-forecast"
+                  style={{
+                    left: `${Math.max(0, ((view.hp - forecastLoss) / barMax) * 100)}%`,
+                    width: `${(forecastLoss / barMax) * 100}%`,
+                  }}
+                />
+              )}
+              <span className="hp-text">
+                {forecastLoss > 0 ? (
+                  <>
+                    <span className="hp-crossed">{Math.max(0, view.hp)}</span>
+                    <span className="hp-arrow">→</span>
+                    <span className="hp-after">{Math.max(0, view.hp - forecastLoss)}</span> <small>/ {view.maxHp} HP</small>
+                  </>
+                ) : (
+                  <>
+                    {Math.max(0, view.hp)} <small>/ {view.maxHp} HP</small>
+                  </>
+                )}
+                {shieldTotal > 0 && <span className="hp-shield-text">+{shieldTotal}</span>}
+              </span>
+            </div>
+          </div>
+          <ManaRow view={view} side={side} register={register.mana} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function Match({
+  snapshot,
+  dom,
+  busy,
+  connection,
+  presence,
+  onPlace,
+  onUnplace,
+  onMoveQueued,
+  onEndTurn,
+  onSurrender,
+  onLeave,
+}: MatchProps) {
+  const me: PlayerIndex = snapshot.you;
+  const foeSeat: PlayerIndex = me === 0 ? 1 : 0;
+  const myView = snapshot.players[me];
+  const foeView = snapshot.players[foeSeat];
+  const names: [string, string] = [snapshot.players[0].name, snapshot.players[1].name];
+  const over = snapshot.status === 'over';
+  const myTurn = !over && snapshot.active === me;
+  const canAct = myTurn && !busy;
+  const [confirmSurrender, setConfirmSurrender] = useState(false);
+  const [showEnd, setShowEnd] = useState(false);
+  const [hideLog, setHideLog] = useState<boolean>(() => {
+    try {
+      // Hidden by default; only an explicit earlier "show" choice reopens it.
+      return sessionStorage.getItem('cardlash.logHidden') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [enlargedUid, setEnlargedUid] = useState<string | null>(null);
+  const toggleEnlarged = (uid: string) =>
+    setEnlargedUid(prev => (prev === uid ? null : uid));
+  const toggleLog = () => {
+    setHideLog(prev => {
+      const next = !prev;
+      try {
+        sessionStorage.setItem('cardlash.logHidden', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+  const suppressClickRef = useRef(false);
+
+  // Cards physically lying in each side column: resolved asides plus queued asides
+  // placed there during the current placement phase (they activate on End Turn).
+  type SideItem = { uid: string; cardId: CardId; amount: number; rounds: number; queued: boolean; mine: boolean };
+  const ASIDE_TICKS: Record<string, number> = { venom: 2, regrowth: 3 };
+  const queuedAsideItem = (c: { uid: string; cardId: CardId }, mine: boolean): SideItem => ({
+    uid: c.uid,
+    cardId: c.cardId,
+    amount: 2,
+    rounds: ASIDE_TICKS[c.cardId] ?? 0,
+    queued: true,
+    mine,
+  });
+  const foeSideItems: SideItem[] = [
+    ...foeView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: false })),
+    ...foeView.queuedAsides.filter(c => c.cardId === 'regrowth').map(c => queuedAsideItem(c, false)),
+    ...myView.queued.filter(c => c.cardId === 'venom').map(c => queuedAsideItem(c, true)),
+  ];
+  const selfSideItems: SideItem[] = [
+    ...myView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: true })),
+    ...myView.queued.filter(c => c.cardId === 'regrowth').map(c => queuedAsideItem(c, true)),
+    ...foeView.queuedAsides.filter(c => c.cardId === 'venom').map(c => queuedAsideItem(c, false)),
+  ];
+  const renderSideItems = (items: SideItem[]) =>
+    items.map(item => (
+      <div className="aside-wrap" key={item.uid}>
+        <CardView
+          cardId={item.cardId}
+          className={`aside-card${item.queued ? ' is-queued' : ''}${enlargedUid === item.uid ? ' is-enlarged' : ''}`}
+          uid={item.uid}
+          style={{ '--card-w': `${ASIDE_W}px` } as CSSProperties}
+          pillValue={item.amount}
+          label={
+            item.queued
+              ? `${CARDS[item.cardId].name} placed on the side — activates on End Turn${item.mine ? '; drag back to hand to take back' : ''}`
+              : `${CARDS[item.cardId].name} aside, ${item.rounds} rounds left`
+          }
+          onPointerDown={item.queued && item.mine ? beginPointerDrag('aside', item.uid, item.cardId) : undefined}
+          onClick={() => {
+            if (item.queued && item.mine && suppressClickRef.current) {
+              suppressClickRef.current = false;
+              return;
+            }
+            toggleEnlarged(item.uid);
+          }}
+        />
+        <span className="aside-rounds" title={item.queued ? 'Activates on End Turn' : 'Rounds remaining'}>
+          x{item.rounds}
+        </span>
+      </div>
+    ));
+
+  // Predicted damage of my queued cards, shown hatched on the opponent's HP bar.
+  const forecastLoss = !over
+    ? forecastDamage(
+        myView.queued.map(c => c.cardId),
+        myView.strength,
+        foeView.hp,
+        foeView.vuln,
+        foeView.wards.map(w => w.hp),
+      ).hpLoss
+    : 0;
+
+  /** Balatro-style pointer dragging: hand -> mat places, queue -> hand unplaces, queue sideways reorders. */
+  const beginPointerDrag =
+    (kind: 'hand' | 'queue' | 'aside', uid: string, cardId: CardId) =>
+    (event: ReactPointerEvent<HTMLDivElement>): void => {
+      const stage = dom.stage;
+      const fly = dom.fly;
+      if (!canAct || !stage || !fly) return;
+      const sourceEl = event.currentTarget;
+      const startPt = pointerToStage(stage, event.clientX, event.clientY);
+      const srcRect = rectInStage(stage, sourceEl);
+      let clone: HTMLDivElement | null = null;
+      let moved = false;
+
+      const onMove = (ev: PointerEvent): void => {
+        const pt = pointerToStage(stage, ev.clientX, ev.clientY);
+        if (!moved && Math.hypot(pt.x - startPt.x, pt.y - startPt.y) > 7) {
+          moved = true;
+          clone = buildCardEl(cardId, { className: 'fly-card drag-card' });
+          clone.style.setProperty('--card-w', `${srcRect.w}px`);
+          clone.style.pointerEvents = 'none';
+          fly.appendChild(clone);
+          sourceEl.style.opacity = '0.35';
+        }
+        if (clone) {
+          clone.style.left = `${pt.x - srcRect.w / 2}px`;
+          clone.style.top = `${pt.y - srcRect.w * 0.7}px`;
+          clone.style.transform = 'rotate(-4deg)';
+        }
+      };
+
+      const onUp = (ev: PointerEvent): void => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        clone?.remove();
+        sourceEl.style.opacity = '';
+        if (!moved) return; // plain click handles placement/unplace via onClick
+        suppressClickRef.current = true;
+        const pt = pointerToStage(stage, ev.clientX, ev.clientY);
+        if (kind === 'hand') {
+          if (dom.field && pointInRect(pt, rectInStage(stage, dom.field))) onPlace(uid);
+          return;
+        }
+        if (dom.playerHand && pointInRect(pt, rectInStage(stage, dom.playerHand))) {
+          onUnplace(uid);
+          return;
+        }
+        if (kind === 'aside') return; // aside cards only unplace back to hand; no reordering
+        if (dom.queueRow) {
+          const others = [...dom.queueRow.children].filter(el => el !== sourceEl);
+          let idx = 0;
+          for (const child of others) {
+            const r = rectInStage(stage, child);
+            if (pt.x > r.x + r.w / 2) idx += 1;
+          }
+          const currentIdx = myView.queued.findIndex(c => c.uid === uid);
+          if (idx !== currentIdx) onMoveQueued(uid, idx);
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    };
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const graceDeadline = presence?.graceDeadline ?? null;
+
+  // Ticking countdown while an opponent is in the reconnect grace window.
+  useEffect(() => {
+    if (graceDeadline == null) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [graceDeadline]);
+
+  // Fixed 1600x900 stage, scaled to fit the viewport.
+  useEffect(() => {
+    const stage = dom.stage;
+    if (!stage) return;
+    const rescale = () => {
+      const s = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+      stage.style.transform = `translate(-50%, -50%) scale(${s})`;
+    };
+    rescale();
+    window.addEventListener('resize', rescale);
+    return () => window.removeEventListener('resize', rescale);
+  }, [dom]);
+
+  // End overlay appears shortly after the final animation lands.
+  useEffect(() => {
+    if (!over) {
+      setShowEnd(false);
+      return;
+    }
+    const t = window.setTimeout(() => setShowEnd(true), 750);
+    return () => window.clearTimeout(t);
+  }, [over]);
+
+  // Turn timer driven by the server deadline (offset-corrected), painted straight into the DOM.
+  useEffect(() => {
+    const tick = () => {
+      const textEl = dom.timerText;
+      if (!textEl) return;
+      let remaining = snapshot.turnTimeMs;
+      if (snapshot.deadline != null && !over) {
+        const offset = snapshot.serverNow - Date.now();
+        remaining = Math.max(0, snapshot.deadline - (Date.now() + offset));
+      }
+      const seconds = Math.max(0, Math.ceil(remaining / 1000));
+      textEl.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+      dom.timerWrap?.classList.toggle('is-low', !over && remaining <= 15000 && snapshot.active === me);
+      dom.timerWrap?.style.setProperty('opacity', over ? '0.55' : snapshot.active === me ? '1' : '0.55');
+    };
+    tick();
+    const id = window.setInterval(tick, 150);
+    return () => window.clearInterval(id);
+  }, [dom, snapshot, over, me]);
+
+  // 'E' ends the turn, like the prototype.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if ((e.key === 'e' || e.key === 'E') && canAct) onEndTurn();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canAct, onEndTurn]);
+
+  const setRef =
+    <K extends keyof ArenaDom>(key: K) =>
+    (el: ArenaDom[K]) => {
+      dom[key] = el;
+    };
+
+  const logLines = formatLog(snapshot.log, names, me).slice(-4).reverse();
+  const oppStep = foeView.handCount > 1 ? Math.min(12, 28 / (foeView.handCount - 1)) : 0;
+  const winnerName = snapshot.winner != null ? names[snapshot.winner] : '';
+  const loserName = snapshot.winner != null ? names[snapshot.winner === 0 ? 1 : 0] : '';
+  const won = snapshot.winner === me;
+  const endText = over
+    ? snapshot.reason === 'surrender'
+      ? won
+        ? `${loserName} surrenders. The arena is yours.`
+        : `You surrendered the arena to ${winnerName}.`
+      : snapshot.reason === 'forfeit'
+        ? won
+          ? `${loserName} forfeited the duel. The arena is yours.`
+          : `You forfeited the duel to ${winnerName}.`
+        : won
+          ? `${loserName} falls. The arena is yours.`
+          : `${winnerName} claims the arena.`
+    : '';
+  const oppConnected = presence ? presence.connected[foeSeat] : true;
+  const graceSeconds =
+    graceDeadline != null ? Math.max(0, Math.ceil((graceDeadline - nowMs) / 1000)) : null;
+
+  return (
+    <>
+      <SvgDefs />
+      <div className="viewport">
+        <div className="stage" ref={setRef<'stage'>('stage')}>
+          <header className="top-bar">
+            <svg className="hud-bezel-svg" viewBox="0 0 1600 146" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M24,132 L1576,132 L1570,140 L30,140 Z" fill="rgba(10, 12, 24, 0.85)" />
+              <line x1="28" y1="140" x2="1572" y2="140" stroke="rgba(196, 158, 78, 0.38)" strokeWidth="1.4" />
+              <path
+                d="M5,4 L1595,4 L1595,112 L1582,112 L1568,128 L32,128 L18,112 L5,112 Z"
+                fill="url(#topPanelFill)"
+                stroke="url(#goldStrokeTop)"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+            </svg>
+
+            <PlayerHudBlock
+              view={foeView}
+              side="foe"
+              forecastLoss={forecastLoss}
+              register={{
+                hud: setRef<'foeHud'>('foeHud'),
+                hpTrack: setRef<'foeHpTrack'>('foeHpTrack'),
+                mana: setRef<'foeMana'>('foeMana'),
+              }}
+            />
+
+            <div className="turn-panel">
+              <svg width="34" height="40" viewBox="0 0 28 34" fill="none" aria-hidden="true">
+                <path d="M4 3h20M4 31h20" stroke="#e2bc67" strokeWidth="2.6" strokeLinecap="round" />
+                <path
+                  d="M6.5 3v5.5c0 4.2 5 6.8 7.5 8.5-2.5 1.7-7.5 4.3-7.5 8.5V31h15v-5.5c0-4.2-5-6.8-7.5-8.5 2.5-1.7 7.5-4.3 7.5-8.5V3h-15z"
+                  stroke="#e2bc67"
+                  strokeWidth="1.8"
+                  fill="rgba(226, 188, 103, 0.14)"
+                />
+                <path d="M9.5 7.5h9c0 2.6-2.5 4.8-4.5 5.8-2-1-4.5-3.2-4.5-5.8z" fill="#f6cf73" />
+                <path d="M9.5 28.5h9c0-2.6-2.5-4.3-4.5-5.5-2 1.2-4.5 2.9-4.5 5.5z" fill="#f6cf73" />
+              </svg>
+              <div>
+                <div className="turn-main">TURN {snapshot.turn}</div>
+                <div className="turn-sub">
+                  {over ? 'DUEL OVER' : myTurn ? 'YOUR TURN' : "OPPONENT'S TURN"}
+                  <span className="timer-sep">·</span>
+                  <span className="timer-wrap" ref={setRef<'timerWrap'>('timerWrap')} title="Turn timer (120s)" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <svg className="hourglass-anim" width="12" height="15" viewBox="0 0 28 34" fill="none" aria-hidden="true">
+                      <path d="M4 3h20M4 31h20" stroke="#e2bc67" strokeWidth="2.6" strokeLinecap="round" />
+                      <path
+                        d="M6.5 3v5.5c0 4.2 5 6.8 7.5 8.5-2.5 1.7-7.5 4.3-7.5 8.5V31h15v-5.5c0-4.2-5-6.8-7.5-8.5 2.5-1.7 7.5-4.3 7.5-8.5V3h-15z"
+                        stroke="#e2bc67"
+                        strokeWidth="1.8"
+                        fill="rgba(226, 188, 103, 0.14)"
+                      />
+                    </svg>
+                    <span id="timerText" className="timer-text" ref={setRef<'timerText'>('timerText')}>
+                      2:00
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="top-right">
+              {myTurn ? (
+                <button className="end-turn-btn end-turn-btn--top" type="button" disabled={!canAct} onClick={onEndTurn}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#291b04" strokeWidth="2.8" strokeLinecap="round" aria-hidden="true">
+                    <path d="M21 12a9 9 0 1 1-3-6.7" />
+                    <polyline points="21 3 21 9 15 9" />
+                  </svg>
+                  <span>END TURN</span>
+                </button>
+              ) : (
+                <>
+                  <div className="opp-hand">
+                <div className="opp-cards" ref={setRef<'oppCards'>('oppCards')}>
+                  {Array.from({ length: foeView.handCount }, (_, i) => {
+                    const off = i - (foeView.handCount - 1) / 2;
+                    return (
+                      <div
+                        key={i}
+                        className="opp-card-back"
+                        style={{
+                          margin: '0 -6px',
+                          zIndex: i,
+                          transform: `rotate(${off * oppStep}deg) translateY(${Math.abs(off) * 2.2}px)`,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="opp-hand-text">
+                  OPPONENT HAND: {foeView.handCount} CARD{foeView.handCount === 1 ? '' : 'S'}
+                </div>
+                  </div>
+                  <div className="v-divider" />
+                </>
+              )}
+              <div className="sys-btns">
+                <button
+                  className="sys-btn sys-btn--surrender"
+                  type="button"
+                  title="Surrender the duel"
+                  aria-label="Surrender"
+                  disabled={over}
+                  onClick={() => setConfirmSurrender(true)}
+                >
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M5 3v18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+                    <path d="M5 4c4-2.2 8 2.2 13 0v8c-5 2.2-9-2.2-13 0z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <main className="arena">
+            <svg className="playmat-svg" viewBox="0 0 1450 560" aria-hidden="true">
+              <path d="M22,506 L22,522 Q22,542 44,542 L1406,542 Q1428,542 1428,522 L1428,506 Z" fill="url(#matRim)" stroke="#111325" strokeWidth="2" />
+              <path
+                d="M126,24 Q130,8 150,8 L1300,8 Q1320,8 1324,24 L1426,502 Q1430,524 1404,524 L46,524 Q20,524 24,502 Z"
+                fill="url(#matSurface)"
+                stroke="#3e4570"
+                strokeWidth="2.5"
+              />
+              <path
+                d="M126,24 Q130,8 150,8 L1300,8 Q1320,8 1324,24 L1426,502 Q1430,524 1404,524 L46,524 Q20,524 24,502 Z"
+                fill="url(#matSpotlight)"
+              />
+              <path
+                d="M126,24 Q130,8 150,8 L1300,8 Q1320,8 1324,24 L1426,502 Q1430,524 1404,524 L46,524 Q20,524 24,502 Z"
+                fill="url(#matVignette)"
+              />
+              <path
+                d="M 152,58 L 168,52 L 176,34 L 468,34 L 482,24 L 968,24 L 982,34 L 1274,34 L 1282,52 L 1298,58 L 1384,468 L 1368,476 L 1360,494 L 982,494 L 968,504 L 482,504 L 468,494 L 90,494 L 82,476 L 66,468 Z"
+                fill="none"
+                stroke="rgba(214, 178, 96, 0.56)"
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+              />
+              <line x1="713" y1="40" x2="713" y2="490" stroke="rgba(214, 178, 96, 0.10)" strokeWidth="1.5" strokeDasharray="7 10" />
+              <g fill="none" stroke="rgba(218, 182, 98, 0.68)" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M144,94 Q188,80 198,34" />
+                <path d="M1306,94 Q1262,80 1252,34" />
+                <path d="M58,434 Q104,448 114,494" />
+                <path d="M1392,434 Q1346,448 1336,494" />
+              </g>
+            </svg>
+
+            <aside className={`combat-log${hideLog ? ' is-hidden' : ''}`}>
+              <button
+                className="log-toggle"
+                type="button"
+                onClick={toggleLog}
+                aria-pressed={hideLog}
+                aria-label={hideLog ? 'Show the combat log' : 'Hide the combat log'}
+                title={hideLog ? 'Show the combat log' : 'Hide the combat log'}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  {hideLog ? (
+                    <path d="M3 4.5 4.4 3l16.6 16.6-1.4 1.4-3.2-3.2c-1.3.5-2.8.8-4.4.8-7 0-10.3-7-10.3-7 0 0 1.2-2.5 3.7-4.4L3 4.5zm9.9 8.3a3 3 0 0 1-4.2-4.2l4.2 4.2zm3.3 3.3a6.6 6.6 0 0 0 2-1.4l1.3 1.3a9.9 9.9 0 0 1-2.3 1.1zm-.9-5.1-1.4-1.4a3 3 0 0 1-.4 4.2l1.4 1.4a5 5 0 0 0 .4-4.2zM12 5c7 0 10.3 7 10.3 7 0 0-.9 1.9-2.8 3.7l-1.5-1.5c1.4-1.2 2-2.2 2-2.2s-2.4-5-8-5c-1.2 0-2.3.2-3.3.6L7.2 6.1C8.7 5.4 10.3 5 12 5z" />
+                  ) : (
+                    <path d="M12 5C5 5 1.7 12 1.7 12S5 19 12 19s10.3-7 10.3-7S19 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" />
+                  )}
+                </svg>
+              </button>
+              <div className="log-items" ref={setRef<'logItems'>('logItems')}>
+                {logLines.map(line => (
+                  <div key={line.key} className={`log-pill${line.foe ? ' log-pill--foe' : ''}`}>
+                    <LogIcon kind={line.icon} />
+                    <span>{line.node}</span>
+                  </div>
+                ))}
+              </div>
+            </aside>
+
+            <div className="table">
+              <div className="aside-side aside-side--foe" ref={setRef<'foeAsides'>('foeAsides')}>
+                {renderSideItems(foeSideItems)}
+              </div>
+              <div className="zone zone--foe">
+                <div className="row" ref={setRef<'foeWards'>('foeWards')}>
+                  {foeView.wards.map(w => (
+                    <CardView
+                      key={w.uid}
+                      cardId={w.cardId}
+                      className={`ward-card${enlargedUid === w.uid ? ' is-enlarged' : ''}`}
+                      wardUid={w.uid}
+                      pillValue={w.hp}
+                      cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
+                      label={`${CARDS[w.cardId].name} ward, ${w.hp} block — click to enlarge`}
+                      onClick={() => toggleEnlarged(w.uid)}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="field" ref={setRef<'field'>('field')}>
+                {myView.queuedCount > 0 || foeView.queuedCount > 0 ? (
+                  <div className="queue-row" ref={setRef<'queueRow'>('queueRow')}>
+                    {myView.queuedCount > 0
+                      ? myView.queued
+                          .filter(c => CARDS[c.cardId].type !== 'aside')
+                          .map((c, i) => (
+                          <CardView
+                            key={c.uid}
+                            cardId={c.cardId}
+                            className="queue-card"
+                            uid={c.uid}
+                            style={{ '--card-w': `${QUEUE_W}px`, zIndex: i + 1 } as CSSProperties}
+                            label={`${CARDS[c.cardId].name} placed — drag to reorder or back to hand`}
+                            onPointerDown={beginPointerDrag('queue', c.uid, c.cardId)}
+                            onClick={() => {
+                              if (suppressClickRef.current) suppressClickRef.current = false;
+                            }}
+                          />
+                        ))
+                      : Array.from({ length: foeView.queuedCount }, (_, i) => (
+                          <div key={i} className="opp-card-back queue-back" />
+                        ))}
+                  </div>
+                ) : null}
+              </div>
+              <div className="aside-side aside-side--self" ref={setRef<'selfAsides'>('selfAsides')}>
+                {renderSideItems(selfSideItems)}
+              </div>
+              <div className="zone zone--self">
+                <div className="row" ref={setRef<'selfWards'>('selfWards')}>
+                  {myView.wards.map(w => (
+                    <CardView
+                      key={w.uid}
+                      cardId={w.cardId}
+                      className={`ward-card${enlargedUid === w.uid ? ' is-enlarged' : ''}`}
+                      wardUid={w.uid}
+                      pillValue={w.hp}
+                      cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
+                      label={`${CARDS[w.cardId].name} ward, ${w.hp} block — click to enlarge`}
+                      onClick={() => toggleEnlarged(w.uid)}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+          </main>
+
+          <footer className="bottom-bar">
+            <svg className="hud-bezel-svg" viewBox="0 0 1600 152" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M30,8 L1570,8 L1576,16 L24,16 Z" fill="rgba(10, 12, 24, 0.85)" />
+              <line x1="28" y1="8" x2="1572" y2="8" stroke="rgba(196, 158, 78, 0.35)" strokeWidth="1.4" />
+              <path
+                d="M5,34 L18,34 L32,18 L1568,18 L1582,34 L1595,34 L1595,148 L5,148 Z"
+                fill="url(#botPanelFill)"
+                stroke="url(#goldStrokeBot)"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+            </svg>
+
+            <div className="player-left-group">
+              <PlayerHudBlock
+                view={myView}
+                side="self"
+                register={{
+                  hud: setRef<'selfHud'>('selfHud'),
+                  hpTrack: setRef<'selfHpTrack'>('selfHpTrack'),
+                  mana: setRef<'selfMana'>('selfMana'),
+                }}
+              />
+            </div>
+
+            <div
+              className={`player-hand${!myTurn || over ? ' is-locked' : ''}${busy && myTurn && !over ? ' is-busy' : ''}`}
+              ref={setRef<'playerHand'>('playerHand')}
+              aria-label="Your hand"
+            >
+              {myView.hand.map((inst, i) => {
+                const def = CARDS[inst.cardId];
+                const unaffordable = def.cost > myView.energy;
+                const fan = handFan(i, myView.hand.length);
+                return (
+                  <CardView
+                    key={inst.uid}
+                    cardId={inst.cardId}
+                    className={`hand-card${unaffordable ? ' is-unaffordable' : ''}`}
+                    uid={inst.uid}
+                    style={{ transform: `rotate(${fan.ang}deg) translateY(${fan.y}px)`, zIndex: i + 1 }}
+                    label={`Place ${def.name} (${def.cost} energy)`}
+                    onPointerDown={beginPointerDrag('hand', inst.uid, inst.cardId)}
+                    onClick={e => {
+                      if (suppressClickRef.current) {
+                        suppressClickRef.current = false;
+                        return;
+                      }
+                      if (!canAct) return;
+                      if (unaffordable) {
+                        denyCard(e.currentTarget, dom.selfMana);
+                        return;
+                      }
+                      onPlace(inst.uid);
+                    }}
+                    onKeyDown={e => {
+                      if (e.key !== 'Enter' && e.key !== ' ') return;
+                      e.preventDefault();
+                      e.currentTarget.click();
+                    }}
+                  />
+                );
+              })}
+            </div>
+
+            <div className="bottom-right">
+              <div className="pile" title="Draw pile (shuffles your discard when empty)">
+                <svg width="44" height="54" viewBox="0 0 44 54" fill="none" aria-hidden="true">
+                  <rect x="9" y="3" width="28" height="40" rx="4" stroke="#6f7aa3" strokeWidth="1.8" fill="#1a1e36" />
+                  <rect x="5" y="8" width="28" height="40" rx="4" stroke="#a6b2db" strokeWidth="2" fill="#232848" />
+                  <path d="M19 22l3 4 3-4 3 4-3 4-3-4-3 4z" fill="rgba(166,178,219,.5)" />
+                </svg>
+                <span className="pile-label" ref={setRef<'deckLabel'>('deckLabel')}>
+                  DECK: {myView.drawCount}
+                </span>
+              </div>
+              <div className="pile" title="Discard pile">
+                <svg width="40" height="54" viewBox="0 0 40 54" fill="none" aria-hidden="true">
+                  <rect x="4" y="6" width="32" height="42" rx="4" stroke="#a6b2db" strokeWidth="2" fill="#202542" />
+                  <circle cx="20" cy="24" r="7.5" fill="#a6b2db" />
+                  <rect x="16" y="29" width="8" height="5" rx="1.5" fill="#a6b2db" />
+                  <circle cx="17.5" cy="24" r="1.7" fill="#202542" />
+                  <circle cx="22.5" cy="24" r="1.7" fill="#202542" />
+                </svg>
+                <span className="pile-label" ref={setRef<'discardLabel'>('discardLabel')}>
+                  DISCARD: {myView.discardCount}
+                </span>
+              </div>
+            </div>
+          </footer>
+
+          {connection !== 'open' && (
+            <div className="match-banner match-banner--warn" role="status">
+              Connection lost — reconnecting…
+            </div>
+          )}
+          {connection === 'open' && !oppConnected && (
+            <div className="match-banner" role="status">
+              {foeView.name} disconnected — waiting for them to reconnect
+              {graceSeconds != null ? ` (${graceSeconds}s left)` : ''}…
+            </div>
+          )}
+
+          <div className="fly-layer" ref={setRef<'fly'>('fly')} aria-hidden="true" />
+          <div className="fx" ref={setRef<'fx'>('fx')} aria-hidden="true">
+            <div className="flash" ref={setRef<'flash'>('flash')} />
+          </div>
+        </div>
+      </div>
+
+      {confirmSurrender && !over && (
+        <div className="overlay">
+          <div className="overlay__card">
+            <h2>SURRENDER?</h2>
+            <p>Give up this duel to {foeView.name}? They will be declared the winner.</p>
+            <div className="modal-actions">
+              <button
+                className="danger-btn"
+                type="button"
+                onClick={() => {
+                  setConfirmSurrender(false);
+                  onSurrender();
+                }}
+              >
+                Surrender
+              </button>
+              <button className="ghost-btn" type="button" onClick={() => setConfirmSurrender(false)} autoFocus>
+                Keep fighting
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {over && showEnd && (
+        <div className="overlay">
+          <div className="overlay__card">
+            <h2>{won ? 'VICTORY' : 'DEFEAT'}</h2>
+            <p>{endText}</p>
+            <button className="overlay__btn" type="button" onClick={onLeave} autoFocus>
+              NEW DUEL
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

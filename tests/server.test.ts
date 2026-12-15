@@ -1,0 +1,742 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { CARDS } from '../shared/cards';
+import type { ClientMessage, ServerMessage } from '../shared/protocol';
+import type { GameSnapshot } from '../shared/types';
+import { createAppServer, type AppServerOptions, type CardlashServer } from '../server/app';
+import { cleanName, normalizeCode, parseClientMessage } from '../server/rooms';
+
+type SessionMsg = Extract<ServerMessage, { type: 'session' }>;
+type WaitingMsg = Extract<ServerMessage, { type: 'waiting' }>;
+type UpdateMsg = Extract<ServerMessage, { type: 'matchUpdate' }>;
+type PresenceMsg = Extract<ServerMessage, { type: 'presence' }>;
+type ErrorMsg = Extract<ServerMessage, { type: 'error' }>;
+type RejectedMsg = Extract<ServerMessage, { type: 'actionRejected' }>;
+
+const isSession = (m: ServerMessage): m is SessionMsg => m.type === 'session';
+const isWaiting = (m: ServerMessage): m is WaitingMsg => m.type === 'waiting';
+const isUpdate = (m: ServerMessage): m is UpdateMsg => m.type === 'matchUpdate';
+const isPresence = (m: ServerMessage): m is PresenceMsg => m.type === 'presence';
+const isError = (m: ServerMessage): m is ErrorMsg => m.type === 'error';
+const isRejected = (m: ServerMessage): m is RejectedMsg => m.type === 'actionRejected';
+
+/* ================= test client ================= */
+
+interface Waiter {
+  predicate: (m: ServerMessage) => boolean;
+  resolve: (m: ServerMessage) => void;
+  reject: (err: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+class TestClient {
+  private readonly waiters: Waiter[] = [];
+  private readonly backlog: ServerMessage[] = [];
+  private closeWaiters: Array<(info: { code: number; reason: string }) => void> = [];
+  private closeInfo: { code: number; reason: string } | null = null;
+  /** Raw text of every frame received (for leak checks). */
+  readonly raw: string[] = [];
+  readonly ws: WebSocket;
+
+  private constructor(ws: WebSocket) {
+    this.ws = ws;
+    ws.on('message', data => {
+      const text = data.toString();
+      this.raw.push(text);
+      let msg: ServerMessage;
+      try {
+        msg = JSON.parse(text) as ServerMessage;
+      } catch {
+        return;
+      }
+      const idx = this.waiters.findIndex(w => w.predicate(msg));
+      if (idx >= 0) {
+        const [w] = this.waiters.splice(idx, 1);
+        clearTimeout(w.timer);
+        w.resolve(msg);
+      } else {
+        this.backlog.push(msg);
+      }
+    });
+    ws.on('close', (code, reason) => {
+      this.closeInfo = { code, reason: reason.toString() };
+      for (const resolve of this.closeWaiters.splice(0)) resolve(this.closeInfo);
+    });
+  }
+
+  static connect(url: string): Promise<TestClient> {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(url);
+      ws.once('open', () => resolve(new TestClient(ws)));
+      ws.once('error', err => reject(err));
+    });
+  }
+
+  send(msg: ClientMessage): void {
+    this.ws.send(JSON.stringify(msg));
+  }
+
+  sendRaw(text: string): void {
+    this.ws.send(text);
+  }
+
+  waitFor<T extends ServerMessage>(predicate: (m: ServerMessage) => m is T, timeoutMs?: number): Promise<T>;
+  waitFor(predicate: (m: ServerMessage) => boolean, timeoutMs?: number): Promise<ServerMessage>;
+  waitFor(predicate: (m: ServerMessage) => boolean, timeoutMs = 3000): Promise<ServerMessage> {
+    const idx = this.backlog.findIndex(predicate);
+    if (idx >= 0) {
+      const [msg] = this.backlog.splice(idx, 1);
+      return Promise.resolve(msg);
+    }
+    return new Promise<ServerMessage>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const at = this.waiters.indexOf(waiter);
+        if (at >= 0) this.waiters.splice(at, 1);
+        const seen = this.backlog.map(m => m.type).join(', ') || 'nothing';
+        reject(new Error(`Timed out waiting for server message. Buffered: ${seen}`));
+      }, timeoutMs);
+      const waiter: Waiter = {
+        predicate,
+        resolve: msg => resolve(msg),
+        reject,
+        timer,
+      };
+      this.waiters.push(waiter);
+    });
+  }
+
+  waitClosed(timeoutMs = 3000): Promise<{ code: number; reason: string }> {
+    if (this.closeInfo) return Promise.resolve(this.closeInfo);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for socket close')), timeoutMs);
+      this.closeWaiters.push(info => {
+        clearTimeout(timer);
+        resolve(info);
+      });
+    });
+  }
+
+  close(): Promise<void> {
+    if (this.ws.readyState === WebSocket.CLOSED) return Promise.resolve();
+    return new Promise(resolve => {
+      this.ws.once('close', () => resolve());
+      this.ws.close();
+    });
+  }
+}
+
+/* ================= harness ================= */
+
+const servers: CardlashServer[] = [];
+const clients: TestClient[] = [];
+
+afterEach(async () => {
+  for (const client of clients.splice(0)) {
+    try {
+      if (client.ws.readyState === WebSocket.OPEN || client.ws.readyState === WebSocket.CONNECTING) client.ws.terminate();
+    } catch {
+      // already closed
+    }
+  }
+  for (const app of servers.splice(0)) {
+    await app.close();
+  }
+});
+
+interface Harness {
+  app: CardlashServer;
+  httpUrl: string;
+  wsUrl: string;
+}
+
+async function startServer(options: AppServerOptions = {}): Promise<Harness> {
+  const app = createAppServer({ turnTimeMs: 5000, graceMs: 5000, ...options });
+  servers.push(app);
+  await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = app.server.address() as AddressInfo;
+  return { app, httpUrl: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}/ws` };
+}
+
+async function connect(harness: Harness): Promise<TestClient> {
+  const client = await TestClient.connect(harness.wsUrl);
+  clients.push(client);
+  return client;
+}
+
+interface Joined {
+  code: string;
+  hostToken: string;
+  guestToken: string;
+  host: TestClient;
+  guest: TestClient;
+  hostSnap: GameSnapshot;
+  guestSnap: GameSnapshot;
+}
+
+/** Connect a host + guest and consume the handshake messages up to and including initial snapshots and presence. */
+async function joinMatch(harness: Harness, names: [string, string] = ['Aeloria', 'Malakor']): Promise<Joined> {
+  const host = await connect(harness);
+  const guest = await connect(harness);
+
+  host.send({ type: 'createRoom', name: names[0] });
+  const hostSession = await host.waitFor(isSession);
+  await host.waitFor(isWaiting);
+  expect(hostSession.you).toBe(0);
+
+  guest.send({ type: 'joinRoom', code: hostSession.code, name: names[1] });
+  const guestSession = await guest.waitFor(isSession);
+  expect(guestSession.you).toBe(1);
+
+  const guestUpdate = await guest.waitFor(isUpdate);
+  await guest.waitFor(isPresence);
+  expect(guestUpdate.initial).toBe(true);
+
+  const hostUpdate = await host.waitFor(isUpdate);
+  await host.waitFor(isPresence);
+  expect(hostUpdate.initial).toBe(true);
+
+  return {
+    code: hostSession.code,
+    hostToken: hostSession.token,
+    guestToken: guestSession.token,
+    host,
+    guest,
+    hostSnap: hostUpdate.snapshot,
+    guestSnap: guestUpdate.snapshot,
+  };
+}
+
+/** Round-trip one action from the currently active client and return both clients' new snapshots. */
+async function act(
+  joined: Joined,
+  action:
+    | { type: 'placeCard'; cardUid: string }
+    | { type: 'unplaceCard'; cardUid: string }
+    | { type: 'moveQueued'; cardUid: string; toIndex: number }
+    | { type: 'endTurn' },
+  actor: 'host' | 'guest',
+): Promise<{ hostSnap: GameSnapshot; guestSnap: GameSnapshot; hostUpdate: UpdateMsg; guestUpdate: UpdateMsg }> {
+  const client = actor === 'host' ? joined.host : joined.guest;
+  client.send(action);
+  const hostUpdate = await joined.host.waitFor(isUpdate);
+  const guestUpdate = await joined.guest.waitFor(isUpdate);
+  joined.hostSnap = hostUpdate.snapshot;
+  joined.guestSnap = guestUpdate.snapshot;
+  return { hostSnap: hostUpdate.snapshot, guestSnap: guestUpdate.snapshot, hostUpdate, guestUpdate };
+}
+
+function expectNoSeed(snapshot: GameSnapshot): void {
+  const json = JSON.stringify(snapshot);
+  expect(json).not.toContain('"seed"');
+  expect(json).not.toContain('rngState');
+}
+
+/* ================= unit helpers ================= */
+
+describe('room helpers', () => {
+  it('cleans names and normalizes room codes', () => {
+    expect(cleanName('  Aeloria\u0000 \n the Bold  ')).toBe('Aeloria the Bold');
+    expect(cleanName('x'.repeat(40))).toHaveLength(16);
+    expect(cleanName('   ')).toBe('');
+    expect(normalizeCode(' ab-cde ')).toBe('ABCDE');
+    expect(normalizeCode('abc')).toBe('ABC');
+  });
+
+  it('parses only well-formed client messages', () => {
+    expect(parseClientMessage('not json')).toBeNull();
+    expect(parseClientMessage('{"type":"unknown"}')).toBeNull();
+    expect(parseClientMessage('{"type":"placeCard"}')).toBeNull();
+    expect(parseClientMessage('{"type":"moveQueued","cardUid":"c1"}')).toBeNull();
+    expect(parseClientMessage('{"type":"moveQueued","cardUid":"c1","toIndex":2}')).toEqual({
+      type: 'moveQueued',
+      cardUid: 'c1',
+      toIndex: 2,
+    });
+    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE"}')).toBeNull();
+    expect(parseClientMessage('{"type":"createRoom","name":"Ash"}')).toEqual({ type: 'createRoom', name: 'Ash' });
+    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE","name":"Ash","token":"t"}')).toEqual({
+      type: 'joinRoom',
+      code: 'ABCDE',
+      name: 'Ash',
+      token: 't',
+    });
+    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE","name":"Ash","token":""}')).toEqual({
+      type: 'joinRoom',
+      code: 'ABCDE',
+      name: 'Ash',
+    });
+    expect(parseClientMessage('{"type":"endTurn"}')).toEqual({ type: 'endTurn' });
+    expect(parseClientMessage('{"type":"surrender"}')).toEqual({ type: 'surrender' });
+    expect(parseClientMessage('{"type":"leaveRoom"}')).toEqual({ type: 'leaveRoom' });
+  });
+});
+
+/* ================= rooms and match start ================= */
+
+describe('rooms over WebSocket', () => {
+  it('creates a room, joins by code, and sends personalized initial snapshots', async () => {
+    const harness = await startServer();
+    const joined = await joinMatch(harness);
+
+    expect(joined.code).toMatch(/^[A-Z0-9]{5}$/);
+    expect(joined.hostToken).not.toBe(joined.guestToken);
+    expect(joined.hostToken.length).toBeGreaterThan(10);
+
+    const { hostSnap, guestSnap } = joined;
+    expect(hostSnap.you).toBe(0);
+    expect(guestSnap.you).toBe(1);
+    expect(hostSnap.seq).toBe(guestSnap.seq);
+    expect(hostSnap.turn).toBe(1);
+    expect(hostSnap.active).toBe(0);
+    expect(hostSnap.status).toBe('playing');
+    expect(hostSnap.deadline).toBeTypeOf('number');
+    expect(hostSnap.deadline).toBeGreaterThan(hostSnap.serverNow);
+
+    // Own hand is visible; the opponent's hand is only a count.
+    expect(hostSnap.players[0].name).toBe('Aeloria');
+    expect(hostSnap.players[1].name).toBe('Malakor');
+    expect(hostSnap.players[0].hand).toHaveLength(5);
+    expect(hostSnap.players[1].hand).toEqual([]);
+    expect(hostSnap.players[1].handCount).toBe(5);
+    expect(guestSnap.players[1].hand).toHaveLength(5);
+    expect(guestSnap.players[0].hand).toEqual([]);
+    expect(guestSnap.players[0].handCount).toBe(5);
+    expect(hostSnap.log).toEqual([{ kind: 'system', code: 'start' }]);
+
+    expectNoSeed(hostSnap);
+    expectNoSeed(guestSnap);
+
+    // The guest's raw frames must never contain card identities from the host's opening hand.
+    const guestRaw = joined.guest.raw.join('\n');
+    for (const card of hostSnap.players[0].hand) {
+      expect(guestRaw).not.toContain(`"uid":"${card.uid}"`);
+    }
+  });
+
+  it('rejects unknown rooms, full rooms, blank names and garbage frames', async () => {
+    const harness = await startServer();
+
+    const probe = await connect(harness);
+    probe.sendRaw('not json');
+    const bad = await probe.waitFor(isError);
+    expect(bad.code).toBe('INVALID_MESSAGE');
+
+    probe.send({ type: 'createRoom', name: '   ' });
+    expect((await probe.waitFor(isError)).code).toBe('INVALID_NAME');
+
+    probe.send({ type: 'joinRoom', code: 'ZZZZZ', name: 'Ash' });
+    expect((await probe.waitFor(isError)).code).toBe('ROOM_NOT_FOUND');
+  });
+
+  it('returns ROOM_FULL when a third duelist tries to join a live match', async () => {
+    const harness = await startServer();
+    const joined = await joinMatch(harness);
+
+    const third = await connect(harness);
+    third.send({ type: 'joinRoom', code: joined.code, name: 'Intruder' });
+    const err = await third.waitFor(isError);
+    expect(err.code).toBe('ROOM_FULL');
+  });
+
+  it('lets a host resume a waiting room with their token after a disconnect', async () => {
+    const harness = await startServer();
+    const host = await connect(harness);
+    host.send({ type: 'createRoom', name: 'Host' });
+    const session = await host.waitFor(isSession);
+    await host.waitFor(isWaiting);
+    await host.close();
+
+    const host2 = await connect(harness);
+    host2.send({ type: 'joinRoom', code: session.code, name: 'Host', token: session.token });
+    const resumed = await host2.waitFor(isSession);
+    expect(resumed.you).toBe(0);
+    expect(resumed.code).toBe(session.code);
+    expect(resumed.token).toBe(session.token);
+    expect((await host2.waitFor(isWaiting)).code).toBe(session.code);
+
+    // A guest can now join the resumed room and start the match.
+    const guest = await connect(harness);
+    guest.send({ type: 'joinRoom', code: session.code, name: 'Guest' });
+    expect((await guest.waitFor(isSession)).you).toBe(1);
+    const hostUpdate = await host2.waitFor(isUpdate);
+    expect(hostUpdate.initial).toBe(true);
+    expect(hostUpdate.snapshot.players[0].name).toBe('Host');
+    expect(hostUpdate.snapshot.players[1].name).toBe('Guest');
+    expect((await guest.waitFor(isUpdate)).snapshot.you).toBe(1);
+  });
+
+  it('deletes a waiting room when the host leaves', async () => {
+    const harness = await startServer();
+    const host = await connect(harness);
+    host.send({ type: 'createRoom', name: 'Host' });
+    const session = await host.waitFor(isSession);
+    await host.waitFor(isWaiting);
+    host.send({ type: 'leaveRoom' });
+    await new Promise(resolve => setTimeout(resolve, 30));
+
+    const guest = await connect(harness);
+    guest.send({ type: 'joinRoom', code: session.code, name: 'Guest' });
+    expect((await guest.waitFor(isError)).code).toBe('ROOM_NOT_FOUND');
+  });
+});
+
+/* ================= playing ================= */
+
+describe('authoritative play', () => {
+  it('rejects illegal actions with actionRejected and leaves the match untouched', async () => {
+    const harness = await startServer();
+    const joined = await joinMatch(harness);
+
+    joined.guest.send({ type: 'endTurn' });
+    expect((await joined.guest.waitFor(isRejected)).code).toBe('ILLEGAL_ACTION');
+
+    joined.host.send({ type: 'placeCard', cardUid: 'not-a-real-card' });
+    expect((await joined.host.waitFor(isRejected)).code).toBe('ILLEGAL_ACTION');
+
+    const placedCard = joined.hostSnap.players[0].hand.find(c => CARDS[c.cardId].type !== 'aside') ?? joined.hostSnap.players[0].hand[0]!;
+    joined.host.send({ type: 'placeCard', cardUid: placedCard.uid });
+    const updated = await joined.host.waitFor(isUpdate);
+    const guestUpdated = await joined.guest.waitFor(isUpdate);
+    expect(updated.snapshot.active).toBe(0);
+    expect(updated.snapshot.players[0].energy).toBe(3 - CARDS[placedCard.cardId].cost);
+    expect(updated.snapshot.players[0].queued).toHaveLength(1);
+    // The guest only learns a card was placed (back), never which card.
+    expect(guestUpdated.snapshot.players[0].queued).toEqual([]);
+    expect(guestUpdated.snapshot.players[0].queuedCount).toBe(1);
+    expect(guestUpdated.events[0]).toMatchObject({ type: 'cardQueued', player: 0, hidden: true });
+    expect(guestUpdated.snapshot.seq).toBe(updated.snapshot.seq);
+
+    // The illegal attempts never produced a broadcast: the first update after the initial snapshot is the real play.
+    const rawTypes = joined.guest.raw.map(text => (JSON.parse(text) as ServerMessage).type);
+    expect(rawTypes.filter(t => t === 'matchUpdate')).toHaveLength(2);
+  });
+
+  it('broadcasts placements (hidden from the opponent) and resolution on End Turn', async () => {
+    const harness = await startServer();
+    const joined = await joinMatch(harness);
+
+    const initialSeq = joined.hostSnap.seq;
+    const firstCard = joined.hostSnap.players[0].hand.find(c => CARDS[c.cardId].type !== 'aside') ?? joined.hostSnap.players[0].hand[0]!;
+    const placedRes = await act(joined, { type: 'placeCard', cardUid: firstCard.uid }, 'host');
+
+    expect(placedRes.hostSnap.seq).toBe(initialSeq + 1);
+    expect(placedRes.guestSnap.seq).toBe(initialSeq + 1);
+    expect(placedRes.hostUpdate.events[0]).toMatchObject({
+      type: 'cardQueued',
+      player: 0,
+      card: { uid: firstCard.uid, cardId: firstCard.cardId },
+    });
+    expect(placedRes.hostUpdate.events[0]).not.toMatchObject({ hidden: true });
+    expect(placedRes.guestUpdate.events[0]).toMatchObject({ type: 'cardQueued', player: 0, hidden: true });
+    expect(placedRes.hostSnap.players[0].hand).toHaveLength(4);
+    expect(placedRes.hostSnap.players[0].queued).toEqual([firstCard]);
+    for (const c of placedRes.hostSnap.players[0].hand) expect(c.uid).not.toBe(firstCard.uid);
+    expect(placedRes.guestSnap.players[0].hand).toEqual([]);
+    expect(placedRes.guestSnap.players[0].handCount).toBe(4);
+    expect(placedRes.guestSnap.players[0].queued).toEqual([]);
+    expect(placedRes.guestSnap.players[0].queuedCount).toBe(1);
+    expect(placedRes.hostSnap.deadline).toBe(joined.hostSnap.deadline); // placing does not reset the turn timer
+    // Nothing has resolved yet: the guest is untouched.
+    expect(placedRes.guestSnap.players[1].hp).toBe(joined.guestSnap.players[1].hp);
+
+    // Host ends the turn: the queued card resolves publicly, then the guest's turn starts.
+    const ended = await act(joined, { type: 'endTurn' }, 'host');
+    expect(ended.hostSnap.active).toBe(1);
+    expect(ended.hostSnap.turn).toBe(1);
+    expect(ended.guestSnap.players[1].hand).toHaveLength(5);
+    const endedTypes = ended.guestUpdate.events.map(e => e.type);
+    expect(endedTypes[0]).toBe('cardPlayed');
+    expect(endedTypes).toContain('handDiscarded');
+    expect(endedTypes).toContain('turnStart');
+    expect(ended.hostSnap.players[0].queued).toHaveLength(0);
+
+    // Guest ends their turn; host draws 5 cards. Only the host's copy of the draw event carries identities.
+    const round2 = await act(joined, { type: 'endTurn' }, 'guest');
+    expect(round2.hostSnap.active).toBe(0);
+    expect(round2.hostSnap.turn).toBe(2);
+    expect(round2.hostSnap.players[0].hand).toHaveLength(5);
+    expect(round2.guestSnap.players[0].hand).toEqual([]);
+    expect(round2.guestSnap.players[0].handCount).toBe(5);
+
+    const hostDraw = round2.hostUpdate.events.find(e => e.type === 'draw');
+    const guestDraw = round2.guestUpdate.events.find(e => e.type === 'draw');
+    expect(hostDraw?.type === 'draw' && hostDraw.player).toBe(0);
+    expect(hostDraw?.type === 'draw' && hostDraw.cards).toHaveLength(5);
+    expect(hostDraw?.type === 'draw' && hostDraw.cards).toEqual(round2.hostSnap.players[0].hand);
+    expect(guestDraw).toEqual({ type: 'draw', player: 0, count: 5 });
+    // The guest's frames after the reshuffle reveal none of the host's new hand uids.
+    const guestRaw = joined.guest.raw.join('\n');
+    for (const card of round2.hostSnap.players[0].hand) {
+      expect(guestRaw).not.toContain(`"uid":"${card.uid}"`);
+    }
+  });
+
+  it('lets two clients play a full match to HP zero', async () => {
+    const harness = await startServer();
+    const joined = await joinMatch(harness);
+
+    let hostSnap = joined.hostSnap;
+    let guestSnap = joined.guestSnap;
+    let actions = 0;
+    while (hostSnap.status === 'playing' && actions < 300) {
+      actions += 1;
+      const active = hostSnap.active;
+      const actor = active === 0 ? 'host' : 'guest';
+      // Place every affordable card, then end the turn to resolve the queue.
+      for (let i = 0; i < 10; i++) {
+        const ownView = active === 0 ? hostSnap.players[0] : guestSnap.players[1];
+        const playable = ownView.hand.find(c => CARDS[c.cardId].cost <= ownView.energy);
+        if (!playable) break;
+        const placed = await act(joined, { type: 'placeCard', cardUid: playable.uid }, actor);
+        hostSnap = placed.hostSnap;
+        guestSnap = placed.guestSnap;
+        if (hostSnap.status !== 'playing') break;
+      }
+      if (hostSnap.status !== 'playing') break;
+      const result = await act(joined, { type: 'endTurn' }, actor);
+      hostSnap = result.hostSnap;
+      guestSnap = result.guestSnap;
+      expect(hostSnap.seq).toBe(guestSnap.seq);
+      expect(hostSnap.turn).toBe(guestSnap.turn);
+      // Snapshots stay personalized throughout the whole match.
+      expect(hostSnap.players[1].hand).toEqual([]);
+      expect(guestSnap.players[0].hand).toEqual([]);
+      expect(hostSnap.players[1].queued).toEqual([]);
+      expect(guestSnap.players[0].queued).toEqual([]);
+    }
+
+    expect(hostSnap.status).toBe('over');
+    expect(guestSnap.status).toBe('over');
+    expect(hostSnap.reason).toBe('hp');
+    expect(hostSnap.winner).not.toBeNull();
+    expect(guestSnap.winner).toBe(hostSnap.winner);
+    expect(hostSnap.deadline).toBeNull();
+    expect(guestSnap.deadline).toBeNull();
+    const loser = hostSnap.winner === 0 ? 1 : 0;
+    expect(hostSnap.players[loser].hp).toBe(0);
+
+    const guestRaw = joined.guest.raw.join('\n');
+    expect(guestRaw).not.toContain('"seed"');
+    expect(guestRaw).not.toContain('rngState');
+  }, 15000);
+
+  it('auto-ends the turn when the timer expires without resetting on placements', async () => {
+    const harness = await startServer({ turnTimeMs: 450, graceMs: 5000 });
+    const joined = await joinMatch(harness);
+
+    const initial = joined.hostSnap;
+    expect(initial.deadline).not.toBeNull();
+    expect(initial.turnTimeMs).toBe(450);
+    expect((initial.deadline ?? 0) - initial.serverNow).toBeGreaterThan(250);
+    expect((initial.deadline ?? 0) - initial.serverNow).toBeLessThanOrEqual(450);
+
+    await new Promise(resolve => setTimeout(resolve, 80));
+    const firstCard = joined.hostSnap.players[0].hand[0];
+    const { hostSnap: afterPlay } = await act(joined, { type: 'placeCard', cardUid: firstCard.uid }, 'host');
+    expect(afterPlay.deadline).toBe(initial.deadline);
+    expect(afterPlay.active).toBe(0);
+
+    // Nobody ends the turn; the server ends it when the deadline passes.
+    const guestUpdate = await joined.guest.waitFor(isUpdate, 2500);
+    expect(guestUpdate.snapshot.active).toBe(1);
+    expect(guestUpdate.snapshot.turn).toBe(1);
+    expect(guestUpdate.snapshot.deadline).not.toBeNull();
+    expect(guestUpdate.snapshot.deadline).not.toBe(initial.deadline);
+    const expiryTypes = guestUpdate.events.map(e => e.type);
+    expect(expiryTypes[0]).toBe('cardPlayed'); // the queued card resolves on the auto-ended turn
+    expect(expiryTypes).toContain('handDiscarded');
+    expect(expiryTypes).toContain('turnStart');
+    const hostUpdate = await joined.host.waitFor(isUpdate, 1000);
+    expect(hostUpdate.snapshot.active).toBe(1);
+    expect(hostUpdate.snapshot.turn).toBe(1);
+  });
+});
+
+/* ================= disconnect, reconnect, forfeit, surrender ================= */
+
+describe('presence, reconnect, forfeit and surrender', () => {
+  it('keeps the seat alive across a disconnect and resumes with the saved token', async () => {
+    const harness = await startServer({ turnTimeMs: 5000, graceMs: 3000 });
+    const joined = await joinMatch(harness);
+
+    // Make a state change before disconnecting so we can prove it survived.
+    const firstCard = joined.hostSnap.players[0].hand[0];
+    await act(joined, { type: 'placeCard', cardUid: firstCard.uid }, 'host');
+
+    await joined.guest.close();
+    const presenceDown = await joined.host.waitFor(isPresence);
+    expect(presenceDown.connected).toEqual([true, false]);
+    expect(presenceDown.graceDeadline).toBeTypeOf('number');
+
+    const guest2 = await connect(harness);
+    guest2.send({ type: 'joinRoom', code: joined.code, name: 'ignored-on-resume', token: joined.guestToken });
+    const session = await guest2.waitFor(isSession);
+    expect(session.you).toBe(1);
+    expect(session.token).toBe(joined.guestToken);
+    expect(session.code).toBe(joined.code);
+
+    const resumed = await guest2.waitFor(isUpdate);
+    expect(resumed.initial).toBe(true);
+    expect(resumed.snapshot.you).toBe(1);
+    expect(resumed.snapshot.status).toBe('playing');
+    expect(resumed.snapshot.active).toBe(0);
+    expect(resumed.snapshot.players[0].handCount).toBe(4); // host's earlier play is still reflected
+    expect(resumed.snapshot.players[0].hand).toEqual([]);
+    expect(resumed.snapshot.players[1].hand).toHaveLength(5);
+    expect(resumed.snapshot.players[1].name).toBe('Malakor');
+
+    const presenceUp = await joined.host.waitFor(isPresence);
+    expect(presenceUp.connected).toEqual([true, true]);
+    expect(presenceUp.graceDeadline).toBeNull();
+
+    // The room is live again: the host can still act and both receive the update.
+    joined.guest = guest2;
+    joined.guestSnap = resumed.snapshot;
+    const next = await act(joined, { type: 'endTurn' }, 'host');
+    expect(next.guestSnap.active).toBe(1);
+    expect(next.guestSnap.players[1].hand).toHaveLength(5);
+  });
+
+  it('replaces a live connection when the same token resumes elsewhere', async () => {
+    const harness = await startServer({ turnTimeMs: 5000, graceMs: 3000 });
+    const joined = await joinMatch(harness);
+
+    const guest2 = await connect(harness);
+    guest2.send({ type: 'joinRoom', code: joined.code, name: 'Malakor', token: joined.guestToken });
+    await guest2.waitFor(isSession);
+    await guest2.waitFor(isUpdate);
+    await guest2.waitFor(isPresence);
+    await joined.host.waitFor(isPresence);
+
+    const info = await joined.guest.waitClosed();
+    expect(info.code).toBe(4001);
+
+    // Host is still connected and play continues with the replacement connection.
+    joined.guest = guest2;
+    const next = await act(joined, { type: 'endTurn' }, 'host');
+    expect(next.guestSnap.active).toBe(1);
+  });
+
+  it('forfeits after the grace period expires and lets the loser reconnect to the finished match', async () => {
+    const harness = await startServer({ turnTimeMs: 5000, graceMs: 150 });
+    const joined = await joinMatch(harness);
+
+    await joined.guest.close();
+    const presenceDown = await joined.host.waitFor(isPresence);
+    expect(presenceDown.connected).toEqual([true, false]);
+    expect(presenceDown.graceDeadline).toBeTypeOf('number');
+
+    const finalUpdate = await joined.host.waitFor(isUpdate, 2000);
+    expect(finalUpdate.snapshot.status).toBe('over');
+    expect(finalUpdate.snapshot.winner).toBe(0);
+    expect(finalUpdate.snapshot.reason).toBe('forfeit');
+    expect(finalUpdate.snapshot.deadline).toBeNull();
+    expect(finalUpdate.events.map(e => e.type)).toEqual(['matchOver']);
+    expect(finalUpdate.events[0]).toEqual({ type: 'matchOver', winner: 0, reason: 'forfeit' });
+    expect(finalUpdate.snapshot.log.slice(-2)).toEqual([
+      { kind: 'system', code: 'forfeit', actor: 1 },
+      { kind: 'result', winner: 0, reason: 'forfeit' },
+    ]);
+
+    const presenceAfter = await joined.host.waitFor(isPresence);
+    expect(presenceAfter.connected).toEqual([true, false]);
+    expect(presenceAfter.graceDeadline).toBeNull();
+
+    // An action after the match ended is rejected.
+    joined.host.send({ type: 'endTurn' });
+    expect((await joined.host.waitFor(isRejected)).code).toBe('ILLEGAL_ACTION');
+
+    // The forfeiting player can still resume the room and see the result.
+    const guest2 = await connect(harness);
+    guest2.send({ type: 'joinRoom', code: joined.code, name: 'Malakor', token: joined.guestToken });
+    expect((await guest2.waitFor(isSession)).you).toBe(1);
+    const resumed = await guest2.waitFor(isUpdate);
+    expect(resumed.initial).toBe(true);
+    expect(resumed.snapshot.status).toBe('over');
+    expect(resumed.snapshot.winner).toBe(0);
+    expect(resumed.snapshot.reason).toBe('forfeit');
+  });
+
+  it('ends the match for both players on surrender', async () => {
+    const harness = await startServer();
+    const joined = await joinMatch(harness);
+
+    joined.host.send({ type: 'surrender' });
+    const hostUpdate = await joined.host.waitFor(isUpdate);
+    const guestUpdate = await joined.guest.waitFor(isUpdate);
+    for (const update of [hostUpdate, guestUpdate]) {
+      expect(update.snapshot.status).toBe('over');
+      expect(update.snapshot.winner).toBe(1);
+      expect(update.snapshot.reason).toBe('surrender');
+      expect(update.snapshot.deadline).toBeNull();
+      expect(update.events).toEqual([{ type: 'matchOver', winner: 1, reason: 'surrender' }]);
+      expect(update.snapshot.log.slice(-2)).toEqual([
+        { kind: 'system', code: 'surrender', actor: 0 },
+        { kind: 'result', winner: 1, reason: 'surrender' },
+      ]);
+    }
+    expect(hostUpdate.snapshot.seq).toBe(guestUpdate.snapshot.seq);
+
+    joined.host.send({ type: 'placeCard', cardUid: 'x' });
+    expect((await joined.host.waitFor(isRejected)).code).toBe('ILLEGAL_ACTION');
+  });
+
+  it('treats leaving a live match as a surrender', async () => {
+    const harness = await startServer();
+    const joined = await joinMatch(harness);
+
+    joined.guest.send({ type: 'leaveRoom' });
+    const update = await joined.host.waitFor(isUpdate);
+    expect(update.snapshot.status).toBe('over');
+    expect(update.snapshot.winner).toBe(0);
+    expect(update.snapshot.reason).toBe('surrender');
+  });
+});
+
+/* ================= HTTP surface ================= */
+
+describe('HTTP server', () => {
+  it('serves /healthz and static client files, and blocks path traversal', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cardlash-static-'));
+    try {
+      mkdirSync(join(dir, 'assets'));
+      writeFileSync(join(dir, 'index.html'), '<!doctype html><div id="root">Cardlash</div>');
+      writeFileSync(join(dir, 'assets', 'app.js'), 'console.log("hi")');
+      const harness = await startServer({ staticDir: dir });
+
+      const health = await fetch(`${harness.httpUrl}/healthz`);
+      expect(health.status).toBe(200);
+      expect(await health.text()).toBe('ok');
+
+      const index = await fetch(`${harness.httpUrl}/`);
+      expect(index.status).toBe(200);
+      expect(index.headers.get('content-type')).toContain('text/html');
+      expect(await index.text()).toContain('id="root"');
+
+      const asset = await fetch(`${harness.httpUrl}/assets/app.js`);
+      expect(asset.status).toBe(200);
+      expect(asset.headers.get('content-type')).toContain('javascript');
+      expect(asset.headers.get('cache-control')).toContain('immutable');
+
+      const missing = await fetch(`${harness.httpUrl}/nope.txt`);
+      expect(missing.status).toBe(404);
+
+      const escaped = await new Promise<number>((resolve, reject) => {
+        request(`${harness.httpUrl}/%2e%2e/%2e%2e/package.json`, res => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        })
+          .on('error', reject)
+          .end();
+      });
+      expect(escaped === 403 || escaped === 404).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

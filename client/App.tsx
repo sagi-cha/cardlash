@@ -1,0 +1,331 @@
+import { useEffect, useRef, useState } from 'react';
+import { ROOM_CODE_LENGTH } from '../shared/cards';
+import type { ClientMessage, ServerMessage } from '../shared/protocol';
+import type { GameEvent, GameSnapshot } from '../shared/types';
+import { createArenaDom, type ArenaDom } from './arenaDom';
+import { playAdopted, playEvents } from './effects';
+import { Lobby, WaitingRoom } from './Lobby';
+import { Match } from './Match';
+import { GameSocket, type ConnectionStatus } from './net';
+import { clearSession, loadName, loadSession, saveName, saveSession, type StoredSession } from './storage';
+
+interface QueuedUpdate {
+  snapshot: GameSnapshot;
+  events: GameEvent[];
+  initial: boolean;
+}
+
+interface PresenceState {
+  connected: [boolean, boolean];
+  graceDeadline: number | null;
+}
+
+function initialRoomCode(): string {
+  try {
+    return new URLSearchParams(window.location.search).get('room')?.toUpperCase() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function App() {
+  const [status, setStatus] = useState<ConnectionStatus>('connecting');
+  const [name, setNameState] = useState<string>(() => loadName());
+  const [code, setCode] = useState<string>(() => initialRoomCode());
+  const [error, setError] = useState<string | null>(null);
+  const [session, setSession] = useState<StoredSession | null>(() => loadSession());
+  const [waitingCode, setWaitingCode] = useState<string | null>(() => loadSession()?.code ?? null);
+  const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
+  const [presence, setPresence] = useState<PresenceState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const domRef = useRef<ArenaDom>(createArenaDom());
+  const socketRef = useRef<GameSocket | null>(null);
+  const nameRef = useRef(name);
+  const sessionRef = useRef<StoredSession | null>(session);
+  const snapshotRef = useRef<GameSnapshot | null>(null);
+  const queueRef = useRef<QueuedUpdate[]>([]);
+  const processingRef = useRef(false);
+  const pendingRef = useRef(false);
+  const busyRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
+  const handleMessageRef = useRef<(msg: ServerMessage) => void>(() => undefined);
+
+  const setBusyBoth = (value: boolean) => {
+    busyRef.current = value;
+    setBusy(value);
+  };
+
+  const showToast = (message: string) => {
+    setToast(message);
+    if (toastTimerRef.current != null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
+  };
+
+  const drainQueue = async (): Promise<void> => {
+    if (processingRef.current) return;
+    processingRef.current = true;
+    try {
+      while (queueRef.current.length > 0) {
+        const upd = queueRef.current.shift();
+        if (!upd) break;
+        const shown = snapshotRef.current;
+        if (!upd.initial && shown && upd.snapshot.seq < shown.seq) continue;
+        const ctx = { dom: domRef.current, me: upd.snapshot.you, shown: shown ?? upd.snapshot };
+        if (upd.initial || !shown) {
+          snapshotRef.current = upd.snapshot;
+          setSnapshot(upd.snapshot);
+          pendingRef.current = false;
+          await playAdopted(ctx, upd.events, true);
+        } else {
+          await playEvents(ctx, upd.events);
+          snapshotRef.current = upd.snapshot;
+          setSnapshot(upd.snapshot);
+          pendingRef.current = false;
+          await playAdopted({ ...ctx, shown: upd.snapshot }, upd.events, false);
+        }
+      }
+    } finally {
+      processingRef.current = false;
+      setBusyBoth(pendingRef.current || queueRef.current.length > 0);
+      if (queueRef.current.length > 0) void drainQueue();
+    }
+  };
+
+  handleMessageRef.current = (msg: ServerMessage) => {
+    switch (msg.type) {
+      case 'session': {
+        const stored: StoredSession = {
+          code: msg.code,
+          you: msg.you,
+          token: msg.token,
+          name: sessionRef.current?.name ?? nameRef.current.trim(),
+        };
+        sessionRef.current = stored;
+        saveSession(stored);
+        setSession(stored);
+        setWaitingCode(msg.code);
+        setError(null);
+        break;
+      }
+      case 'waiting':
+        setWaitingCode(msg.code);
+        break;
+      case 'matchUpdate': {
+        queueRef.current.push({ snapshot: msg.snapshot, events: msg.events, initial: msg.initial });
+        setBusyBoth(true);
+        void drainQueue();
+        break;
+      }
+      case 'presence':
+        setPresence({ connected: msg.connected, graceDeadline: msg.graceDeadline });
+        break;
+      case 'error': {
+        setError(msg.message);
+        if (msg.code === 'ROOM_NOT_FOUND' && !snapshotRef.current) {
+          clearSession();
+          sessionRef.current = null;
+          setSession(null);
+          setWaitingCode(null);
+        }
+        break;
+      }
+      case 'actionRejected': {
+        pendingRef.current = false;
+        showToast(msg.message);
+        if (queueRef.current.length === 0 && !processingRef.current) setBusyBoth(false);
+        break;
+      }
+    }
+  };
+
+  useEffect(() => {
+    const socket = new GameSocket({
+      onMessage: msg => handleMessageRef.current(msg),
+      onOpen: () => {
+        const stored = loadSession();
+        if (stored) {
+          sessionRef.current = stored;
+          setSession(stored);
+          setWaitingCode(stored.code);
+          socketRef.current?.send({ type: 'joinRoom', code: stored.code, name: stored.name, token: stored.token });
+        }
+      },
+      onStatus: setStatus,
+    });
+    socketRef.current = socket;
+    socket.start();
+    return () => {
+      socket.dispose();
+      socketRef.current = null;
+      queueRef.current = [];
+      processingRef.current = false;
+      pendingRef.current = false;
+    };
+  }, []);
+
+  const send = (msg: ClientMessage): boolean => {
+    const ok = socketRef.current?.send(msg) ?? false;
+    if (!ok) showToast('Not connected — your action was not sent.');
+    return ok;
+  };
+
+  const setName = (value: string) => {
+    nameRef.current = value;
+    setNameState(value);
+  };
+
+  const handleCreate = () => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError('Enter a name before creating a duel.');
+      return;
+    }
+    saveName(trimmed);
+    setError(null);
+    send({ type: 'createRoom', name: trimmed });
+  };
+
+  const handleJoin = () => {
+    const trimmed = name.trim();
+    const normalized = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, ROOM_CODE_LENGTH);
+    if (!trimmed) {
+      setError('Enter a name before joining.');
+      return;
+    }
+    if (normalized.length !== ROOM_CODE_LENGTH) {
+      setError('Enter the 5-character room code.');
+      return;
+    }
+    saveName(trimmed);
+    setError(null);
+    send({ type: 'joinRoom', code: normalized, name: trimmed });
+  };
+
+  const handlePlace = (uid: string): boolean => {
+    if (busyRef.current || pendingRef.current) return false;
+    const snap = snapshotRef.current;
+    if (!snap || snap.status === 'over' || snap.active !== snap.you) return false;
+    if (!send({ type: 'placeCard', cardUid: uid })) return false;
+    pendingRef.current = true;
+    setBusyBoth(true);
+    return true;
+  };
+
+  const handleUnplace = (uid: string): void => {
+    if (busyRef.current || pendingRef.current) return;
+    const snap = snapshotRef.current;
+    if (!snap || snap.status === 'over' || snap.active !== snap.you) return;
+    if (!send({ type: 'unplaceCard', cardUid: uid })) return;
+    pendingRef.current = true;
+    setBusyBoth(true);
+  };
+
+  const handleMoveQueued = (uid: string, toIndex: number): void => {
+    if (busyRef.current || pendingRef.current) return;
+    const snap = snapshotRef.current;
+    if (!snap || snap.status === 'over' || snap.active !== snap.you) return;
+    if (!send({ type: 'moveQueued', cardUid: uid, toIndex })) return;
+    pendingRef.current = true;
+    setBusyBoth(true);
+  };
+
+  const handleEndTurn = () => {
+    if (busyRef.current || pendingRef.current) return;
+    const snap = snapshotRef.current;
+    if (!snap || snap.status === 'over' || snap.active !== snap.you) return;
+    if (!send({ type: 'endTurn' })) return;
+    pendingRef.current = true;
+    setBusyBoth(true);
+  };
+
+  const handleSurrender = () => {
+    if (pendingRef.current) return;
+    const snap = snapshotRef.current;
+    if (!snap || snap.status === 'over') return;
+    if (!send({ type: 'surrender' })) return;
+    pendingRef.current = true;
+    setBusyBoth(true);
+  };
+
+  const handleLeave = () => {
+    send({ type: 'leaveRoom' });
+    clearSession();
+    sessionRef.current = null;
+    setSession(null);
+    setWaitingCode(null);
+    snapshotRef.current = null;
+    setSnapshot(null);
+    queueRef.current = [];
+    setPresence(null);
+    setError(null);
+    pendingRef.current = false;
+    setBusyBoth(false);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('room');
+      window.history.replaceState(null, '', url.toString());
+    } catch {
+      // ignore
+    }
+  };
+
+  if (snapshot) {
+    return (
+      <>
+        <Match
+          snapshot={snapshot}
+          dom={domRef.current}
+          busy={busy}
+          connection={status}
+          presence={presence}
+          onPlace={handlePlace}
+          onUnplace={handleUnplace}
+          onMoveQueued={handleMoveQueued}
+          onEndTurn={handleEndTurn}
+          onSurrender={handleSurrender}
+          onLeave={handleLeave}
+        />
+        {toast && (
+          <div className="toast" role="alert">
+            {toast}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (session || waitingCode) {
+    return (
+      <>
+        <WaitingRoom code={waitingCode ?? session?.code ?? ''} status={status} onCancel={handleLeave} />
+        {toast && (
+          <div className="toast" role="alert">
+            {toast}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Lobby
+        name={name}
+        code={code}
+        error={error}
+        status={status}
+        onNameChange={setName}
+        onCodeChange={setCode}
+        onCreate={handleCreate}
+        onJoin={handleJoin}
+      />
+      {toast && (
+        <div className="toast" role="alert">
+          {toast}
+        </div>
+      )}
+    </>
+  );
+}

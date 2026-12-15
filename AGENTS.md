@@ -1,0 +1,81 @@
+# Cardlash
+
+Online browser 1v1 PvP card battler. Slay-the-Spire-style combat — energy, draw/discard/shuffle,
+block, status effects — but player vs player.
+
+**Single target only.** No multi-enemy encounters, no targeting UI, no AoE/splash cards. Every card
+resolves against exactly one HP + block pool.
+
+## Locked decisions
+
+| Area          | Decision                                                                                       |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| Runtime       | Single Docker container. Node serves the static client and the WebSocket game loop on one port. |
+| Authority     | Server-authoritative. Client renders snapshots and sends intents. It never computes game state. |
+| Turns         | Alternating, 30s timer. Block clears at the start of your own turn, so it protects you through the opponent's turn. |
+| Stack         | Vite + React + TypeScript client. `ws` server.                                                  |
+| Rules engine  | Pure, deterministic, no DOM/Node APIs. Lives in `shared/`, imported by the server.              |
+| RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
+| Deck          | Fixed 10-card starter in v1. Deckbuilding is v2.                                                |
+| Art           | CSS/SVG only. No image assets.                                                                  |
+| Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered/expired wards vanish). No "clash" zone. |
+
+## Layout
+
+```
+shared/    rules engine, card data, types (pure)
+server/    ws transport, rooms, authoritative turn loop, timers
+client/    React UI
+mockups/   standalone style explorations — not shipped
+```
+
+## Conventions
+
+- Rules engine functions are pure: `(state, action) => newState`. Never mutate input.
+- The client never derives damage, block, or draw order. It renders what the server sent.
+- Card definitions are data plus small effect functions. No effect DSL.
+- Strict TypeScript, no `any`.
+- Commit after every plan step.
+- Update this file when an architectural decision changes.
+
+## Locked v1 rules (implemented in `shared/` + `server/`)
+
+- 50 HP, 3 energy, hand size 5, 10-card starter (3 Strike, 3 Defend, 1 Sunder, 1 Sharpen, 1 Venom, 1 Regrowth);
+  both players draw an opening hand of 5, seat 0 (host) acts first. At turn start the active player's hand is
+  topped up to 5 (so seat 1 draws nothing on their first turn), energy refills, and their surviving wards
+  expire back to discard.
+- **Queued resolution (phase 2):** during your turn you place cards onto the mat queue (energy paid at placement;
+  drag to place/reorder, drag back to hand to unplace for a refund). Pressing End Turn resolves the queue
+  left-to-right in placement order, then the hand is discarded and the turn passes. The opponent sees queued
+  cards as backs (count only, identities redacted) until they resolve.
+- **Aside cards:** Regrowth resolves into a persistent aside beside its owner (heals 2 at the owner's turn start
+  for 3 rounds, then returns to discard). Venom resolves into a persistent aside beside its *victim* (2 damage,
+  bypassing wards, at the victim's turn start for 2 rounds, then returns to its owner's discard) — poison kills
+  before that turn's regrowth can heal. Aside cards are placed directly onto the side columns at the mat edges
+  during the placement phase (face-up to both players) and activate on End Turn; they lay there until they expire.
+- Turn timer: 120s per turn, started when the turn begins and **not** reset by placing/playing cards; on expiry
+  the server auto-ends the turn (resolving any queued cards).
+- Reconnect grace period: 60s after a disconnect during a live match, then forfeit. Resuming requires the seat token
+  (client keeps it in `sessionStorage`). A live match `leaveRoom` counts as surrender.
+- Surrender and forfeit are distinct end reasons in the log; the client confirms before surrendering.
+- Draw pile order is hidden from both players (client sees only counts); the opponent's hand is sent as a count
+  only, and `draw` events are redacted per viewer.
+- Match end reasons: `hp` (lethal damage), `surrender`, `forfeit`; overlay text differs per reason.
+
+## Known issues
+
+None yet.
+
+## Important files
+
+- `.opencode/plan.md` — current plan and progress (v1 steps 0–7 complete).
+- `README.md` — how to run (Docker / dev / production) and verify.
+- `Dockerfile` (+ `.dockerignore`) — single-container image: serves the built client and the WS game loop on `PORT` (8080).
+- `mockups/arena.html` (+ `arena.css`, `arena.js`) — current interactive Arena prototype (chosen style; solo vs AI).
+  `mockups/duel.html` and `mockups/index.html` are superseded earlier mockups. `ai_studio_code.html` is the
+  user-supplied visual reference whose bezels/playmat/card art were ported into the prototype.
+
+## Scope log
+
+- v1: room-code matches only. No deckbuilding, no meta-progression, no matchmaking queue, no bots.
+- v2 candidates: deckbuilding, ranked, emotes, replays from the seed.

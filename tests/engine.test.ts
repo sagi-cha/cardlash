@@ -1,0 +1,706 @@
+import { describe, expect, it } from 'vitest';
+import { CARDS, DECK_SIZE, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
+import { applyAction, createMatch, otherPlayer } from '../shared/engine';
+import { redactEventsFor, toSnapshot } from '../shared/view';
+import type {
+  ActionResult,
+  CardId,
+  CardInstance,
+  GameEvent,
+  GameState,
+  PlayerIndex,
+  PlayerState,
+  Ward,
+} from '../shared/types';
+
+/* ================= helpers ================= */
+
+function must(result: ActionResult) {
+  if (!result.ok) throw new Error(`expected ok, got ${result.code}: ${result.message}`);
+  return result;
+}
+
+function expectErr(result: ActionResult, code: string) {
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.code).toBe(code);
+}
+
+let craftCounter = 0;
+
+interface CraftOptions {
+  p0?: CardId[];
+  p1?: CardId[];
+  active?: PlayerIndex;
+  p0Energy?: number;
+  p1Energy?: number;
+  p0Hp?: number;
+  p1Hp?: number;
+  p0Strength?: number;
+  p1Strength?: number;
+  p0Vuln?: number;
+  p1Vuln?: number;
+  p0Wards?: number[];
+  p1Wards?: number[];
+}
+
+/** Hand-craft a state on top of a real match for focused rules tests. */
+function craft(opts: CraftOptions = {}): GameState {
+  const s = createMatch({ seed: 7, names: ['Aeloria', 'Malakor'] });
+  s.active = opts.active ?? 0;
+  const cards = (ids: CardId[] = []): CardInstance[] =>
+    ids.map(cardId => ({ uid: `h${craftCounter++}`, cardId }));
+  const wards = (hps: number[] = []): Ward[] =>
+    hps.map(hp => ({ uid: `w${craftCounter++}`, cardId: 'defend' as const, hp, maxHp: 5 }));
+  s.players[0].hand = cards(opts.p0);
+  s.players[1].hand = cards(opts.p1);
+  s.players[0].wards = wards(opts.p0Wards);
+  s.players[1].wards = wards(opts.p1Wards);
+  s.players[0].energy = opts.p0Energy ?? MAX_ENERGY;
+  s.players[1].energy = opts.p1Energy ?? MAX_ENERGY;
+  if (opts.p0Hp != null) s.players[0].hp = opts.p0Hp;
+  if (opts.p1Hp != null) s.players[1].hp = opts.p1Hp;
+  if (opts.p0Strength != null) s.players[0].strength = opts.p0Strength;
+  if (opts.p1Strength != null) s.players[1].strength = opts.p1Strength;
+  if (opts.p0Vuln != null) s.players[0].vuln = opts.p0Vuln;
+  if (opts.p1Vuln != null) s.players[1].vuln = opts.p1Vuln;
+  return s;
+}
+
+function place(state: GameState, side: PlayerIndex, card: CardInstance): { state: GameState; events: GameEvent[] } {
+  const res = must(applyAction(state, { type: 'placeCard', side, cardUid: card.uid }));
+  return { state: res.state, events: res.events };
+}
+
+/** Place one card then end the turn so it resolves; returns the end-turn result. */
+function playAndResolve(
+  state: GameState,
+  side: PlayerIndex,
+  card: CardInstance,
+): { state: GameState; events: GameEvent[] } {
+  const placed = place(state, side, card);
+  return endTurn(placed.state, side);
+}
+
+function endTurn(state: GameState, side: PlayerIndex): { state: GameState; events: GameEvent[] } {
+  const res = must(applyAction(state, { type: 'endTurn', side }));
+  return { state: res.state, events: res.events };
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key of Object.keys(value as Record<string, unknown>)) {
+      deepFreeze((value as Record<string, unknown>)[key]);
+    }
+  }
+  return value;
+}
+
+function zoneCards(p: PlayerState): CardInstance[] {
+  return [
+    ...p.hand,
+    ...p.queued,
+    ...p.asides.map(a => ({ uid: a.uid, cardId: a.cardId })),
+    ...p.draw,
+    ...p.discard,
+    ...p.wards.map(w => ({ uid: w.uid, cardId: w.cardId })),
+  ];
+}
+
+function assertInvariants(state: GameState) {
+  for (const seat of [0, 1] as const) {
+    const p = state.players[seat];
+    // Aside cards sit on the holder's side but belong to their owner's deck (venom),
+    // so count asides by owner rather than by who displays them.
+    const zones = [
+      ...p.hand,
+      ...p.queued,
+      ...state.players.flatMap(q => q.asides.filter(a => a.owner === seat).map(a => ({ uid: a.uid, cardId: a.cardId }))),
+      ...p.draw,
+      ...p.discard,
+      ...p.wards.map(w => ({ uid: w.uid, cardId: w.cardId })),
+    ];
+    expect(zones).toHaveLength(DECK_SIZE);
+    expect(new Set(zones.map(c => c.uid)).size).toBe(DECK_SIZE);
+    for (const card of zones) expect(CARDS[card.cardId]).toBeDefined();
+    expect(p.hp).toBeGreaterThanOrEqual(0);
+    expect(p.hp).toBeLessThanOrEqual(p.maxHp);
+    expect(p.energy).toBeGreaterThanOrEqual(0);
+    expect(p.energy).toBeLessThanOrEqual(p.maxEnergy);
+    expect(p.vuln).toBeGreaterThanOrEqual(0);
+    expect(p.strength).toBeGreaterThanOrEqual(0);
+    for (const a of p.asides) expect(a.roundsLeft).toBeGreaterThan(0);
+    for (const w of p.wards) {
+      expect(w.hp).toBeGreaterThan(0);
+      expect(w.hp).toBeLessThanOrEqual(w.maxHp);
+    }
+  }
+}
+
+function findSeed(predicate: (state: GameState) => boolean, from = 510100): number {
+  for (let seed = from; seed < from + 20000; seed++) {
+    const s = createMatch({ seed, names: ['A', 'B'] });
+    if (predicate(s)) return seed;
+  }
+  throw new Error('no seed found');
+}
+
+function handIds(p: PlayerState): CardId[] {
+  return p.hand.map(c => c.cardId);
+}
+
+/* ================= tests ================= */
+
+describe('createMatch', () => {
+  it('deals both players an opening hand and sets up turn 1', () => {
+    const s = createMatch({ seed: 42, names: ['Aeloria', 'Malakor'] });
+    expect(s.status).toBe('playing');
+    expect(s.active).toBe(0);
+    expect(s.turn).toBe(1);
+    expect(s.players[0].name).toBe('Aeloria');
+    expect(s.players[1].name).toBe('Malakor');
+    for (const seat of [0, 1] as const) {
+      const p = s.players[seat];
+      expect(p.hp).toBe(MAX_HP);
+      expect(p.hand).toHaveLength(HAND_SIZE);
+      expect(p.draw).toHaveLength(DECK_SIZE - HAND_SIZE);
+      expect(p.discard).toHaveLength(0);
+      expect(p.energy).toBe(MAX_ENERGY);
+    }
+    expect(s.log).toEqual([{ kind: 'system', code: 'start' }]);
+    assertInvariants(s);
+  });
+
+  it('is deterministic from the seed and varies with the seed', () => {
+    const a = createMatch({ seed: 123456, names: ['A', 'B'] });
+    const b = createMatch({ seed: 123456, names: ['A', 'B'] });
+    const c = createMatch({ seed: 123457, names: ['A', 'B'] });
+    expect(a).toEqual(b);
+    expect(JSON.stringify(a)).not.toBe(JSON.stringify(c));
+  });
+
+  it('is deterministic across a full action script', () => {
+    const script = (seed: number) => {
+      let s = createMatch({ seed, names: ['A', 'B'] });
+      const events: GameEvent[] = [];
+      for (let step = 0; step < 60 && s.status === 'playing'; step++) {
+        let guard = 0;
+        for (;;) {
+          const p = s.players[s.active];
+          const playable = p.hand.find(c => CARDS[c.cardId].cost <= p.energy);
+          if (!playable || guard++ > 10) break;
+          const res = must(applyAction(s, { type: 'placeCard', side: s.active, cardUid: playable.uid }));
+          s = res.state;
+          events.push(...res.events);
+        }
+        if (s.status !== 'playing') break;
+        const res = must(applyAction(s, { type: 'endTurn', side: s.active }));
+        s = res.state;
+        events.push(...res.events);
+        assertInvariants(s);
+      }
+      return { s, events };
+    };
+    const one = script(987654);
+    const two = script(987654);
+    expect(one.s).toEqual(two.s);
+    expect(one.events).toEqual(two.events);
+    expect(one.s.status).toBe('over');
+  });
+});
+
+describe('immutability', () => {
+  it('never mutates the input state', () => {
+    const s = craft({ p0: ['strike', 'defend'], p1Wards: [5, 5] });
+    deepFreeze(s);
+    const before = JSON.stringify(s);
+    const res = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: s.players[0].hand[0].uid }));
+    expect(JSON.stringify(s)).toBe(before);
+    expect(res.state).not.toBe(s);
+  });
+
+  it('rejects illegal actions without changing state', () => {
+    const s = deepFreeze(craft({ p0: ['strike', 'sunder'], p0Energy: 1 }));
+    const before = JSON.stringify(s);
+    expectErr(applyAction(s, { type: 'placeCard', side: 1, cardUid: 'nope' }), 'NOT_ACTIVE');
+    expectErr(applyAction(s, { type: 'endTurn', side: 1 }), 'NOT_ACTIVE');
+    expectErr(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'nope' }), 'CARD_NOT_IN_HAND');
+    expectErr(applyAction(s, { type: 'placeCard', side: 0, cardUid: s.players[0].hand[1].uid }), 'NOT_ENOUGH_ENERGY');
+    expectErr(applyAction(s, { type: 'unplaceCard', side: 0, cardUid: s.players[0].hand[0].uid }), 'CARD_NOT_IN_QUEUE');
+    expect(JSON.stringify(s)).toBe(before);
+  });
+});
+
+describe('cards', () => {
+  it('Strike queues unpaid, then deals 6 damage on End Turn resolution and goes to discard', () => {
+    const s = craft({ p0: ['strike'] });
+    const card = s.players[0].hand[0];
+    const placed = place(s, 0, card);
+    // Not resolved yet: energy paid, card on the mat, no damage.
+    expect(placed.state.players[0].energy).toBe(2);
+    expect(placed.state.players[0].hand).toHaveLength(0);
+    expect(placed.state.players[0].queued).toEqual([{ uid: card.uid, cardId: 'strike' }]);
+    expect(placed.state.players[1].hp).toBe(MAX_HP);
+    expect(placed.events.map(e => e.type)).toEqual(['cardQueued']);
+
+    const { state, events } = endTurn(placed.state, 0);
+    expect(state.players[1].hp).toBe(MAX_HP - 6);
+    expect(state.players[0].queued).toHaveLength(0);
+    expect(state.players[0].discard).toContainEqual({ uid: card.uid, cardId: 'strike' });
+    expect(state.players[0].turnPlays).toEqual(['strike']);
+    const playedIdx = events.findIndex(e => e.type === 'cardPlayed');
+    expect(events[playedIdx + 1]).toMatchObject({ type: 'hpLost', source: 0, target: 1, amount: 6, absorbed: 0, hpAfter: 44, lethal: false });
+    expect(state.log.find(e => e.kind === 'attack')).toEqual({ kind: 'attack', actor: 0, cardId: 'strike', damage: 6, vuln: null });
+  });
+
+  it('Defend leaves a 5 HP ward on the table holding its card instance when resolved', () => {
+    const s = craft({ p0: ['defend'] });
+    const card = s.players[0].hand[0];
+    const placed = place(s, 0, card);
+    expect(placed.state.players[0].wards).toHaveLength(0);
+    const { state, events } = endTurn(placed.state, 0);
+    expect(state.players[0].wards).toEqual([{ uid: card.uid, cardId: 'defend', hp: 5, maxHp: 5 }]);
+    expect(state.players[0].discard).toHaveLength(0);
+    const playedIdx = events.findIndex(e => e.type === 'cardPlayed');
+    expect(events[playedIdx + 1]).toMatchObject({ type: 'wardPlaced', player: 0 });
+    expect(state.log.find(e => e.kind === 'skill')).toEqual({ kind: 'skill', actor: 0, cardId: 'defend', ward: 5 });
+  });
+
+  it('Sunder deals 8 damage then applies 2 Vulnerable', () => {
+    const s = craft({ p0: ['sunder'] });
+    const { state, events } = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(state.players[1].hp).toBe(42);
+    expect(state.players[1].vuln).toBe(2);
+    // Energy refilled for the next player; resolution paid 2 at placement.
+    expect(events.filter(e => e.type === 'cardPlayed')).toHaveLength(1);
+    expect(events.find(e => e.type === 'vulnApplied')).toMatchObject({ source: 0, target: 1, amount: 2, vulnAfter: 2, absorbed: 0 });
+    expect(state.log.find(e => e.kind === 'attack')).toEqual({ kind: 'attack', actor: 0, cardId: 'sunder', damage: 8, vuln: 2 });
+  });
+
+  it('Sunder does not apply Vulnerable when the hit is lethal', () => {
+    const s = craft({ p0: ['sunder'], p1Hp: 8 });
+    const { state, events } = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(state.players[1].hp).toBe(0);
+    expect(state.players[1].vuln).toBe(0);
+    expect(state.status).toBe('over');
+    expect(state.winner).toBe(0);
+    expect(state.reason).toBe('hp');
+    expect(events.map(e => e.type)).toEqual(['cardPlayed', 'hpLost', 'matchOver']);
+    expect(state.log.slice(-2)).toEqual([
+      { kind: 'attack', actor: 0, cardId: 'sunder', damage: 8, vuln: null },
+      { kind: 'result', winner: 0, reason: 'hp' },
+    ]);
+    expectErr(applyAction(state, { type: 'endTurn', side: 0 }), 'GAME_OVER');
+    expectErr(applyAction(state, { type: 'placeCard', side: 0, cardUid: 'x' }), 'GAME_OVER');
+  });
+
+  it('Sharpen grants permanent Strength and boosts later attacks in the same resolution', () => {
+    let s = craft({ p0: ['sharpen', 'strike', 'strike'], p0Energy: 2 });
+    s = place(s, 0, s.players[0].hand[0]).state; // sharpen
+    expect(s.players[0].energy).toBe(1);
+    expect(s.players[0].strength).toBe(0); // not until resolution
+    s = place(s, 0, s.players[0].hand[0]).state; // strike
+    expect(s.players[0].energy).toBe(0);
+    expectErr(applyAction(s, { type: 'placeCard', side: 0, cardUid: s.players[0].hand[0].uid }), 'NOT_ENOUGH_ENERGY');
+
+    const out = endTurn(s, 0);
+    s = out.state;
+    expect(s.players[0].strength).toBe(2);
+    expect(s.log.find(e => e.kind === 'power')).toEqual({ kind: 'power', actor: 0, cardId: 'sharpen', strength: 2 });
+    expect(s.players[1].hp).toBe(MAX_HP - 8);
+    expect(out.events.find(e => e.type === 'hpLost')).toMatchObject({ amount: 8, absorbed: 0 });
+    const types = out.events.map(e => e.type);
+    expect(types.indexOf('strengthGained')).toBeLessThan(types.indexOf('hpLost'));
+  });
+
+  it('applies Strength then Vulnerable and floors the result', () => {
+    // (6 + 2) * 1.5 = 12; (8 + 1) * 1.5 = 13.5 -> 13
+    let s = craft({ p0: ['strike', 'sunder'], p0Strength: 2, p1Vuln: 2 });
+    let out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.events.find(e => e.type === 'hpLost')).toMatchObject({ amount: 12, absorbed: 0 });
+    expect(out.state.players[1].hp).toBe(38);
+
+    s = craft({ p0: ['sunder'], p0Strength: 1, p1Vuln: 1 });
+    out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.events.find(e => e.type === 'hpLost')).toMatchObject({ amount: 13, absorbed: 0 });
+    expect(out.state.players[1].hp).toBe(37);
+    expect(out.state.log.find(e => e.kind === 'attack')).toMatchObject({ kind: 'attack', cardId: 'sunder', damage: 13, vuln: 2 });
+  });
+});
+
+describe('wards (block)', () => {
+  it('absorbs damage oldest-first, cracks the ward, and returns destroyed ward cards to discard', () => {
+    const s = craft({ p0: ['strike', 'strike'], p1Wards: [5, 5] });
+    const first = s.players[1].wards[0];
+    const second = s.players[1].wards[1];
+
+    let placed = place(s, 0, s.players[0].hand[0]);
+    placed = place(placed.state, 0, placed.state.players[0].hand[0]);
+    const out = endTurn(placed.state, 0);
+    expect(out.events.filter(e => e.type === 'wardHit')).toEqual([
+      { type: 'wardHit', target: 1, wardUid: first.uid, cardId: 'defend', hpBefore: 5, hpAfter: 0, absorbed: 5, destroyed: true },
+      { type: 'wardHit', target: 1, wardUid: second.uid, cardId: 'defend', hpBefore: 5, hpAfter: 4, absorbed: 1, destroyed: false },
+      { type: 'wardHit', target: 1, wardUid: second.uid, cardId: 'defend', hpBefore: 4, hpAfter: 0, absorbed: 4, destroyed: true },
+    ]);
+    const hpLosses = out.events.filter(e => e.type === 'hpLost');
+    expect(hpLosses[0]).toMatchObject({ amount: 0, absorbed: 6, hpAfter: 50 });
+    expect(hpLosses[1]).toMatchObject({ amount: 2, absorbed: 4, hpAfter: 48 });
+    expect(out.state.players[1].hp).toBe(48);
+    expect(out.state.players[1].wards).toEqual([]);
+    // Destroyed ward cards returned to their owner's discard, in order.
+    expect(out.state.players[1].discard.map(c => c.uid)).toEqual([first.uid, second.uid]);
+  });
+
+  it('combines ward absorption with leftover damage to HP', () => {
+    const s = craft({ p0: ['sunder'], p1Wards: [3] });
+    const { state, events } = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(events.filter(e => e.type === 'wardHit')).toHaveLength(1);
+    expect(events.find(e => e.type === 'hpLost')).toMatchObject({ amount: 5, absorbed: 3, hpAfter: 45 });
+    expect(state.players[1].hp).toBe(45);
+    expect(state.players[1].vuln).toBe(2);
+  });
+
+  it('keeps wards through the opponent turn and expires them at the owner’s next turn start', () => {
+    let s = craft({ p0: ['defend'], active: 0 });
+    const card = s.players[0].hand[0];
+    s = place(s, 0, card).state;
+    expect(s.players[0].wards).toHaveLength(0); // ward only appears on resolution
+
+    // End p0's turn -> the ward resolves, then p1's turn starts. p0's ward must survive it.
+    let out = endTurn(s, 0);
+    s = out.state;
+    expect(s.players[0].wards).toHaveLength(1);
+    expect(s.active).toBe(1);
+    expect(s.players[0].wards).toHaveLength(1);
+    expect(out.events.some(e => e.type === 'wardsExpired')).toBe(false);
+
+    // p1 ends their turn -> p0's turn starts: the ward expires and its card returns to discard.
+    out = endTurn(s, 1);
+    s = out.state;
+    expect(s.active).toBe(0);
+    expect(s.players[0].wards).toEqual([]);
+    expect(out.events.find(e => e.type === 'wardsExpired')).toMatchObject({
+      player: 0,
+      wards: [{ uid: card.uid, cardId: 'defend', hp: 5, maxHp: 5 }],
+    });
+    // It went to discard before the turn-start draw. The 5 remaining deck cards fill the hand.
+    const allCards = zoneCards(s.players[0]);
+    expect(allCards.filter(c => c.uid === card.uid)).toHaveLength(1);
+    expect(s.players[0].hand).toHaveLength(HAND_SIZE);
+  });
+
+  it('also expires a damaged ward at the owner’s turn start', () => {
+    const s = craft({ active: 1, p0Wards: [2], p0Hp: 50 });
+    expect(s.active).toBe(1);
+    // p1 ends -> p0 turn starts; ward expires (not destroyed by damage).
+    const out = endTurn(s, 1);
+    expect(out.events.find(e => e.type === 'wardsExpired')).toMatchObject({ player: 0 });
+    expect(out.state.players[0].wards).toEqual([]);
+    expect(out.state.players[0].hp).toBe(50);
+  });
+});
+
+describe('turn flow and statuses', () => {
+  it('discards the hand at end of turn and ticks Vulnerable at the end of the owner’s turn', () => {
+    let s = craft({ active: 1, p1: ['strike', 'defend'], p0Vuln: 2, p1Vuln: 2 });
+    // p1's hand is discarded, p1's own vuln ticks 2 -> 1
+    let out = endTurn(s, 1);
+    s = out.state;
+    expect(out.events[0]).toEqual({ type: 'handDiscarded', player: 1, count: 2 });
+    expect(out.events[1]).toEqual({ type: 'vulnTicked', player: 1, from: 2, to: 1 });
+    expect(s.players[1].vuln).toBe(1);
+    expect(s.players[0].vuln).toBe(2); // the other player's vuln is untouched
+    expect(s.players[1].hand).toHaveLength(0);
+
+    // p0's own vuln ticks when p0 ends their turn
+    out = endTurn(s, 0);
+    expect(out.events.find(e => e.type === 'vulnTicked')).toEqual({ type: 'vulnTicked', player: 0, from: 2, to: 1 });
+  });
+
+  it('refills energy, draws a fresh hand, and increments the duel round only when seat 0 starts again', () => {
+    let s = createMatch({ seed: 11, names: ['A', 'B'] });
+    expect(s.turn).toBe(1);
+    expect(s.active).toBe(0);
+
+    const p0Opening = s.players[0].hand.slice();
+    let out = endTurn(s, 0);
+    s = out.state;
+    expect(s.active).toBe(1);
+    expect(s.turn).toBe(1);
+    expect(s.players[0].hand).toHaveLength(0);
+    expect(s.players[0].discard).toHaveLength(5);
+    expect(s.players[0].energy).toBe(MAX_ENERGY);
+    // Seat 1 already held an opening hand, so no draw event is needed on their first turn.
+    expect(out.events.filter(e => e.type === 'draw')).toEqual([]);
+    expect(s.players[1].hand).toHaveLength(HAND_SIZE);
+
+    out = endTurn(s, 1);
+    s = out.state;
+    expect(s.active).toBe(0);
+    expect(s.turn).toBe(2);
+    expect(out.events.find(e => e.type === 'turnStart')).toEqual({ type: 'turnStart', player: 0, turn: 2 });
+    const p0Draw = out.events.find(e => e.type === 'draw');
+    expect(p0Draw).toMatchObject({ player: 0, count: 5 });
+    expect(s.players[0].hand).toHaveLength(HAND_SIZE);
+    expect(s.players[0].discard.map(c => c.uid)).toEqual(p0Opening.map(c => c.uid));
+    assertInvariants(s);
+  });
+
+  it('shuffles the discard pile into an empty draw pile and emits shuffle before draw', () => {
+    // Four real end-turns cycle both draw piles empty; on the fourth turn start seat 0 must reshuffle.
+    let s = createMatch({ seed: 77, names: ['A', 'B'] });
+    s = endTurn(s, 0).state; // p0 discards + p1 turn 1
+    s = endTurn(s, 1).state; // p1 discards + p0 turn 2 draws remaining 5
+    s = endTurn(s, 0).state; // p0 discards + p1 turn 2 draws remaining 5
+    expect(s.players[0].draw).toHaveLength(0);
+    expect(s.players[0].discard).toHaveLength(10);
+    const out = endTurn(s, 1); // p1 discards + p0 turn 3 reshuffles its 10-card discard pile
+    expect(out.events.map(e => e.type)).toEqual(['handDiscarded', 'turnStart', 'shuffle', 'draw']);
+    expect(out.events.find(e => e.type === 'shuffle')).toMatchObject({ player: 0, count: 10 });
+    expect(out.events.find(e => e.type === 'draw')).toMatchObject({ player: 0, count: 5 });
+    expect(out.state.players[0].hand).toHaveLength(5);
+    expect(out.state.players[0].draw).toHaveLength(5);
+    expect(out.state.players[0].discard).toEqual([]);
+    expect(out.state.turn).toBe(3);
+    assertInvariants(out.state);
+  });
+
+  it('replays the same shuffle order from the same seed', () => {
+    const run = (seed: number) => {
+      let s = createMatch({ seed, names: ['A', 'B'] });
+      for (let i = 0; i < 8 && s.status === 'playing'; i++) {
+        s = endTurn(s, s.active).state;
+      }
+      return s.players.map(p => p.draw.map(c => c.uid));
+    };
+    expect(run(2024)).toEqual(run(2024));
+    expect(run(2024)).not.toEqual(run(2025));
+  });
+
+  it('a full scripted match reaches a result and keeps every zone valid throughout', () => {
+    let s = createMatch({ seed: 314159, names: ['A', 'B'] });
+    let guard = 0;
+    const seen = new Set<string>();
+    while (s.status === 'playing' && guard++ < 400) {
+      // Place every affordable card, then end the turn to resolve the whole queue.
+      for (let i = 0; i < 10; i++) {
+        const p = s.players[s.active];
+        const playable = p.hand.find(c => CARDS[c.cardId].cost <= p.energy);
+        if (!playable) break;
+        const res = must(applyAction(s, { type: 'placeCard', side: s.active, cardUid: playable.uid }));
+        for (const ev of res.events) seen.add(ev.type);
+        s = res.state;
+        assertInvariants(s);
+      }
+      if (s.status !== 'playing') break;
+      const res = must(applyAction(s, { type: 'endTurn', side: s.active }));
+      for (const ev of res.events) seen.add(ev.type);
+      s = res.state;
+      assertInvariants(s);
+    }
+    expect(s.status).toBe('over');
+    expect(s.winner === 0 || s.winner === 1).toBe(true);
+    expect(s.reason).toBe('hp');
+    expect(seen.has('cardPlayed')).toBe(true);
+    expect(seen.has('hpLost')).toBe(true);
+    expect(seen.has('matchOver')).toBe(true);
+    expect(seen.has('turnStart')).toBe(true);
+    // Every action after the end is rejected.
+    expectErr(applyAction(s, { type: 'endTurn', side: s.active }), 'GAME_OVER');
+  });
+});
+
+describe('queue ordering, unplace, and aside cards', () => {
+  it('unplacing a card refunds its energy and returns it to hand', () => {
+    const s = craft({ p0: ['strike', 'defend'] });
+    const card = s.players[0].hand[0];
+    const placed = place(s, 0, card);
+    expect(placed.state.players[0].energy).toBe(2);
+    const res = must(applyAction(placed.state, { type: 'unplaceCard', side: 0, cardUid: card.uid }));
+    expect(res.state.players[0].energy).toBe(3);
+    expect(res.state.players[0].queued).toHaveLength(0);
+    expect(res.state.players[0].hand.map(c => c.uid)).toContain(card.uid);
+    expect(res.events.map(e => e.type)).toEqual(['cardUnqueued']);
+    expectErr(applyAction(res.state, { type: 'unplaceCard', side: 1, cardUid: card.uid }), 'NOT_ACTIVE');
+  });
+
+  it('reordering the queue changes resolution order (Sharpen before Strike boosts it)', () => {
+    let s = craft({ p0: ['strike', 'sharpen'], p0Energy: 2 });
+    const strike = s.players[0].hand[0];
+    const sharpen = s.players[0].hand[1];
+    s = place(s, 0, strike).state;
+    s = place(s, 0, sharpen).state;
+    // Strike is queued first, so it resolves unboosted.
+    const res = must(applyAction(s, { type: 'moveQueued', side: 0, cardUid: sharpen.uid, toIndex: 0 }));
+    expect(res.state.players[0].queued.map(c => c.cardId)).toEqual(['sharpen', 'strike']);
+    expect(res.events).toEqual([{ type: 'queueReordered', player: 0, order: [sharpen.uid, strike.uid] }]);
+    const out = endTurn(res.state, 0);
+    expect(out.state.players[1].hp).toBe(MAX_HP - 8);
+    expectErr(applyAction(s, { type: 'moveQueued', side: 1, cardUid: strike.uid, toIndex: 0 }), 'NOT_ACTIVE');
+    expectErr(applyAction(s, { type: 'moveQueued', side: 0, cardUid: 'nope', toIndex: 0 }), 'CARD_NOT_IN_QUEUE');
+  });
+
+  it('Venom poisons for 2 rounds, bypassing wards, ticking at the victim\'s turn start', () => {
+    let s = craft({ p0: ['venom'], p1Wards: [5] });
+    const venom = s.players[0].hand[0];
+    s = place(s, 0, venom).state;
+    const out = endTurn(s, 0); // resolves venom, then p1's turn starts and poison ticks
+    s = out.state;
+    // The venom card itself is placed beside the victim and stays there ticking.
+    expect(out.events.find(e => e.type === 'asidePlaced')).toMatchObject({
+      player: 1,
+      source: 0,
+      aside: { uid: venom.uid, cardId: 'venom', owner: 0, amount: 2, roundsLeft: 2 },
+    });
+    expect(out.events.find(e => e.type === 'poisonTicked')).toMatchObject({ player: 1, amount: 2, roundsLeft: 1, hpAfter: 48, lethal: false });
+    expect(s.players[1].hp).toBe(48); // poison bypasses block entirely
+    // (The crafted ward itself expired at p1's turn start, per the usual ward rule.)
+    expect(out.events.some(e => e.type === 'wardsExpired' && e.player === 1)).toBe(true);
+    expect(s.players[1].wards).toEqual([]);
+    expect(s.players[1].asides).toEqual([{ uid: venom.uid, cardId: 'venom', owner: 0, amount: 2, roundsLeft: 1 }]);
+    expect(s.log.find(e => e.kind === 'aside')).toEqual({ kind: 'aside', actor: 0, cardId: 'venom', target: 1, amount: 2, rounds: 2 });
+
+    s = endTurn(s, 1).state; // p0 turn (no poison on p0)
+    const out2 = endTurn(s, 0); // p1 turn: second tick, poison expires
+    expect(out2.events.find(e => e.type === 'poisonTicked')).toMatchObject({ player: 1, amount: 2, roundsLeft: 0, hpAfter: 46 });
+    expect(out2.state.players[1].hp).toBe(46);
+    // Expired venom leaves the victim's side and returns to its owner's discard.
+    expect(out2.events.some(e => e.type === 'asideExpired' && e.aside.uid === venom.uid)).toBe(true);
+    expect(out2.state.players[1].asides).toEqual([]);
+    expect(out2.state.players[0].discard.some(c => c.uid === venom.uid)).toBe(true);
+  });
+
+  it('poison can kill at turn start', () => {
+    let s = craft({ p0: ['venom'], p1Hp: 2 });
+    s = place(s, 0, s.players[0].hand[0]).state;
+    const out = endTurn(s, 0);
+    expect(out.state.status).toBe('over');
+    expect(out.state.winner).toBe(0);
+    expect(out.state.reason).toBe('hp');
+    expect(out.events.find(e => e.type === 'poisonTicked')).toMatchObject({ lethal: true, hpAfter: 0 });
+    expect(out.events.at(-1)).toEqual({ type: 'matchOver', winner: 0, reason: 'hp' });
+  });
+
+  it('Regrowth stays as an aside card, heals at the owner\'s turn start, then expires to discard', () => {
+    let s = craft({ p0: ['regrowth'], p0Hp: 40 });
+    const card = s.players[0].hand[0];
+    s = place(s, 0, card).state;
+    expect(s.players[0].asides).toHaveLength(0); // not until resolution
+    let out = endTurn(s, 0);
+    s = out.state;
+    expect(out.events.find(e => e.type === 'asidePlaced')).toMatchObject({ player: 0, source: 0, aside: { uid: card.uid, cardId: 'regrowth', owner: 0, amount: 2, roundsLeft: 3 } });
+    expect(s.players[0].asides).toEqual([{ uid: card.uid, cardId: 'regrowth', owner: 0, amount: 2, roundsLeft: 3 }]);
+    expect(s.players[0].discard.some(c => c.uid === card.uid)).toBe(false);
+    expect(s.log.find(e => e.kind === 'aside')).toEqual({ kind: 'aside', actor: 0, cardId: 'regrowth', target: 0, amount: 2, rounds: 3 });
+
+    const tick = (state: GameState) => {
+      const toP0 = endTurn(state, 1).state; // p1 ends -> p0 turn starts (heal tick)
+      return endTurn(toP0, 0).state; // p0 ends -> back to p1
+    };
+    s = tick(s); // tick 1
+    expect(s.players[0].hp).toBe(42);
+    expect(s.players[0].asides[0]?.roundsLeft).toBe(2);
+    s = tick(s); // tick 2
+    expect(s.players[0].hp).toBe(44);
+    expect(s.players[0].asides[0]?.roundsLeft).toBe(1);
+    s = tick(s); // tick 3 expires
+    expect(s.players[0].hp).toBe(46);
+    expect(s.players[0].asides).toHaveLength(0);
+    expect(s.players[0].discard.some(c => c.uid === card.uid)).toBe(true);
+  });
+});
+
+describe('ending the match', () => {
+  it('surrender awards the win to the opponent', () => {
+    const s = craft();
+    const res = must(applyAction(s, { type: 'surrender', side: 0 }));
+    expect(res.state.status).toBe('over');
+    expect(res.state.winner).toBe(1);
+    expect(res.state.reason).toBe('surrender');
+    expect(res.events).toEqual([{ type: 'matchOver', winner: 1, reason: 'surrender' }]);
+    expect(res.state.log.slice(-2)).toEqual([
+      { kind: 'system', code: 'surrender', actor: 0 },
+      { kind: 'result', winner: 1, reason: 'surrender' },
+    ]);
+    expectErr(applyAction(res.state, { type: 'surrender', side: 1 }), 'GAME_OVER');
+  });
+
+  it('forfeit is recorded distinctly from surrender', () => {
+    const res = must(applyAction(craft(), { type: 'forfeit', side: 1 }));
+    expect(res.state.winner).toBe(0);
+    expect(res.state.reason).toBe('forfeit');
+    expect(res.state.log.slice(-2)).toEqual([
+      { kind: 'system', code: 'forfeit', actor: 1 },
+      { kind: 'result', winner: 0, reason: 'forfeit' },
+    ]);
+  });
+});
+
+describe('personalized views and redaction', () => {
+  it('shows only the viewer’s own hand and hides the opponent hand and draw order', () => {
+    let s = createMatch({ seed: 99, names: ['Aeloria', 'Malakor'] });
+    // Seat 0 plays a card, ends turn, seat 1 ends turn so seat 0 draws a fresh hand.
+    const firstCard = s.players[0].hand[0];
+    s = place(s, 0, firstCard).state;
+    s = endTurn(s, 0).state;
+    const out = endTurn(s, 1);
+    s = out.state;
+
+    const meta = { seq: 3, deadline: 123456, serverNow: 100000, turnTimeMs: 120000 };
+    const v0 = toSnapshot(s, 0, meta);
+    const v1 = toSnapshot(s, 1, meta);
+
+    expect(v0.you).toBe(0);
+    expect(v0.players[0].hand).toEqual(s.players[0].hand);
+    expect(v0.players[0].handCount).toBe(5);
+    expect(v0.players[1].hand).toEqual([]);
+    expect(v0.players[1].handCount).toBe(0); // seat 1 discarded their hand when ending turn
+    expect(v0.players[1].drawCount).toBe(s.players[1].draw.length);
+    expect(v0.log).toEqual(s.log);
+    expect(v0.seq).toBe(3);
+    expect(v0.deadline).toBe(123456);
+
+    expect(v1.players[1].hand).toEqual(s.players[1].hand);
+    expect(v1.players[0].hand).toEqual([]);
+    expect(v1.players[0].handCount).toBe(5);
+
+    // The snapshot must not leak any draw-pile order or card uids of the hidden hand/draw pile.
+    const json = JSON.stringify(v0);
+    for (const card of s.players[1].draw) expect(json).not.toContain(`"${card.uid}"`);
+    expect(json).not.toContain('"seed"');
+    expect(json).not.toContain('rngState');
+  });
+
+  it('redacts drawn card identities from the other seat only', () => {
+    let s = createMatch({ seed: 5, names: ['A', 'B'] });
+    s = endTurn(s, 0).state;
+    const out = endTurn(s, 1); // seat 0 draws 5 cards
+    const drawEvent = out.events.find(e => e.type === 'draw');
+    expect(drawEvent?.type).toBe('draw');
+    if (drawEvent?.type === 'draw') {
+      expect(drawEvent.cards).toHaveLength(5);
+    }
+    const forSelf = redactEventsFor(out.events, 0);
+    const forOpp = redactEventsFor(out.events, 1);
+    const selfDraw = forSelf.find(e => e.type === 'draw');
+    const oppDraw = forOpp.find(e => e.type === 'draw');
+    expect(selfDraw?.type === 'draw' && selfDraw.cards).toHaveLength(5);
+    expect(oppDraw?.type === 'draw' && oppDraw.cards).toBeUndefined();
+    expect(oppDraw?.type === 'draw' && oppDraw.count).toBe(5);
+    expect(JSON.stringify(oppDraw)).not.toContain('cards');
+    expect(JSON.stringify(oppDraw)).not.toContain('uid');
+    // Public events pass through untouched.
+    const played = redactEventsFor([{ type: 'cardPlayed', player: 0, card: { uid: 'c1', cardId: 'strike' }, cardType: 'attack', energyLeft: 2 }], 1);
+    expect(played[0]).toEqual({ type: 'cardPlayed', player: 0, card: { uid: 'c1', cardId: 'strike' }, cardType: 'attack', energyLeft: 2 });
+  });
+});
+
+describe('seed search helper sanity', () => {
+  it('finds a seed whose opening hand contains a Defend and a Strike', () => {
+    const seed = findSeed(s => handIds(s.players[0]).includes('defend') && handIds(s.players[0]).includes('strike'));
+    const s = createMatch({ seed, names: ['A', 'B'] });
+    expect(handIds(s.players[0])).toContain('defend');
+    expect(handIds(s.players[0])).toContain('strike');
+    expect(otherPlayer(0)).toBe(1);
+  });
+});
