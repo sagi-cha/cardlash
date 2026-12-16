@@ -299,6 +299,15 @@ export function App() {
     send({ type: 'queueLeave' });
   };
 
+  const handlePlayBot = () => {
+    if (!userRef.current) {
+      setError('Sign in to play the bot.');
+      return;
+    }
+    setError(null);
+    send({ type: 'playBot' });
+  };
+
   const canActNow = (snap: GameSnapshot): boolean =>
     snap.status !== 'over' && (snap.planning ? !snap.ready[snap.you] : snap.active === snap.you);
 
@@ -457,6 +466,7 @@ export function App() {
         onJoin={handleJoin}
         onQueueJoin={handleQueueJoin}
         onQueueLeave={handleQueueLeave}
+        onPlayBot={handlePlayBot}
         onAuthChanged={handleAuthChanged}
         onOpenLegal={setLegalPage}
         onOpenCookieSettings={openCookieSettings}

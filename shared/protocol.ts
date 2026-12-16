@@ -14,7 +14,8 @@ export type ClientMessage =
   | { type: 'leaveRoom' }
   | { type: 'rematch' }
   | { type: 'queueJoin' }
-  | { type: 'queueLeave' };
+  | { type: 'queueLeave' }
+  | { type: 'playBot' };
 
 export type ErrorCode =
   | 'ROOM_NOT_FOUND'

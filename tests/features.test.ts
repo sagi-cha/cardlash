@@ -4,7 +4,9 @@ import { WebSocket } from 'ws';
 import sharp from 'sharp';
 
 import { createAppServer, type CardlashServer } from '../server/app';
+import { BOT_NAME, botPlan } from '../server/bot';
 import { accumulateEvents, recordMatch } from '../server/stats';
+import { createMatch } from '../shared/engine';
 import pkg from '../package.json';
 import type { ServerMessage } from '../shared/protocol';
 import type { GameEvent } from '../shared/types';
@@ -31,13 +33,14 @@ interface Harness {
   wsUrl: string;
 }
 
-async function startServer(seed = 12345): Promise<Harness> {
+async function startServer(seed = 12345, botDelayMs?: number): Promise<Harness> {
   const app = createAppServer({
     turnTimeMs: 5000,
     graceMs: 5000,
     dataDir: ':memory:',
     authSecret: 'test-secret-'.repeat(4),
     seed: () => seed,
+    ...(botDelayMs != null ? { botDelayMs } : {}),
   });
   servers.push(app);
   await app.ready;
@@ -125,6 +128,10 @@ class WsClient {
 const isQueue = (m: ServerMessage): m is Extract<ServerMessage, { type: 'queueState' }> => m.type === 'queueState';
 const isSession = (m: ServerMessage): m is Extract<ServerMessage, { type: 'session' }> => m.type === 'session';
 const isUpdate = (m: ServerMessage): m is Extract<ServerMessage, { type: 'matchUpdate' }> => m.type === 'matchUpdate';
+const isUpdateWhere =
+  (predicate: (snapshot: Extract<ServerMessage, { type: 'matchUpdate' }>['snapshot']) => boolean) =>
+  (m: ServerMessage): m is Extract<ServerMessage, { type: 'matchUpdate' }> =>
+    m.type === 'matchUpdate' && predicate(m.snapshot);
 const isError = (m: ServerMessage): m is Extract<ServerMessage, { type: 'error' }> => m.type === 'error';
 
 describe('accounts and profile', () => {
@@ -674,6 +681,62 @@ describe('instance meta and counts', () => {
     };
     expect(after).toEqual({ online: 1, registered: 1 });
     guest.ws.close();
+  });
+});
+
+describe('bot matches', () => {
+  it('greedy bot prefers lethal damage', () => {
+    const s = createMatch({ seed: 1, names: ['Human', 'Bot'] });
+    s.players[0].hp = 5;
+    s.players[1].hand = [
+      { uid: 'b1', cardId: 'defend' },
+      { uid: 'b2', cardId: 'strike' },
+    ];
+    s.players[1].energy = 1;
+    s.active = 1;
+    const planned = botPlan(s, 1);
+    expect(planned.state.players[1].queued.map(c => c.cardId)).toEqual(['strike']);
+  });
+
+  it('plays a bot match, records stats and puts the bot on the leaderboard', async () => {
+    const h = await startServer(12345, 0);
+    const account = await signUp(h, 'botplayer@example.com', 'Bot Player');
+    const client = await WsClient.connect(h.wsUrl, account.cookie);
+    client.send({ type: 'playBot' });
+
+    const session = await client.waitFor(isSession);
+    expect(session.you).toBe(0);
+    const initial = await client.waitFor(isUpdate);
+    expect(initial.snapshot.planning).toBe(true);
+    expect(initial.snapshot.players[1].name).toBe(BOT_NAME);
+
+    // The bot selects and locks in on its own.
+    const botReady = await client.waitFor(isUpdateWhere(s => s.ready[1]));
+    expect(botReady.snapshot.ready[1]).toBe(true);
+
+    // Human locks in: first round resolves and normal turn 2 starts with seat 0.
+    client.send({ type: 'endTurn' });
+    const resolved = await client.waitFor(isUpdateWhere(s => !s.planning));
+    expect(resolved.snapshot.turn).toBe(2);
+    expect(resolved.snapshot.active).toBe(0);
+
+    // Human ends turn 2; the bot takes its turn and ends it.
+    client.send({ type: 'endTurn' });
+    const botTurn = await client.waitFor(isUpdateWhere(s => s.turn === 3 && s.active === 0));
+    expect(botTurn.snapshot.active).toBe(0);
+
+    client.send({ type: 'surrender' });
+    const over = await client.waitFor(isUpdateWhere(s => s.status === 'over'));
+    expect(over.snapshot.winner).toBe(1);
+
+    const lb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins`)).json()) as {
+      entries: Array<{ name: string; wins: number; gamesPlayed: number }>;
+    };
+    expect(lb.entries.find(e => e.name === BOT_NAME)).toMatchObject({ name: BOT_NAME, wins: 1, gamesPlayed: 1 });
+    expect(lb.entries.find(e => e.name === 'Bot Player')).toMatchObject({ name: 'Bot Player', wins: 0, gamesPlayed: 1 });
+
+    const stats = (await (await fetch(`${h.httpUrl}/api/instance-stats`)).json()) as { registered: number };
+    expect(stats.registered).toBe(1); // the bot is not a registered player
   });
 });
 

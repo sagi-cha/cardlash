@@ -29,6 +29,7 @@ resolves against exactly one HP + block pool.
 | First round   | Round 1 is simultaneous: both players select/lock in, then queued cards resolve one at a time alternating seats starting with seat 0. Normal turn 2 then starts with seat 0. |
 | Energy bonus  | Energy gained by queued cards is banked and added at the start of that player's next turn, above the 4-energy cap. Ember Curse grants its bonus on every tick including its final one. |
 | Meta/stats    | `GET /api/meta` serves the package version and changelog; `GET /api/instance-stats` serves live online and registered counts for this instance. |
+| Bot           | Signed-in players can choose “Play vs bot”. The bot is seat 1, uses a greedy one-step simulation scoring HP/wards/energy/status effects, and is a real `user` row (`bot-cardlash`) with stats so it appears on leaderboards. It is excluded from the registered-player count. |
 | Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered wards vanish). No "clash" zone. |
 
 ## Layout
@@ -92,5 +93,5 @@ None yet.
 ## Scope log
 
 - v1: room-code matches only. No deckbuilding, no meta-progression, no matchmaking queue, no bots.
-- v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey, EU legal pages, GDPR account export/delete, instant cards, simultaneous first round, live instance stats, version/changelog.
+- v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey, EU legal pages, GDPR account export/delete, instant cards, simultaneous first round, live instance stats, version/changelog, greedy bot matches.
 - v2 candidates: deckbuilding, ranked, emotes, replays from the seed.

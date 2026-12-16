@@ -10,6 +10,7 @@ import { WebSocketServer } from 'ws';
 
 import { createAuth, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
+import { ensureBotUser } from './bot';
 import { openDatabase } from './db';
 import { getLegalConfig } from './legal';
 import { getMeta } from './meta';
@@ -244,6 +245,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
   const ready = (async () => {
     const migrations = await getMigrations(auth.options);
     await migrations.runMigrations();
+    ensureBotUser(db);
   })();
 
   const rooms = new RoomManager({
