@@ -31,6 +31,10 @@ against exactly one HP + ward pool.
   Responses are stored in `user_survey` and can be exported with `npm run survey:export`.
 - **EU legal / GDPR**: Terms of Service, Privacy Policy and Cookie Policy pages, an essential-cookies
   notice, and self-service “Download my data” / “Delete account” in the Profile tab.
+- **Instant cards**: cards with “Draw a card” resolve immediately when played, so the drawn card is usable that turn.
+- **Simultaneous first round**: both players select cards at the same time, lock in, then cards resolve alternating starting with seat 0.
+- **Live instance stats**: lobby shows online players and registered accounts for this instance.
+- **Version + changelog**: footer shows the current version and opens the on-site changelog.
 - Server-authoritative: the client renders personalized snapshots and replays server events
   as animations; it never computes damage, block, or draw order.
 - No image assets — all card art is inline CSS/SVG in the Arena style.

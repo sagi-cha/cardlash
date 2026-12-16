@@ -234,6 +234,12 @@ async function act(
   return { hostSnap: hostUpdate.snapshot, guestSnap: guestUpdate.snapshot, hostUpdate, guestUpdate };
 }
 
+/** Lock in both players during the simultaneous first round and return the resolved turn-2 snapshots. */
+async function lockInFirstRound(joined: Joined) {
+  await act(joined, { type: 'endTurn' }, 'host');
+  return act(joined, { type: 'endTurn' }, 'guest');
+}
+
 function expectNoSeed(snapshot: GameSnapshot): void {
   const json = JSON.stringify(snapshot);
   expect(json).not.toContain('"seed"');
@@ -300,6 +306,8 @@ describe('rooms over WebSocket', () => {
     expect(hostSnap.seq).toBe(guestSnap.seq);
     expect(hostSnap.turn).toBe(1);
     expect(hostSnap.active).toBe(0);
+    expect(hostSnap.planning).toBe(true);
+    expect(hostSnap.ready).toEqual([false, false]);
     expect(hostSnap.status).toBe('playing');
     expect(hostSnap.deadline).toBeTypeOf('number');
     expect(hostSnap.deadline).toBeGreaterThan(hostSnap.serverNow);
@@ -399,13 +407,15 @@ describe('authoritative play', () => {
     const harness = await startServer();
     const joined = await joinMatch(harness);
 
-    joined.guest.send({ type: 'endTurn' });
+    joined.guest.send({ type: 'unplaceCard', cardUid: 'not-a-real-card' });
     expect((await joined.guest.waitFor(isRejected)).code).toBe('ILLEGAL_ACTION');
 
     joined.host.send({ type: 'placeCard', cardUid: 'not-a-real-card' });
     expect((await joined.host.waitFor(isRejected)).code).toBe('ILLEGAL_ACTION');
 
-    const placedCard = joined.hostSnap.players[0].hand.find(c => CARDS[c.cardId].type !== 'aside') ?? joined.hostSnap.players[0].hand[0]!;
+    const placedCard =
+      joined.hostSnap.players[0].hand.find(c => CARDS[c.cardId].type !== 'aside' && CARDS[c.cardId].type !== 'instant') ??
+      joined.hostSnap.players[0].hand[0]!;
     joined.host.send({ type: 'placeCard', cardUid: placedCard.uid });
     const updated = await joined.host.waitFor(isUpdate);
     const guestUpdated = await joined.guest.waitFor(isUpdate);
@@ -428,7 +438,9 @@ describe('authoritative play', () => {
     const joined = await joinMatch(harness);
 
     const initialSeq = joined.hostSnap.seq;
-    const firstCard = joined.hostSnap.players[0].hand.find(c => CARDS[c.cardId].type !== 'aside') ?? joined.hostSnap.players[0].hand[0]!;
+    const firstCard =
+      joined.hostSnap.players[0].hand.find(c => CARDS[c.cardId].type !== 'aside' && CARDS[c.cardId].type !== 'instant') ??
+      joined.hostSnap.players[0].hand[0]!;
     const placedRes = await act(joined, { type: 'placeCard', cardUid: firstCard.uid }, 'host');
 
     expect(placedRes.hostSnap.seq).toBe(initialSeq + 1);
@@ -451,41 +463,51 @@ describe('authoritative play', () => {
     // Nothing has resolved yet: the guest is untouched.
     expect(placedRes.guestSnap.players[1].hp).toBe(joined.guestSnap.players[1].hp);
 
-    // Host ends the turn: the queued card resolves publicly, then the guest's turn starts.
-    const ended = await act(joined, { type: 'endTurn' }, 'host');
-    expect(ended.hostSnap.active).toBe(1);
-    expect(ended.hostSnap.turn).toBe(1);
-    expect(ended.guestSnap.players[1].hand).toHaveLength(HAND_SIZE);
+    // Host locks in first; the guest is not ready yet, so nothing resolves.
+    const hostReady = await act(joined, { type: 'endTurn' }, 'host');
+    expect(hostReady.hostSnap.planning).toBe(true);
+    expect(hostReady.hostSnap.ready).toEqual([true, false]);
+    expect(hostReady.hostSnap.players[0].queued).toHaveLength(1);
+
+    // Guest locks in: both queues resolve alternating, then normal turn 2 starts with seat 0.
+    const ended = await act(joined, { type: 'endTurn' }, 'guest');
+    expect(ended.hostSnap.planning).toBe(false);
+    expect(ended.hostSnap.active).toBe(0);
+    expect(ended.hostSnap.turn).toBe(2);
+    expect(ended.hostSnap.players[0].queued).toHaveLength(0);
+    expect(ended.hostSnap.players[0].hand).toHaveLength(HAND_SIZE);
+    expect(ended.guestSnap.players[1].hand).toHaveLength(0);
     const endedTypes = ended.guestUpdate.events.map(e => e.type);
-    expect(endedTypes[0]).toBe('cardPlayed');
+    expect(endedTypes[0]).toBe('playerReady');
+    expect(endedTypes).toContain('cardPlayed');
     expect(endedTypes).toContain('handDiscarded');
     expect(endedTypes).toContain('turnStart');
-    expect(ended.hostSnap.players[0].queued).toHaveLength(0);
 
-    // Guest ends their turn; host draws 5 cards. Only the host's copy of the draw event carries identities.
-    const round2 = await act(joined, { type: 'endTurn' }, 'guest');
-    expect(round2.hostSnap.active).toBe(0);
+    // Host ends turn 2; guest draws a fresh hand. Only the guest's copy of the draw event carries identities.
+    const round2 = await act(joined, { type: 'endTurn' }, 'host');
+    expect(round2.hostSnap.active).toBe(1);
     expect(round2.hostSnap.turn).toBe(2);
-    expect(round2.hostSnap.players[0].hand).toHaveLength(HAND_SIZE);
-    expect(round2.guestSnap.players[0].hand).toEqual([]);
-    expect(round2.guestSnap.players[0].handCount).toBe(HAND_SIZE);
+    expect(round2.guestSnap.players[1].hand).toHaveLength(HAND_SIZE);
+    expect(round2.hostSnap.players[1].hand).toEqual([]);
+    expect(round2.hostSnap.players[1].handCount).toBe(HAND_SIZE);
 
-    const hostDraw = round2.hostUpdate.events.find(e => e.type === 'draw');
     const guestDraw = round2.guestUpdate.events.find(e => e.type === 'draw');
-    expect(hostDraw?.type === 'draw' && hostDraw.player).toBe(0);
-    expect(hostDraw?.type === 'draw' && hostDraw.cards).toHaveLength(HAND_SIZE);
-    expect(hostDraw?.type === 'draw' && hostDraw.cards).toEqual(round2.hostSnap.players[0].hand);
-    expect(guestDraw).toEqual({ type: 'draw', player: 0, count: HAND_SIZE });
-    // The guest's frames after the reshuffle reveal none of the host's new hand uids.
-    const guestRaw = joined.guest.raw.join('\n');
-    for (const card of round2.hostSnap.players[0].hand) {
-      expect(guestRaw).not.toContain(`"uid":"${card.uid}"`);
+    const hostDraw = round2.hostUpdate.events.find(e => e.type === 'draw');
+    expect(guestDraw?.type === 'draw' && guestDraw.player).toBe(1);
+    expect(guestDraw?.type === 'draw' && guestDraw.cards).toHaveLength(HAND_SIZE);
+    expect(guestDraw?.type === 'draw' && guestDraw.cards).toEqual(round2.guestSnap.players[1].hand);
+    expect(hostDraw).toEqual({ type: 'draw', player: 1, count: HAND_SIZE });
+    // The host's frames after the reshuffle reveal none of the guest's new hand uids.
+    const hostRaw = joined.host.raw.join('\n');
+    for (const card of round2.guestSnap.players[1].hand) {
+      expect(hostRaw).not.toContain(`"uid":"${card.uid}"`);
     }
   });
 
   it('lets two clients play a full match to HP zero', async () => {
     const harness = await startServer();
     const joined = await joinMatch(harness);
+    await lockInFirstRound(joined);
 
     let hostSnap = joined.hostSnap;
     let guestSnap = joined.guestSnap;
@@ -548,19 +570,22 @@ describe('authoritative play', () => {
     expect(afterPlay.deadline).toBe(initial.deadline);
     expect(afterPlay.active).toBe(0);
 
-    // Nobody ends the turn; the server ends it when the deadline passes.
+    // Nobody locks in; the server locks both players and resolves the first round when the deadline passes.
     const guestUpdate = await joined.guest.waitFor(isUpdate, 2500);
-    expect(guestUpdate.snapshot.active).toBe(1);
-    expect(guestUpdate.snapshot.turn).toBe(1);
+    expect(guestUpdate.snapshot.planning).toBe(false);
+    expect(guestUpdate.snapshot.active).toBe(0);
+    expect(guestUpdate.snapshot.turn).toBe(2);
     expect(guestUpdate.snapshot.deadline).not.toBeNull();
     expect(guestUpdate.snapshot.deadline).not.toBe(initial.deadline);
     const expiryTypes = guestUpdate.events.map(e => e.type);
-    expect(expiryTypes[0]).toBe('cardPlayed'); // the queued card resolves on the auto-ended turn
+    expect(expiryTypes[0]).toBe('playerReady');
+    expect(expiryTypes).toContain('cardPlayed'); // the queued card resolves on the auto-ended round
     expect(expiryTypes).toContain('handDiscarded');
     expect(expiryTypes).toContain('turnStart');
     const hostUpdate = await joined.host.waitFor(isUpdate, 1000);
-    expect(hostUpdate.snapshot.active).toBe(1);
-    expect(hostUpdate.snapshot.turn).toBe(1);
+    expect(hostUpdate.snapshot.planning).toBe(false);
+    expect(hostUpdate.snapshot.active).toBe(0);
+    expect(hostUpdate.snapshot.turn).toBe(2);
   });
 });
 
@@ -572,7 +597,8 @@ describe('presence, reconnect, forfeit and surrender', () => {
     const joined = await joinMatch(harness);
 
     // Make a state change before disconnecting so we can prove it survived.
-    const firstCard = joined.hostSnap.players[0].hand[0];
+    const firstCard =
+      joined.hostSnap.players[0].hand.find(c => CARDS[c.cardId].type !== 'instant') ?? joined.hostSnap.players[0].hand[0]!;
     await act(joined, { type: 'placeCard', cardUid: firstCard.uid }, 'host');
 
     await joined.guest.close();
@@ -605,8 +631,13 @@ describe('presence, reconnect, forfeit and surrender', () => {
     joined.guest = guest2;
     joined.guestSnap = resumed.snapshot;
     const next = await act(joined, { type: 'endTurn' }, 'host');
-    expect(next.guestSnap.active).toBe(1);
+    expect(next.guestSnap.planning).toBe(true);
+    expect(next.guestSnap.ready[0]).toBe(true);
     expect(next.guestSnap.players[1].hand).toHaveLength(HAND_SIZE);
+    const resolved = await act(joined, { type: 'endTurn' }, 'guest');
+    expect(resolved.guestSnap.planning).toBe(false);
+    expect(resolved.guestSnap.active).toBe(0);
+    expect(resolved.guestSnap.turn).toBe(2);
   });
 
   it('replaces a live connection when the same token resumes elsewhere', async () => {
@@ -626,7 +657,12 @@ describe('presence, reconnect, forfeit and surrender', () => {
     // Host is still connected and play continues with the replacement connection.
     joined.guest = guest2;
     const next = await act(joined, { type: 'endTurn' }, 'host');
-    expect(next.guestSnap.active).toBe(1);
+    expect(next.guestSnap.planning).toBe(true);
+    expect(next.guestSnap.ready[0]).toBe(true);
+    const resolved = await act(joined, { type: 'endTurn' }, 'guest');
+    expect(resolved.guestSnap.planning).toBe(false);
+    expect(resolved.guestSnap.active).toBe(0);
+    expect(resolved.guestSnap.turn).toBe(2);
   });
 
   it('forfeits after the grace period expires and lets the loser reconnect to the finished match', async () => {
@@ -763,7 +799,14 @@ describe('rematch', () => {
     expect(newHost.snapshot.active).toBe(0);
     // Play continues in the rematch without a new code.
     joined.host.send({ type: 'endTurn' });
-    expect((await joined.guest.waitFor(isUpdate)).snapshot.active).toBe(1);
+    const hostReady = await joined.guest.waitFor(isUpdate);
+    expect(hostReady.snapshot.planning).toBe(true);
+    expect(hostReady.snapshot.ready[0]).toBe(true);
+    joined.guest.send({ type: 'endTurn' });
+    const resolved = await joined.guest.waitFor(isUpdate);
+    expect(resolved.snapshot.planning).toBe(false);
+    expect(resolved.snapshot.active).toBe(0);
+    expect(resolved.snapshot.turn).toBe(2);
   });
 
   it('rejects rematch while a match is still playing', async () => {

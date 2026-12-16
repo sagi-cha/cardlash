@@ -51,6 +51,8 @@ function snap(partial: Partial<GameSnapshot>, players: [PlayerView, PlayerView])
     you: 0,
     turn: 4,
     active: 0,
+    planning: false,
+    ready: [false, false],
     status: 'playing',
     winner: null,
     reason: null,

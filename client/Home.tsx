@@ -1,9 +1,11 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 
 import { CARDS, CARD_IDS, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
+import type { ChangelogEntry } from '../shared/changelog';
 import type { CardType } from '../shared/types';
 import { authClient } from './auth';
 import { CardView } from './cards';
+import { ChangelogModal } from './ChangelogModal';
 import type { LegalPageId } from './Legal';
 import type { ConnectionStatus } from './net';
 
@@ -53,9 +55,10 @@ const TYPE_LABELS: Record<CardType, string> = {
   skill: 'Skills',
   power: 'Powers',
   aside: 'Asides',
+  instant: 'Instants',
 };
 
-const TYPE_ORDER: CardType[] = ['attack', 'skill', 'power', 'aside'];
+const TYPE_ORDER: CardType[] = ['attack', 'skill', 'power', 'aside', 'instant'];
 
 interface HomeProps {
   user: SessionUser | null;
@@ -98,8 +101,42 @@ export function Home({
 }: HomeProps) {
   const [tab, setTab] = useState<Tab>('play');
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [meta, setMeta] = useState<{ version: string; changelog: ChangelogEntry[] } | null>(null);
+  const [instanceStats, setInstanceStats] = useState<{ online: number; registered: number } | null>(null);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const connected = status === 'open';
   const userId = user?.id ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/meta')
+      .then(res => (res.ok ? (res.json() as Promise<{ version: string; changelog: ChangelogEntry[] }>) : null))
+      .then(data => {
+        if (!cancelled && data) setMeta(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      void fetch('/api/instance-stats')
+        .then(res => (res.ok ? (res.json() as Promise<{ online: number; registered: number }>) : null))
+        .then(data => {
+          if (!cancelled && data) setInstanceStats(data);
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const id = window.setInterval(load, 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
 
   useEffect(() => {
     if (!userId) {
@@ -125,8 +162,14 @@ export function Home({
       <div className="home-shell">
         <header className="home-header">
           <div className="home-brand">
-            <div className="home-title">CARDLASH</div>
+            <div className="home-title">
+              C<span style={{ fontSize: 16 }}>ARD</span>LASH
+            </div>
             <div className="home-tagline">1v1 arena duel</div>
+          </div>
+          <div className="home-instance-stats" aria-label="Instance stats">
+            <span>Online: {instanceStats?.online ?? '—'}</span>
+            <span>Registered: {instanceStats?.registered ?? '—'}</span>
           </div>
           <div className="home-user">
             {user ? (
@@ -209,8 +252,17 @@ export function Home({
           <button type="button" className="home-footer__link" onClick={onOpenCookieSettings}>
             Cookie settings
           </button>
+          {meta && (
+            <button type="button" className="home-footer__link" onClick={() => setChangelogOpen(true)}>
+              Changelog
+            </button>
+          )}
+          {meta && <span className="home-footer__version">v{meta.version}</span>}
         </footer>
       </div>
+      {changelogOpen && meta && (
+        <ChangelogModal entries={meta.changelog} version={meta.version} onClose={() => setChangelogOpen(false)} />
+      )}
     </div>
   );
 }
@@ -478,9 +530,11 @@ function CardsTab() {
           more often than asides and powers.
         </p>
         <div className="cards-lib__rules">
-          <span><b>Energy</b> refills to 4 each turn.</span>
+          <span><b>Energy</b> refills to 4 each turn; bonus energy stacks above the cap.</span>
           <span><b>Wards</b> soak damage and stay on the table until destroyed.</span>
           <span><b>Queue</b> cards on the mat, then End Turn to resolve them left to right.</span>
+          <span><b>Instants</b> resolve immediately when played.</span>
+          <span><b>Round 1</b> is simultaneous: both players lock in, then cards resolve alternating from seat 0.</span>
           <span><b>Asides</b> tick at the start of a player’s turn for their listed rounds.</span>
         </div>
       </section>

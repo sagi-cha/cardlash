@@ -198,6 +198,17 @@ export class RoomManager {
     this.conns.clear();
   }
 
+  /** Players currently connected to this instance: unique accounts plus guest connections. */
+  onlineCount(): number {
+    const users = new Set<string>();
+    let guests = 0;
+    for (const conn of this.conns.values()) {
+      if (conn.userId) users.add(conn.userId);
+      else guests += 1;
+    }
+    return users.size + guests;
+  }
+
   /* ---------- incoming messages ---------- */
 
   private onRaw(conn: Conn, data: RawData): void {
@@ -626,7 +637,7 @@ export class RoomManager {
     const seat0 = room.seats[0];
     const seat1 = room.seats[1];
     if (!seat0 || !seat1) return;
-    room.state = createMatch({ seed: this.seed() >>> 0, names: [seat0.name, seat1.name] });
+    room.state = createMatch({ seed: this.seed() >>> 0, names: [seat0.name, seat1.name], firstRound: true });
     room.status = 'playing';
     room.rematch = [false, false];
     room.stats = [
@@ -670,6 +681,20 @@ export class RoomManager {
   private onTurnTimeout(code: string): void {
     const room = this.rooms.get(code);
     if (!room || room.status !== 'playing' || !room.state) return;
+    if (room.state.planning) {
+      let state = room.state;
+      const events: GameEvent[] = [];
+      for (const side of SEAT_INDEXES) {
+        if (!state.planning || state.ready[side]) continue;
+        const result = applyAction(state, { type: 'endTurn', side });
+        if (result.ok) {
+          state = result.state;
+          events.push(...result.events);
+        }
+      }
+      if (events.length > 0) this.commit(room, state, events);
+      return;
+    }
     const result = applyAction(room.state, { type: 'endTurn', side: room.state.active });
     if (result.ok) this.commit(room, result.state, result.events);
   }
@@ -677,6 +702,7 @@ export class RoomManager {
   /** Store the new authoritative state, manage the turn timer, and broadcast the update. */
   private commit(room: Room, newState: GameState, events: GameEvent[]): void {
     const prevActive = room.state?.active;
+    const prevPlanning = room.state?.planning;
     room.state = newState;
     accumulateEvents(room.stats, events);
     // Keep the room lifecycle in sync with the engine state (rematch and
@@ -687,7 +713,7 @@ export class RoomManager {
       this.clearTurnTimer(room);
       room.deadline = null;
       this.recordMatchStats(room);
-    } else if (prevActive !== newState.active) {
+    } else if (prevActive !== newState.active || prevPlanning !== newState.planning) {
       this.startTurnTimer(room);
     }
     this.broadcastUpdate(room, events);

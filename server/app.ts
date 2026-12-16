@@ -12,11 +12,13 @@ import { createAuth, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
 import { openDatabase } from './db';
 import { getLegalConfig } from './legal';
+import { getMeta } from './meta';
 import { RoomManager, type RoomManagerOptions } from './rooms';
 import {
   avatarUrlFor,
   getAvatar,
   getLeaderboard,
+  getUserCount,
   getUserStats,
   isLeaderboardMetric,
   recordMatch,
@@ -336,6 +338,24 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         return true;
       }
       sendJson(res, 200, getLegalConfig());
+      return true;
+    }
+
+    if (pathname === '/api/meta') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      sendJson(res, 200, getMeta());
+      return true;
+    }
+
+    if (pathname === '/api/instance-stats') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      sendJson(res, 200, { online: rooms.onlineCount(), registered: getUserCount(db) });
       return true;
     }
 

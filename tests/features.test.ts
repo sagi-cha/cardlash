@@ -5,6 +5,7 @@ import sharp from 'sharp';
 
 import { createAppServer, type CardlashServer } from '../server/app';
 import { accumulateEvents, recordMatch } from '../server/stats';
+import pkg from '../package.json';
 import type { ServerMessage } from '../shared/protocol';
 import type { GameEvent } from '../shared/types';
 
@@ -645,6 +646,34 @@ describe('legal config', () => {
         else process.env[key] = previous[key];
       }
     }
+  });
+});
+
+describe('instance meta and counts', () => {
+  it('serves version/changelog and live online/registered counts', async () => {
+    const h = await startServer();
+    const meta = (await (await fetch(`${h.httpUrl}/api/meta`)).json()) as {
+      version: string;
+      changelog: Array<{ version: string; changes: string[] }>;
+    };
+    expect(meta.version).toBe(pkg.version);
+    expect(meta.changelog.length).toBeGreaterThan(0);
+    expect(meta.changelog[0]?.changes.length).toBeGreaterThan(0);
+
+    const before = (await (await fetch(`${h.httpUrl}/api/instance-stats`)).json()) as {
+      online: number;
+      registered: number;
+    };
+    expect(before).toEqual({ online: 0, registered: 0 });
+
+    await signUp(h, 'count@example.com', 'Count');
+    const guest = await WsClient.connect(h.wsUrl);
+    const after = (await (await fetch(`${h.httpUrl}/api/instance-stats`)).json()) as {
+      online: number;
+      registered: number;
+    };
+    expect(after).toEqual({ online: 1, registered: 1 });
+    guest.ws.close();
   });
 });
 
