@@ -9,6 +9,7 @@ import sharp from 'sharp';
 import { WebSocketServer } from 'ws';
 
 import { createAuth, type Auth } from './auth';
+import { deleteAccount, exportAccount } from './account';
 import { openDatabase } from './db';
 import { RoomManager, type RoomManagerOptions } from './rooms';
 import {
@@ -427,6 +428,48 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       const result = submitSurvey(db, session.user.id, parsed.answers);
       if (!result.ok) {
         sendJson(res, 400, { error: result.error });
+        return true;
+      }
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
+
+    if (pathname === '/api/account/export' || pathname === '/api/account') {
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session?.user) {
+        sendJson(res, 401, { error: 'Not signed in' });
+        return true;
+      }
+      if (pathname === '/api/account/export') {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        const data = exportAccount(db, session.user.id);
+        if (!data) {
+          sendJson(res, 404, { error: 'Account not found' });
+          return true;
+        }
+        const payload = JSON.stringify(data, null, 2);
+        res.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          'content-length': Buffer.byteLength(payload),
+          'content-disposition': 'attachment; filename="cardlash-account.json"',
+          'cache-control': 'no-store',
+        });
+        res.end(payload);
+        return true;
+      }
+      if (req.method !== 'DELETE') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      if (!sameOrigin(req)) {
+        sendJson(res, 403, { error: 'Cross-origin request rejected' });
+        return true;
+      }
+      if (!deleteAccount(db, session.user.id)) {
+        sendJson(res, 404, { error: 'Account not found' });
         return true;
       }
       sendJson(res, 200, { ok: true });

@@ -4,6 +4,7 @@ import { CARDS, CARD_IDS, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/ca
 import type { CardType } from '../shared/types';
 import { authClient } from './auth';
 import { CardView } from './cards';
+import type { LegalPageId } from './Legal';
 import type { ConnectionStatus } from './net';
 
 export interface SessionUser {
@@ -71,6 +72,9 @@ interface HomeProps {
   onQueueJoin: () => void;
   onQueueLeave: () => void;
   onAuthChanged: () => void;
+  onOpenLegal: (page: LegalPageId) => void;
+  onOpenCookieSettings: () => void;
+  onAccountDeleted: () => void;
 }
 
 export function Home({
@@ -88,6 +92,9 @@ export function Home({
   onQueueJoin,
   onQueueLeave,
   onAuthChanged,
+  onOpenLegal,
+  onOpenCookieSettings,
+  onAccountDeleted,
 }: HomeProps) {
   const [tab, setTab] = useState<Tab>('play');
   const [me, setMe] = useState<MeResponse | null>(null);
@@ -184,9 +191,25 @@ export function Home({
               me={me}
               onMeChange={setMe}
               onAuthChanged={onAuthChanged}
+              onAccountDeleted={onAccountDeleted}
             />
           )}
         </main>
+
+        <footer className="home-footer">
+          <button type="button" className="home-footer__link" onClick={() => onOpenLegal('terms')}>
+            Terms of Service
+          </button>
+          <button type="button" className="home-footer__link" onClick={() => onOpenLegal('privacy')}>
+            Privacy Policy
+          </button>
+          <button type="button" className="home-footer__link" onClick={() => onOpenLegal('cookies')}>
+            Cookie Policy
+          </button>
+          <button type="button" className="home-footer__link" onClick={onOpenCookieSettings}>
+            Cookie settings
+          </button>
+        </footer>
       </div>
     </div>
   );
@@ -584,14 +607,18 @@ function ProfileTab({
   me,
   onMeChange,
   onAuthChanged,
+  onAccountDeleted,
 }: {
   user: SessionUser | null;
   me: MeResponse | null;
   onMeChange: (me: MeResponse | null) => void;
   onAuthChanged: () => void;
+  onAccountDeleted: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [accountBusy, setAccountBusy] = useState(false);
 
   if (!user) {
     return (
@@ -638,6 +665,52 @@ function ProfileTab({
     }
   };
 
+  const downloadData = async () => {
+    if (accountBusy) return;
+    setAccountBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/account/export');
+      if (!res.ok) {
+        setMessage('Could not export your data.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'cardlash-account.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setMessage('Could not export your data.');
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const deleteAccount = async () => {
+    if (accountBusy) return;
+    setAccountBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/account', { method: 'DELETE' });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setMessage(data.error ?? 'Could not delete your account.');
+        return;
+      }
+      setConfirmDelete(false);
+      onAccountDeleted();
+    } catch {
+      setMessage('Could not delete your account.');
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
   const stats = me?.stats ?? { gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 };
   const winRate = stats.gamesPlayed > 0 ? Math.round((stats.wins / stats.gamesPlayed) * 100) : 0;
 
@@ -665,6 +738,35 @@ function ProfileTab({
         <div className="stat-card"><span>Win rate</span><b>{winRate}%</b></div>
         <div className="stat-card"><span>Damage dealt</span><b>{stats.damageDealt}</b></div>
         <div className="stat-card"><span>Damage blocked</span><b>{stats.damageBlocked}</b></div>
+      </div>
+
+      <div className="profile-account">
+        <h3 className="profile-account__title">Your data</h3>
+        <p className="home-panel__sub">
+          Download a copy of your account data, or permanently delete your account and all related data.
+        </p>
+        <div className="profile-account__actions">
+          <button className="ghost-btn" type="button" onClick={() => void downloadData()} disabled={accountBusy}>
+            Download my data
+          </button>
+          {!confirmDelete ? (
+            <button className="danger-btn" type="button" onClick={() => setConfirmDelete(true)} disabled={accountBusy}>
+              Delete account
+            </button>
+          ) : (
+            <div className="profile-delete-confirm">
+              <span>Delete your account, stats, avatar and survey responses permanently?</span>
+              <div className="profile-delete-confirm__buttons">
+                <button className="danger-btn" type="button" onClick={() => void deleteAccount()} disabled={accountBusy}>
+                  {accountBusy ? 'Deleting…' : 'Delete permanently'}
+                </button>
+                <button className="ghost-btn" type="button" onClick={() => setConfirmDelete(false)} disabled={accountBusy}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

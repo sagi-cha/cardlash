@@ -553,6 +553,72 @@ describe('player survey', () => {
   });
 });
 
+describe('account data rights', () => {
+  it('exports all account data and deletes the account and related rows', async () => {
+    const h = await startServer();
+    const account = await signUp(h, 'gdpr@example.com', 'GDPR User');
+
+    recordMatch(h.app.db, [{ userId: account.user.id, won: true, damageDealt: 12, damageBlocked: 4 }]);
+    recordMatch(h.app.db, [{ userId: account.user.id, won: false, damageDealt: 0, damageBlocked: 0 }]);
+    await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ q1: 9, q7: 8, q3: 'Nice idea' }),
+    });
+    const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#8e44ad' } })
+      .png()
+      .toBuffer();
+    const upload = await fetch(`${h.httpUrl}/api/profile/avatar`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'image/png', origin: h.httpUrl },
+      body: png,
+    });
+    expect(upload.status).toBe(200);
+    const uploaded = (await upload.json()) as { avatarUrl: string };
+
+    const exported = await fetch(`${h.httpUrl}/api/account/export`, { headers: { cookie: account.cookie } });
+    expect(exported.status).toBe(200);
+    expect(exported.headers.get('content-disposition')).toContain('cardlash-account.json');
+    const data = (await exported.json()) as {
+      account: { email: string; name: string };
+      stats: { gamesPlayed: number; wins: number; damageDealt: number; damageBlocked: number };
+      survey: { q1: number; q7: number; q3: string } | null;
+      avatar: string | null;
+    };
+    expect(data.account).toMatchObject({ email: 'gdpr@example.com', name: 'GDPR User' });
+    expect(data.stats).toEqual({ gamesPlayed: 2, wins: 1, damageDealt: 12, damageBlocked: 4 });
+    expect(data.survey).toMatchObject({ q1: 9, q7: 8, q3: 'Nice idea' });
+    expect(data.avatar).toMatch(/^data:image\/webp;base64,/);
+
+    const cross = await fetch(`${h.httpUrl}/api/account`, {
+      method: 'DELETE',
+      headers: { cookie: account.cookie, origin: 'http://evil.example' },
+    });
+    expect(cross.status).toBe(403);
+
+    const deleted = await fetch(`${h.httpUrl}/api/account`, {
+      method: 'DELETE',
+      headers: { cookie: account.cookie, origin: h.httpUrl },
+    });
+    expect(deleted.status).toBe(200);
+
+    const me = await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: account.cookie } });
+    expect(me.status).toBe(401);
+    const avatar = await fetch(`${h.httpUrl}${uploaded.avatarUrl}`);
+    expect(avatar.status).toBe(404);
+    const lb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins`)).json()) as { entries: unknown[] };
+    expect(lb.entries).toHaveLength(0);
+    for (const table of ['user', 'session', 'account', 'user_stats', 'user_avatar', 'user_survey']) {
+      const column = table === 'user' ? 'id' : table === 'session' || table === 'account' ? 'userId' : 'user_id';
+      const row = h.app.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).get(account.user.id) as { n: number };
+      expect(row.n).toBe(0);
+    }
+
+    const anon = await fetch(`${h.httpUrl}/api/account/export`);
+    expect(anon.status).toBe(401);
+  });
+});
+
 describe('security headers', () => {
   it('sets hardening headers on responses', async () => {
     const h = await startServer();

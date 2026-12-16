@@ -852,3 +852,38 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   .survey-card{padding:20px 18px}
   .survey-scale__btn{width:32px; height:32px; font-size:13px}
 }
+
+/* ================= LEGAL / COOKIES / ACCOUNT ================= */
+.home-footer{display:flex; flex-wrap:wrap; gap:8px 18px; justify-content:center; padding:8px 0 4px; border-top:1px solid rgba(59,66,107,.5)}
+.home-footer__link{background:none; border:none; color:#98a2c7; font-size:12px; font-weight:700; cursor:pointer; padding:4px 2px; text-decoration:underline; text-underline-offset:3px}
+.home-footer__link:hover{color:#ffe294}
+
+.legal-overlay{position:fixed; inset:0; z-index:2300; background:rgba(5,7,16,.86); backdrop-filter:blur(4px); display:grid; place-items:center; padding:24px 16px; overflow-y:auto}
+.legal-card{width:min(820px, 96vw); max-height:92vh; overflow-y:auto; background:linear-gradient(180deg,#1e2240 0%,#12142a 100%); border:2px solid #d8b460; border-radius:18px; padding:28px 32px; box-shadow:0 30px 80px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.08); text-align:left}
+.legal-head{display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:14px}
+.legal-head h2{font-size:26px; font-weight:900; color:#ffe294; letter-spacing:1px}
+.legal-body{font-size:14px; font-weight:600; color:#c9d0ea; line-height:1.6}
+.legal-body h3{font-size:16px; font-weight:900; color:#f4f6fc; margin:18px 0 6px}
+.legal-body p{margin:6px 0}
+.legal-body ul{margin:6px 0 6px 20px; display:flex; flex-direction:column; gap:4px}
+.legal-body a{color:#ffe294}
+.legal-body b{color:#f4f6fc}
+.legal-foot{margin-top:18px; padding-top:12px; border-top:1px solid #3b426b; font-size:12px; font-weight:700; color:#98a2c7}
+
+.cookie-banner{position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:2200; width:min(760px, 94vw); display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:14px 18px; border-radius:14px; background:linear-gradient(180deg,#1e2240 0%,#12142a 100%); border:1.5px solid #d8b460; box-shadow:0 18px 50px rgba(0,0,0,.65)}
+.cookie-banner__text{font-size:13px; font-weight:700; color:#dbe2ff; line-height:1.45; flex:1; min-width:220px}
+.cookie-banner__actions{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+.cookie-banner__accept{padding:9px 18px; font-size:13px}
+
+.profile-account{margin-top:26px; padding-top:20px; border-top:1.5px solid #3b426b}
+.profile-account__title{font-size:16px; font-weight:900; color:#ffe294; margin-bottom:6px}
+.profile-account__actions{display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap}
+.profile-delete-confirm{display:flex; flex-direction:column; gap:10px; padding:12px 14px; border-radius:10px; background:rgba(150,40,40,.14); border:1.5px solid rgba(220,90,80,.45); font-size:13px; font-weight:700; color:#ffd6d0}
+.profile-delete-confirm__buttons{display:flex; gap:10px; flex-wrap:wrap}
+.profile-delete-confirm .danger-btn,.profile-delete-confirm .ghost-btn{padding:9px 16px; font-size:13px}
+
+@media (max-width: 640px){
+  .legal-card{padding:20px 18px}
+  .legal-head h2{font-size:21px}
+  .cookie-banner{left:12px; right:12px; bottom:12px; transform:none; width:auto}
+}

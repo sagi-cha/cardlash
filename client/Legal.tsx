@@ -1,0 +1,253 @@
+import { LEGAL_ADDRESS, LEGAL_CONTACT_EMAIL, LEGAL_ENTITY, LEGAL_LAST_UPDATED } from '../shared/legal';
+
+export type LegalPageId = 'terms' | 'privacy' | 'cookies';
+
+const TITLES: Record<LegalPageId, string> = {
+  terms: 'Terms of Service',
+  privacy: 'Privacy Policy',
+  cookies: 'Cookie Policy',
+};
+
+function ContactLine() {
+  return (
+    <p>
+      Contact: <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>
+      {LEGAL_ADDRESS ? ` · ${LEGAL_ADDRESS}` : ''}
+    </p>
+  );
+}
+
+function Terms() {
+  return (
+    <>
+      <h3>1. About these terms</h3>
+      <p>
+        These Terms of Service govern your use of {LEGAL_ENTITY}, a browser-based 1v1 card game. By creating an account,
+        joining the matchmaking queue or playing a duel, you agree to these terms. If you do not agree, do not use the
+        service.
+      </p>
+
+      <h3>2. Eligibility</h3>
+      <p>
+        You must be at least 16 years old, or the age of digital consent in your country, to create an account. If you
+        are younger, you need permission from a parent or legal guardian.
+      </p>
+
+      <h3>3. Accounts</h3>
+      <ul>
+        <li>Provide a valid email address and keep your password secure.</li>
+        <li>You are responsible for activity that happens under your account.</li>
+        <li>Tell us promptly if you believe your account has been compromised.</li>
+        <li>You can delete your account at any time from the Profile tab.</li>
+      </ul>
+
+      <h3>4. Acceptable use</h3>
+      <p>You agree not to:</p>
+      <ul>
+        <li>cheat, use exploits, bots, scripts or unauthorised tools;</li>
+        <li>harass, threaten or abuse other players;</li>
+        <li>upload illegal, offensive or infringing profile pictures;</li>
+        <li>impersonate another person or misrepresent your identity;</li>
+        <li>disrupt, overload or attempt to gain unauthorised access to the service;</li>
+        <li>scrape, copy or resell the service without permission.</li>
+      </ul>
+
+      <h3>5. Your content</h3>
+      <p>
+        You keep ownership of the profile picture and survey answers you submit. You grant us a non-exclusive,
+        worldwide, royalty-free licence to host, store, resize and display your profile picture and to use survey
+        answers to improve the game. You confirm that you have the rights needed to upload your picture. We may remove
+        content that breaks these terms or the law.
+      </p>
+
+      <h3>6. Game changes and availability</h3>
+      <p>
+        The game is provided on an evolving basis. We may change cards, balance, features, matchmaking or the service
+        itself, and may suspend or discontinue it. We do not guarantee that the service will always be available or
+        error-free.
+      </p>
+
+      <h3>7. Termination</h3>
+      <p>
+        You may stop using the service and delete your account at any time. We may suspend or terminate accounts that
+        breach these terms or that we reasonably believe are being misused.
+      </p>
+
+      <h3>8. Disclaimers and liability</h3>
+      <p>
+        The service is provided “as is” and “as available”. To the extent permitted by law, we are not liable for
+        indirect or consequential loss, loss of data, or loss of enjoyment. Nothing in these terms limits rights you
+        have as a consumer under mandatory law.
+      </p>
+
+      <h3>9. Governing law</h3>
+      <p>
+        These terms are governed by the laws of the country where the operator of {LEGAL_ENTITY} is established. If you
+        are a consumer, you also keep the protection of mandatory laws of your country of residence.
+      </p>
+
+      <h3>10. Changes to these terms</h3>
+      <p>
+        We may update these terms. The “last updated” date shows when they changed. Continued use after an update means
+        you accept the updated terms.
+      </p>
+
+      <h3>11. Contact</h3>
+      <ContactLine />
+    </>
+  );
+}
+
+function Privacy() {
+  return (
+    <>
+      <h3>1. Data controller</h3>
+      <p>
+        {LEGAL_ENTITY} is the controller of the personal data described in this policy. For privacy requests, contact us
+        at <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>.
+      </p>
+
+      <h3>2. What data we collect</h3>
+      <ul>
+        <li><b>Account data:</b> display name, email address and a hashed password.</li>
+        <li><b>Session data:</b> session token, expiry time, IP address and browser user agent.</li>
+        <li><b>Game data:</b> games played, wins, damage dealt and damage blocked.</li>
+        <li><b>Profile picture:</b> the image you upload, stored as a compressed WebP file.</li>
+        <li><b>Survey data:</b> optional 0–10 ratings and freehand answers you choose to submit.</li>
+        <li><b>Technical data:</b> standard server logs needed to operate and secure the service.</li>
+      </ul>
+
+      <h3>3. Why we use it and legal bases</h3>
+      <ul>
+        <li><b>Providing the game and account</b> (contract): sign-in, matchmaking, duels, stats, leaderboards and profile pictures.</li>
+        <li><b>Security and abuse prevention</b> (legitimate interests): rate limiting, session management, preventing cheating and attacks.</li>
+        <li><b>Improving the game</b> (legitimate interests): understanding which parts are fun and what to change, using aggregated and survey feedback.</li>
+        <li><b>Survey responses</b> (consent): submitting the survey is optional and you can withdraw consent by contacting us.</li>
+        <li><b>Legal obligations</b> (legal obligation): where we must keep or disclose data by law.</li>
+      </ul>
+
+      <h3>4. Cookies and local storage</h3>
+      <p>
+        We use a strictly necessary session cookie to keep you signed in, plus a small amount of browser storage for
+        your guest name, match reconnect token and cookie choice. We do not use analytics, advertising or third-party
+        tracking cookies. See the Cookie Policy for details.
+      </p>
+
+      <h3>5. Sharing</h3>
+      <p>
+        We share data with the hosting and infrastructure providers needed to run the game (for example, the server and
+        reverse proxy). We do not sell your personal data. We may disclose data if required by law or to protect the
+        service.
+      </p>
+
+      <h3>6. Retention</h3>
+      <p>
+        Account data, stats, profile pictures and survey responses are kept until you delete your account. Session
+        records expire after 7 days. When you delete your account, we remove your account, sessions, stats, profile
+        picture and survey response from the live database.
+      </p>
+
+      <h3>7. Your rights</h3>
+      <p>Under the GDPR you have the right to:</p>
+      <ul>
+        <li>access your personal data and receive a copy;</li>
+        <li>correct inaccurate data;</li>
+        <li>delete your data (right to erasure);</li>
+        <li>receive your data in a portable format;</li>
+        <li>restrict or object to processing;</li>
+        <li>withdraw consent at any time;</li>
+        <li>complain to your local data protection supervisory authority.</li>
+      </ul>
+      <p>
+        You can exercise access, portability and erasure directly in the Profile tab with “Download my data” and
+        “Delete account”, or contact us at <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>.
+      </p>
+
+      <h3>8. Security</h3>
+      <p>
+        Passwords are hashed, session cookies are httpOnly and SameSite-protected, and access to the database is
+        restricted to the service. No method of transmission or storage is completely secure, but we take reasonable
+        steps to protect your data.
+      </p>
+
+      <h3>9. International transfers</h3>
+      <p>
+        Our hosting provider may process data outside the European Economic Area. Where required, we rely on appropriate
+        safeguards such as standard contractual clauses.
+      </p>
+
+      <h3>10. Children</h3>
+      <p>The service is not intended for children under 16. Contact us if you believe a child has created an account.</p>
+
+      <h3>11. Changes</h3>
+      <p>We may update this policy. The “last updated” date shows when it changed.</p>
+
+      <h3>12. Contact</h3>
+      <ContactLine />
+    </>
+  );
+}
+
+function Cookies() {
+  return (
+    <>
+      <h3>1. What we use</h3>
+      <p>
+        {LEGAL_ENTITY} uses only the cookies and browser storage needed to run the game. We do not use analytics,
+        advertising or third-party tracking cookies.
+      </p>
+
+      <h3>2. Essential cookies</h3>
+      <ul>
+        <li>
+          <b>better-auth.session_token</b> (or <b>__Secure-better-auth.session_token</b> over HTTPS): keeps you signed
+          in. HttpOnly, SameSite=Lax, Secure over HTTPS, expires after 7 days. Strictly necessary.
+        </li>
+      </ul>
+
+      <h3>3. Browser storage</h3>
+      <ul>
+        <li><b>localStorage “cardlash.name”</b>: remembers the name you typed for guest play.</li>
+        <li><b>localStorage “cardlash.cookieConsent”</b>: remembers that you acknowledged this notice.</li>
+        <li><b>sessionStorage “cardlash.session”</b>: lets you reconnect to a duel after a page reload; cleared when the tab closes.</li>
+      </ul>
+
+      <h3>4. Consent</h3>
+      <p>
+        The session cookie and reconnect storage are strictly necessary to provide the service, so they do not require
+        consent. The cookie banner is a notice; clicking “Accept” records your acknowledgement. You can reopen it with
+        “Cookie settings” in the lobby footer.
+      </p>
+
+      <h3>5. Managing cookies</h3>
+      <p>
+        You can delete or block cookies and site data in your browser settings. Blocking the session cookie will prevent
+        you from signing in, and clearing storage may sign you out or lose your guest name.
+      </p>
+
+      <h3>6. Contact</h3>
+      <ContactLine />
+    </>
+  );
+}
+
+export function LegalPage({ page, onClose }: { page: LegalPageId; onClose: () => void }) {
+  return (
+    <div className="legal-overlay" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+      <div className="legal-card">
+        <div className="legal-head">
+          <h2 id="legal-title">{TITLES[page]}</h2>
+          <button className="ghost-btn ghost-btn--sm" type="button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        <div className="legal-body">
+          {page === 'terms' && <Terms />}
+          {page === 'privacy' && <Privacy />}
+          {page === 'cookies' && <Cookies />}
+        </div>
+        <div className="legal-foot">Last updated: {LEGAL_LAST_UPDATED}</div>
+      </div>
+    </div>
+  );
+}
