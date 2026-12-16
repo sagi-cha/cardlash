@@ -19,6 +19,7 @@ interface MatchProps {
   presence: { connected: [boolean, boolean]; graceDeadline: number | null } | null;
   rematch?: { offered: boolean; accepted: boolean };
   onRematch?: () => void;
+  onRequeue?: () => void;
   onPlace: (uid: string) => boolean;
   onUnplace: (uid: string) => void;
   onMoveQueued: (uid: string, toIndex: number) => void;
@@ -181,6 +182,7 @@ export function Match({
   presence,
   rematch,
   onRematch,
+  onRequeue,
   onPlace,
   onUnplace,
   onMoveQueued,
@@ -200,6 +202,32 @@ export function Match({
   const foeReady = planning && snapshot.ready[foeSeat];
   const myTurn = !over && (planning ? !myReady : snapshot.active === me);
   const canAct = myTurn && !busy;
+  const [showIntro, setShowIntro] = useState(() => snapshot.planning && snapshot.turn === 1);
+  const introDismissedRef = useRef(false);
+
+  useEffect(() => {
+    if (snapshot.status === 'over') {
+      introDismissedRef.current = false;
+      return;
+    }
+    if (snapshot.planning && snapshot.turn === 1 && !introDismissedRef.current) {
+      setShowIntro(true);
+    }
+  }, [snapshot.status, snapshot.planning, snapshot.turn]);
+
+  useEffect(() => {
+    if (!showIntro) return;
+    const id = window.setTimeout(() => {
+      introDismissedRef.current = true;
+      setShowIntro(false);
+    }, 3200);
+    return () => window.clearTimeout(id);
+  }, [showIntro]);
+
+  const dismissIntro = () => {
+    introDismissedRef.current = true;
+    setShowIntro(false);
+  };
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   const [showEnd, setShowEnd] = useState(false);
   const [hideLog, setHideLog] = useState<boolean>(() => {
@@ -816,7 +844,50 @@ export function Match({
                 </div>
               </div>
               <div className="field" ref={setRef<'field'>('field')}>
-                {myView.queuedCount > 0 || foeView.queuedCount > 0 ? (
+                {planning ? (
+                  <div className="queue-rows">
+                    <div className="queue-row-group queue-row-group--foe">
+                      <span className={`queue-row-label${foeReady ? ' is-ready' : ''}`}>
+                        {foeView.name}
+                        {foeReady ? ' · READY' : ''}
+                      </span>
+                      <div className="queue-row-cards" ref={setRef<'foeRow'>('foeRow')}>
+                        {Array.from({ length: foeView.queuedCount }, (_, i) => (
+                          <div key={i} className="opp-card-back queue-back" />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="queue-row-group queue-row-group--self">
+                      <span className={`queue-row-label${myReady ? ' is-ready' : ''}`}>
+                        YOU
+                        {myReady ? ' · READY' : ''}
+                      </span>
+                      <div className="queue-row-cards" ref={setRef<'selfRow'>('selfRow')}>
+                        {myView.queued
+                          .filter(c => CARDS[c.cardId].type !== 'aside')
+                          .map(c => (
+                            <CardView
+                              key={c.uid}
+                              cardId={c.cardId}
+                              className={`queue-card${targetPreviewUid === c.uid ? ' is-target-source' : ''}`}
+                              uid={c.uid}
+                              style={{ '--card-w': '72px' } as CSSProperties}
+                              label={`${CARDS[c.cardId].name} placed — tap to take back, drag sideways to reorder`}
+                              onPointerDown={beginPointerDrag('queue', c.uid, c.cardId)}
+                              {...handTargetProps(c.uid)}
+                              onClick={() => {
+                                if (suppressClickRef.current) {
+                                  suppressClickRef.current = false;
+                                  return;
+                                }
+                                if (canAct) onUnplace(c.uid);
+                              }}
+                            />
+                          ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : myView.queuedCount > 0 || foeView.queuedCount > 0 ? (
                   <div className="queue-row" ref={setRef<'queueRow'>('queueRow')}>
                     {myView.queued.length > 0 && myTurn
                       ? myView.queued
@@ -1031,6 +1102,57 @@ export function Match({
         </div>
       </div>
 
+      {showIntro && !over && (
+        <div
+          className="overlay vs-intro"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Match intro"
+          onClick={dismissIntro}
+        >
+          <div className="vs-intro__card" onClick={event => event.stopPropagation()}>
+            <div className="vs-intro__side vs-intro__side--foe">
+              <div className="vs-intro__avatar">
+                {foeView.avatarUrl ? (
+                  <img src={foeView.avatarUrl} alt="" />
+                ) : (
+                  foeView.name.slice(0, 1).toUpperCase()
+                )}
+              </div>
+              <div className="vs-intro__name">{foeView.name}</div>
+              <div className="vs-intro__rank">
+                {foeView.winsRank != null ? `LEADERBOARD #${foeView.winsRank}` : 'UNRANKED'}
+                <span>
+                  {' '}
+                  · {foeView.wins} {foeView.wins === 1 ? 'WIN' : 'WINS'}
+                </span>
+              </div>
+            </div>
+            <div className="vs-intro__vs">VS</div>
+            <div className="vs-intro__side vs-intro__side--self">
+              <div className="vs-intro__avatar">
+                {myView.avatarUrl ? (
+                  <img src={myView.avatarUrl} alt="" />
+                ) : (
+                  myView.name.slice(0, 1).toUpperCase()
+                )}
+              </div>
+              <div className="vs-intro__name">{myView.name}</div>
+              <div className="vs-intro__rank">
+                {myView.winsRank != null ? `LEADERBOARD #${myView.winsRank}` : 'UNRANKED'}
+                <span>
+                  {' '}
+                  · {myView.wins} {myView.wins === 1 ? 'WIN' : 'WINS'}
+                </span>
+              </div>
+            </div>
+            <button className="vs-intro__skip" type="button" onClick={dismissIntro}>
+              ENTER ARENA
+            </button>
+          </div>
+        </div>
+      )}
+
       {confirmSurrender && !over && (
         <div className="overlay">
           <div className="overlay__card">
@@ -1070,8 +1192,13 @@ export function Match({
               >
                 {rematch?.offered ? 'REMATCH SENT' : 'REMATCH'}
               </button>
+              {onRequeue && (
+                <button className="overlay__btn overlay__btn--ghost" type="button" onClick={onRequeue}>
+                  RE-QUEUE
+                </button>
+              )}
               <button className="overlay__btn overlay__btn--ghost" type="button" onClick={onLeave}>
-                NEW DUEL
+                LOBBY
               </button>
             </div>
             {rematch?.accepted && !rematch.offered && <p className="rematch-hint">{foeView.name} wants a rematch — hit REMATCH to accept.</p>}

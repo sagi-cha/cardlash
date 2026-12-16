@@ -22,6 +22,7 @@ import {
   getLeaderboard,
   getUserCount,
   getUserStats,
+  getWinsRank,
   isLeaderboardMetric,
   recordMatch,
   saveAvatar,
@@ -270,6 +271,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     ...options,
     recordMatch: records => recordMatch(db, records),
     avatarUrl: userId => avatarUrlFor(db, userId),
+    playerRank: userId => getWinsRank(db, userId),
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const maxUploadBytes = options.maxAvatarUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;

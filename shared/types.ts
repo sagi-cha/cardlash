@@ -178,6 +178,10 @@ export interface PlayerView {
   name: string;
   /** Account avatar URL, or null for guests / players without one. */
   avatarUrl: string | null;
+  /** Total wins for this player (0 for guests). */
+  wins: number;
+  /** Wins-leaderboard placement, or null when unavailable. */
+  winsRank: number | null;
   hp: number;
   maxHp: number;
   energy: number;

@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-16',
+    changes: [
+      'Added a VS intro screen with avatars, names and wins-leaderboard placement.',
+      'First-round cards now sit in separate player fans and resolve from the correct fan.',
+      'End-of-match buttons now include RE-QUEUE and LOBBY.',
+    ],
+  },
+  {
     version: '0.4.2',
     date: '2026-12-16',
     changes: [

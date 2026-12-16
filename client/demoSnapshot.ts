@@ -19,6 +19,8 @@ function view(partial: Partial<PlayerView>): PlayerView {
   return {
     name: '?',
     avatarUrl: null,
+    wins: 0,
+    winsRank: null,
     hp: 80,
     maxHp: 80,
     energy: 4,

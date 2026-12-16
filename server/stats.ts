@@ -157,3 +157,18 @@ export function getUserCount(db: DatabaseSync): number {
   const row = db.prepare('SELECT COUNT(*) AS n FROM user WHERE id != ?').get(BOT_USER_ID) as { n: number };
   return row.n;
 }
+
+/** Wins total and wins-leaderboard placement for a player (1 + players with more wins). */
+export function getWinsRank(db: DatabaseSync, userId: string): { rank: number; wins: number } {
+  const row = db.prepare('SELECT wins FROM user_stats WHERE user_id = ?').get(userId) as { wins: number } | undefined;
+  const wins = row?.wins ?? 0;
+  const better = db
+    .prepare(
+      `SELECT COUNT(*) AS n
+       FROM user_stats s
+       JOIN user u ON u.id = s.user_id
+       WHERE s.games_played > 0 AND s.wins > ?`,
+    )
+    .get(wins) as { n: number };
+  return { rank: better.n + 1, wins };
+}

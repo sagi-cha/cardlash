@@ -17,6 +17,8 @@ export interface ArenaDom {
   field: HTMLDivElement | null;
   fieldHint: HTMLDivElement | null;
   queueRow: HTMLDivElement | null;
+  selfRow: HTMLDivElement | null;
+  foeRow: HTMLDivElement | null;
   selfAsides: HTMLDivElement | null;
   foeAsides: HTMLDivElement | null;
   logItems: HTMLDivElement | null;
@@ -47,6 +49,8 @@ export function createArenaDom(): ArenaDom {
     field: null,
     fieldHint: null,
     queueRow: null,
+    selfRow: null,
+    foeRow: null,
     selfAsides: null,
     foeAsides: null,
     logItems: null,

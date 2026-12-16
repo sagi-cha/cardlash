@@ -167,6 +167,19 @@ function queueRowCenter(dom: ArenaDom): Point {
   return { x: 800, y: 450 };
 }
 
+function rowCenter(dom: ArenaDom, side: Side): Point {
+  const stage = dom.stage;
+  const row = side === 'self' ? dom.selfRow : dom.foeRow;
+  if (!stage || !row) return queueRowCenter(dom);
+  return centerOf(stage, row);
+}
+
+function rowSlotCenter(dom: ArenaDom, side: Side, index: number, count: number): Point {
+  const center = rowCenter(dom, side);
+  const spread = 80;
+  return { x: center.x + (index - (count - 1) / 2) * spread, y: center.y };
+}
+
 /**
  * Replay one server update's events against the snapshot currently on screen.
  * Only imperative DOM patches happen here (fly cards, floats, ward pill/cracks);
@@ -205,8 +218,14 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
           await sleep(40);
           break;
         }
-        const before = shown.players[ev.player].queuedCount;
-        const target = queueSlotCenter(queueRowCenter(dom), before, before + 1);
+        const side = sideOf(ctx, ev.player);
+        const before =
+          shown.planning && ev.player === me
+            ? shown.players[ev.player].queued.filter(c => CARDS[c.cardId].type !== 'aside').length
+            : shown.players[ev.player].queuedCount;
+        const target = shown.planning
+          ? rowSlotCenter(dom, side, before, before + 1)
+          : queueSlotCenter(queueRowCenter(dom), before, before + 1);
         if (ev.hidden) {
           const src = dom.oppCards ? opponentSource(stage, dom.oppCards) : { cx: 1300, cy: 80, w: 46, rot: -14 };
           const clone = createBackClone(dom.fly, QUEUE_W, target);
@@ -251,15 +270,18 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
           break;
         }
         if (ev.hidden) {
-          const srcC = queueRowCenter(dom);
+          const srcC = shown.planning ? rowCenter(dom, sideOf(ctx, ev.player)) : queueRowCenter(dom);
           const src = { cx: srcC.x, cy: srcC.y, w: QUEUE_W, rot: -8 };
           const target = dom.oppCards ? centerOf(stage, dom.oppCards) : { x: 1300, y: 80 };
           const clone = createBackClone(dom.fly, QUEUE_W, srcC);
           await throwCard(clone, QUEUE_W, src, target, { arc: 50, fromFoe: true, duration: 240 });
           clone.remove();
         } else if (isMe) {
-          const qEl = queueCardEl(dom, ev.card.uid);
-          const center = queueRowCenter(dom);
+          const row = shown.planning ? dom.selfRow : null;
+          const qEl = row
+            ? row.querySelector<HTMLElement>(`[data-uid="${ev.card.uid}"]`)
+            : queueCardEl(dom, ev.card.uid);
+          const center = shown.planning ? rowCenter(dom, 'self') : queueRowCenter(dom);
           const src = qEl ? captureHandSource(stage, qEl) : { cx: center.x, cy: center.y, w: QUEUE_W, rot: 0 };
           if (qEl) qEl.style.display = 'none';
           const target = dom.playerHand ? centerOf(stage, dom.playerHand) : { x: 800, y: 810 };
@@ -295,7 +317,36 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
         resolvedCount.set(ev.player, resolveIdx + 1);
 
         let src;
-        if (isMe) {
+        if (ev.cardType === 'instant') {
+          if (isMe) {
+            const hEl = handCardEl(dom, ev.card.uid);
+            if (hEl) {
+              src = captureHandSource(stage, hEl);
+              hEl.style.display = 'none';
+            } else {
+              src = { cx: 800, cy: 800, w: 140, rot: 0 };
+            }
+          } else {
+            src = dom.oppCards ? opponentSource(stage, dom.oppCards) : { cx: 1300, cy: 80, w: 46, rot: -14 };
+          }
+        } else if (shown.planning) {
+          if (ev.cardType === 'aside' && isMe) {
+            const c = rowCenter(dom, 'self');
+            src = { cx: c.x, cy: c.y, w: QUEUE_W, rot: 0 };
+          } else {
+            const row = ev.player === me ? dom.selfRow : dom.foeRow;
+            const rowCard =
+              row?.querySelector<HTMLElement>(`[data-uid="${ev.card.uid}"]`) ??
+              (row?.children[resolveIdx] as HTMLElement | undefined);
+            if (rowCard) {
+              src = captureHandSource(stage, rowCard);
+              rowCard.style.display = 'none';
+            } else {
+              const c = rowSlotCenter(dom, side, resolveIdx, Math.max(1, shown.players[ev.player].queuedCount));
+              src = { cx: c.x, cy: c.y, w: QUEUE_W, rot: 0 };
+            }
+          }
+        } else if (isMe) {
           const qEl = queueCardEl(dom, ev.card.uid) ?? handCardEl(dom, ev.card.uid);
           if (qEl) {
             src = captureHandSource(stage, qEl);
@@ -304,8 +355,6 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
             const c = queueSlotCenter(queueRowCenter(dom), resolveIdx, Math.max(1, shown.players[ev.player].queuedCount));
             src = { cx: c.x, cy: c.y, w: QUEUE_W, rot: 0 };
           }
-        } else if (ev.cardType === 'instant') {
-          src = dom.oppCards ? opponentSource(stage, dom.oppCards) : { cx: 1300, cy: 80, w: 46, rot: -14 };
         } else {
           const count = Math.max(1, shown.players[ev.player].queuedCount);
           const c = queueSlotCenter(queueRowCenter(dom), resolveIdx, count);
@@ -330,9 +379,7 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
           asidePlacedCount.set(rowSeat, idx + 1);
           const target = asideSlotPoint(dom, sideOf(ctx, rowSeat), idx);
           const sideEl = asideEl(dom, sideOf(ctx, rowSeat), ev.card.uid);
-          const asideSrc = sideEl
-            ? captureHandSource(stage, sideEl)
-            : { cx: target.x, cy: target.y - 40, w: ASIDE_W, rot: 0 };
+          const asideSrc = sideEl ? captureHandSource(stage, sideEl) : src;
           // Fade (not display:none): React reuses this node for the resolved aside, and an
           // imperatively hidden node would never be un-hidden by a later render.
           if (sideEl) sideEl.style.opacity = '0';

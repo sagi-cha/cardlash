@@ -8,12 +8,24 @@ export interface SnapshotMeta {
   turnTimeMs: number;
   /** Optional avatar URLs per seat (null when the player has no picture). */
   avatars?: [string | null, string | null];
+  /** Optional wins totals per seat. */
+  wins?: [number, number];
+  /** Optional wins-leaderboard placements per seat. */
+  winsRank?: [number | null, number | null];
 }
 
-function toPlayerView(p: PlayerState, own: boolean, avatarUrl: string | null): PlayerView {
+function toPlayerView(
+  p: PlayerState,
+  own: boolean,
+  avatarUrl: string | null,
+  wins: number,
+  winsRank: number | null,
+): PlayerView {
   return {
     name: p.name,
     avatarUrl,
+    wins,
+    winsRank,
     hp: p.hp,
     maxHp: p.maxHp,
     energy: p.energy,
@@ -45,9 +57,11 @@ function toPlayerView(p: PlayerState, own: boolean, avatarUrl: string | null): P
 /** Build the personalized view of the game for one seat. Never includes draw order or the other hand. */
 export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: SnapshotMeta): GameSnapshot {
   const avatars = meta.avatars ?? [null, null];
+  const wins = meta.wins ?? [0, 0];
+  const winsRank = meta.winsRank ?? [null, null];
   const players: [PlayerView, PlayerView] = [
-    toPlayerView(state.players[0], viewer === 0, avatars[0]),
-    toPlayerView(state.players[1], viewer === 1, avatars[1]),
+    toPlayerView(state.players[0], viewer === 0, avatars[0], wins[0], winsRank[0]),
+    toPlayerView(state.players[1], viewer === 1, avatars[1], wins[1], winsRank[1]),
   ];
   return {
     seq: meta.seq,
