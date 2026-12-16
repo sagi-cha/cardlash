@@ -18,6 +18,7 @@ import type { CardId } from '../shared/types';
 function view(partial: Partial<PlayerView>): PlayerView {
   return {
     name: '?',
+    avatarUrl: null,
     hp: 80,
     maxHp: 80,
     energy: 4,

@@ -12,7 +12,9 @@ export type ClientMessage =
   | { type: 'endTurn' }
   | { type: 'surrender' }
   | { type: 'leaveRoom' }
-  | { type: 'rematch' };
+  | { type: 'rematch' }
+  | { type: 'queueJoin' }
+  | { type: 'queueLeave' };
 
 export type ErrorCode =
   | 'ROOM_NOT_FOUND'
@@ -21,13 +23,15 @@ export type ErrorCode =
   | 'INVALID_MESSAGE'
   | 'ILLEGAL_ACTION'
   | 'NOT_IN_ROOM'
+  | 'NOT_AUTHENTICATED'
   | 'SERVER_ERROR';
 
 export type ServerMessage =
-  | { type: 'session'; code: string; you: PlayerIndex; token: string }
+  | { type: 'session'; code: string; you: PlayerIndex; token: string; name: string }
   | { type: 'waiting'; code: string; you: PlayerIndex }
   | { type: 'matchUpdate'; snapshot: GameSnapshot; events: GameEvent[]; initial: boolean }
   | { type: 'presence'; connected: [boolean, boolean]; graceDeadline: number | null }
   | { type: 'rematchState'; offered: boolean; accepted: boolean }
+  | { type: 'queueState'; inQueue: boolean; waiting: number }
   | { type: 'error'; code: ErrorCode; message: string }
   | { type: 'actionRejected'; code: ErrorCode; message: string };

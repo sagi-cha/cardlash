@@ -169,6 +169,8 @@ export type ActionResult =
 
 export interface PlayerView {
   name: string;
+  /** Account avatar URL, or null for guests / players without one. */
+  avatarUrl: string | null;
   hp: number;
   maxHp: number;
   energy: number;

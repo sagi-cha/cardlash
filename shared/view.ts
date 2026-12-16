@@ -6,11 +6,14 @@ export interface SnapshotMeta {
   deadline: number | null;
   serverNow: number;
   turnTimeMs: number;
+  /** Optional avatar URLs per seat (null when the player has no picture). */
+  avatars?: [string | null, string | null];
 }
 
-function toPlayerView(p: PlayerState, own: boolean): PlayerView {
+function toPlayerView(p: PlayerState, own: boolean, avatarUrl: string | null): PlayerView {
   return {
     name: p.name,
+    avatarUrl,
     hp: p.hp,
     maxHp: p.maxHp,
     energy: p.energy,
@@ -41,9 +44,10 @@ function toPlayerView(p: PlayerState, own: boolean): PlayerView {
 
 /** Build the personalized view of the game for one seat. Never includes draw order or the other hand. */
 export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: SnapshotMeta): GameSnapshot {
+  const avatars = meta.avatars ?? [null, null];
   const players: [PlayerView, PlayerView] = [
-    toPlayerView(state.players[0], viewer === 0),
-    toPlayerView(state.players[1], viewer === 1),
+    toPlayerView(state.players[0], viewer === 0, avatars[0]),
+    toPlayerView(state.players[1], viewer === 1, avatars[1]),
   ];
   return {
     seq: meta.seq,

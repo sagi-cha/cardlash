@@ -8,10 +8,18 @@ services:
     environment:
       PORT: "8080"
       STATIC_DIR: /app/dist/client
+      DATA_DIR: /app/data
       NODE_ENV: production
+      # Set to your public origin (https://...) so auth cookies are marked Secure.
+      # BETTER_AUTH_URL: https://cardlash.example.com
+    volumes:
+      - cardlash-data:/app/data
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
+
+volumes:
+  cardlash-data:

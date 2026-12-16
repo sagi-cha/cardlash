@@ -17,7 +17,12 @@ resolves against exactly one HP + block pool.
 | Rules engine  | Pure, deterministic, no DOM/Node APIs. Lives in `shared/`, imported by the server.              |
 | RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
 | Deck          | Fixed 40-card deck: one of each unique card (30-card pool) plus duplicates of key attacks/wards. Deckbuilding is v2. |
-| Art           | CSS/SVG only. No image assets.                                                                  |
+| Art           | Card art is CSS/SVG only (no image assets); profile pictures are user-uploaded WebP avatars.    |
+| Auth          | Better Auth (email + password) with SQLite (`node:sqlite`), httpOnly session cookies, rate limiting and CSRF/origin checks. Guests can still play private room-code duels. |
+| Persistence   | SQLite in `DATA_DIR` (`cardlash.db`): Better Auth tables plus `user_stats` and `user_avatar`. Auth secret is generated into `DATA_DIR/auth-secret` unless `BETTER_AUTH_SECRET` is set. |
+| Matchmaking   | Authenticated quick-match queue pairs players FIFO into a normal room; one queue entry per account; queueing while already in an active room is rejected. |
+| Stats         | Server records wins, games played, damage dealt and damage blocked from authoritative engine events when a match ends (authenticated seats only). Leaderboards read from `user_stats`. |
+| Avatars       | Authenticated uploads only: PNG/JPEG/WebP/GIF magic-byte + sharp decode validation, 5 MB upload cap, 256×256 WebP re-encode with metadata stripped, stored under 1 MB per player, served with `nosniff` and immutable versioned URLs. |
 | Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered wards vanish). No "clash" zone. |
 
 ## Layout
@@ -81,4 +86,5 @@ None yet.
 ## Scope log
 
 - v1: room-code matches only. No deckbuilding, no meta-progression, no matchmaking queue, no bots.
+- v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures.
 - v2 candidates: deckbuilding, ranked, emotes, replays from the seed.
