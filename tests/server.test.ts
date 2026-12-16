@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { CARDS } from '../shared/cards';
+import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
 import type { ClientMessage, ServerMessage } from '../shared/protocol';
 import type { GameSnapshot } from '../shared/types';
 import { createAppServer, type AppServerOptions, type CardlashServer } from '../server/app';
@@ -277,6 +277,8 @@ describe('room helpers', () => {
     expect(parseClientMessage('{"type":"endTurn"}')).toEqual({ type: 'endTurn' });
     expect(parseClientMessage('{"type":"surrender"}')).toEqual({ type: 'surrender' });
     expect(parseClientMessage('{"type":"rematch"}')).toEqual({ type: 'rematch' });
+    expect(parseClientMessage('{"type":"mulliganHand","cardUids":["c1","c2"]}')).toEqual({ type: 'mulliganHand', cardUids: ['c1', 'c2'] });
+    expect(parseClientMessage('{"type":"mulliganHand","cardUids":[1]}')).toBeNull();
     expect(parseClientMessage('{"type":"leaveRoom"}')).toEqual({ type: 'leaveRoom' });
   });
 });
@@ -305,12 +307,12 @@ describe('rooms over WebSocket', () => {
     // Own hand is visible; the opponent's hand is only a count.
     expect(hostSnap.players[0].name).toBe('Aeloria');
     expect(hostSnap.players[1].name).toBe('Malakor');
-    expect(hostSnap.players[0].hand).toHaveLength(5);
+    expect(hostSnap.players[0].hand).toHaveLength(HAND_SIZE);
     expect(hostSnap.players[1].hand).toEqual([]);
-    expect(hostSnap.players[1].handCount).toBe(5);
-    expect(guestSnap.players[1].hand).toHaveLength(5);
+    expect(hostSnap.players[1].handCount).toBe(HAND_SIZE);
+    expect(guestSnap.players[1].hand).toHaveLength(HAND_SIZE);
     expect(guestSnap.players[0].hand).toEqual([]);
-    expect(guestSnap.players[0].handCount).toBe(5);
+    expect(guestSnap.players[0].handCount).toBe(HAND_SIZE);
     expect(hostSnap.log).toEqual([{ kind: 'system', code: 'start' }]);
 
     expectNoSeed(hostSnap);
@@ -408,7 +410,7 @@ describe('authoritative play', () => {
     const updated = await joined.host.waitFor(isUpdate);
     const guestUpdated = await joined.guest.waitFor(isUpdate);
     expect(updated.snapshot.active).toBe(0);
-    expect(updated.snapshot.players[0].energy).toBe(3 - CARDS[placedCard.cardId].cost);
+    expect(updated.snapshot.players[0].energy).toBe(MAX_ENERGY - CARDS[placedCard.cardId].cost);
     expect(updated.snapshot.players[0].queued).toHaveLength(1);
     // The guest only learns a card was placed (back), never which card.
     expect(guestUpdated.snapshot.players[0].queued).toEqual([]);
@@ -438,11 +440,11 @@ describe('authoritative play', () => {
     });
     expect(placedRes.hostUpdate.events[0]).not.toMatchObject({ hidden: true });
     expect(placedRes.guestUpdate.events[0]).toMatchObject({ type: 'cardQueued', player: 0, hidden: true });
-    expect(placedRes.hostSnap.players[0].hand).toHaveLength(4);
+    expect(placedRes.hostSnap.players[0].hand).toHaveLength(HAND_SIZE - 1);
     expect(placedRes.hostSnap.players[0].queued).toEqual([firstCard]);
     for (const c of placedRes.hostSnap.players[0].hand) expect(c.uid).not.toBe(firstCard.uid);
     expect(placedRes.guestSnap.players[0].hand).toEqual([]);
-    expect(placedRes.guestSnap.players[0].handCount).toBe(4);
+    expect(placedRes.guestSnap.players[0].handCount).toBe(HAND_SIZE - 1);
     expect(placedRes.guestSnap.players[0].queued).toEqual([]);
     expect(placedRes.guestSnap.players[0].queuedCount).toBe(1);
     expect(placedRes.hostSnap.deadline).toBe(joined.hostSnap.deadline); // placing does not reset the turn timer
@@ -453,7 +455,7 @@ describe('authoritative play', () => {
     const ended = await act(joined, { type: 'endTurn' }, 'host');
     expect(ended.hostSnap.active).toBe(1);
     expect(ended.hostSnap.turn).toBe(1);
-    expect(ended.guestSnap.players[1].hand).toHaveLength(5);
+    expect(ended.guestSnap.players[1].hand).toHaveLength(HAND_SIZE);
     const endedTypes = ended.guestUpdate.events.map(e => e.type);
     expect(endedTypes[0]).toBe('cardPlayed');
     expect(endedTypes).toContain('handDiscarded');
@@ -464,16 +466,16 @@ describe('authoritative play', () => {
     const round2 = await act(joined, { type: 'endTurn' }, 'guest');
     expect(round2.hostSnap.active).toBe(0);
     expect(round2.hostSnap.turn).toBe(2);
-    expect(round2.hostSnap.players[0].hand).toHaveLength(5);
+    expect(round2.hostSnap.players[0].hand).toHaveLength(HAND_SIZE);
     expect(round2.guestSnap.players[0].hand).toEqual([]);
-    expect(round2.guestSnap.players[0].handCount).toBe(5);
+    expect(round2.guestSnap.players[0].handCount).toBe(HAND_SIZE);
 
     const hostDraw = round2.hostUpdate.events.find(e => e.type === 'draw');
     const guestDraw = round2.guestUpdate.events.find(e => e.type === 'draw');
     expect(hostDraw?.type === 'draw' && hostDraw.player).toBe(0);
-    expect(hostDraw?.type === 'draw' && hostDraw.cards).toHaveLength(5);
+    expect(hostDraw?.type === 'draw' && hostDraw.cards).toHaveLength(HAND_SIZE);
     expect(hostDraw?.type === 'draw' && hostDraw.cards).toEqual(round2.hostSnap.players[0].hand);
-    expect(guestDraw).toEqual({ type: 'draw', player: 0, count: 5 });
+    expect(guestDraw).toEqual({ type: 'draw', player: 0, count: HAND_SIZE });
     // The guest's frames after the reshuffle reveal none of the host's new hand uids.
     const guestRaw = joined.guest.raw.join('\n');
     for (const card of round2.hostSnap.players[0].hand) {
@@ -590,9 +592,9 @@ describe('presence, reconnect, forfeit and surrender', () => {
     expect(resumed.snapshot.you).toBe(1);
     expect(resumed.snapshot.status).toBe('playing');
     expect(resumed.snapshot.active).toBe(0);
-    expect(resumed.snapshot.players[0].handCount).toBe(4); // host's earlier play is still reflected
+    expect(resumed.snapshot.players[0].handCount).toBe(HAND_SIZE - 1); // host's earlier play is still reflected
     expect(resumed.snapshot.players[0].hand).toEqual([]);
-    expect(resumed.snapshot.players[1].hand).toHaveLength(5);
+    expect(resumed.snapshot.players[1].hand).toHaveLength(HAND_SIZE);
     expect(resumed.snapshot.players[1].name).toBe('Malakor');
 
     const presenceUp = await joined.host.waitFor(isPresence);
@@ -604,7 +606,7 @@ describe('presence, reconnect, forfeit and surrender', () => {
     joined.guestSnap = resumed.snapshot;
     const next = await act(joined, { type: 'endTurn' }, 'host');
     expect(next.guestSnap.active).toBe(1);
-    expect(next.guestSnap.players[1].hand).toHaveLength(5);
+    expect(next.guestSnap.players[1].hand).toHaveLength(HAND_SIZE);
   });
 
   it('replaces a live connection when the same token resumes elsewhere', async () => {
@@ -703,6 +705,33 @@ describe('presence, reconnect, forfeit and surrender', () => {
   });
 });
 
+describe('hand discards', () => {
+  it('applies a mulligan, redraws, and redacts discarded identities from the opponent', async () => {
+    const harness = await startServer();
+    const joined = await joinMatch(harness);
+    const [a, b] = joined.hostSnap.players[0].hand;
+    joined.host.send({ type: 'mulliganHand', cardUids: [a!.uid, b!.uid] });
+    const hostUpdate = await joined.host.waitFor(isUpdate);
+    const guestUpdate = await joined.guest.waitFor(isUpdate);
+    expect(hostUpdate.snapshot.players[0].mulligansLeft).toBe(1);
+    expect(hostUpdate.snapshot.players[0].hand).toHaveLength(HAND_SIZE);
+    expect(hostUpdate.events.find(e => e.type === 'handMulliganed')).toMatchObject({
+      type: 'handMulliganed',
+      player: 0,
+      cards: [a, b],
+      drawn: 2,
+    });
+    expect(guestUpdate.events.find(e => e.type === 'handMulliganed')).toMatchObject({
+      type: 'handMulliganed',
+      player: 0,
+      cards: [],
+      drawn: 2,
+    });
+    expect(JSON.stringify(guestUpdate.events.find(e => e.type === 'handMulliganed'))).not.toContain(a!.uid);
+    expect(guestUpdate.snapshot.players[0].handCount).toBe(HAND_SIZE);
+  });
+});
+
 describe('rematch', () => {
   it('starts a fresh match in the same room only when both players accept', async () => {
     const harness = await startServer();
@@ -728,9 +757,9 @@ describe('rematch', () => {
     expect(newHost.snapshot.seq).toBeGreaterThan(seqOver);
     expect(newHost.snapshot.you).toBe(0);
     expect(newGuest.snapshot.you).toBe(1);
-    expect(newHost.snapshot.players[0].hp).toBe(50);
-    expect(newHost.snapshot.players[1].hp).toBe(50);
-    expect(newHost.snapshot.players[0].hand).toHaveLength(5);
+    expect(newHost.snapshot.players[0].hp).toBe(MAX_HP);
+    expect(newHost.snapshot.players[1].hp).toBe(MAX_HP);
+    expect(newHost.snapshot.players[0].hand).toHaveLength(HAND_SIZE);
     expect(newHost.snapshot.active).toBe(0);
     // Play continues in the rematch without a new code.
     joined.host.send({ type: 'endTurn' });

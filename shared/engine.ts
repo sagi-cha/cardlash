@@ -1,4 +1,4 @@
-import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, STARTER_DECK, type CardContext, type DamageResult } from './cards';
+import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, STARTER_DECK, type CardContext, type DamageResult } from './cards';
 import { shuffleWithRng } from './rng';
 import type {
   ActionResult,
@@ -37,6 +37,7 @@ function newPlayer(name: string): PlayerState {
     discard: [],
     wards: [],
     turnPlays: [],
+    mulligansLeft: MAX_MULLIGANS_PER_MATCH,
   };
 }
 
@@ -100,7 +101,7 @@ function drawCards(state: GameState, player: PlayerIndex, count: number, events:
   return drawn;
 }
 
-/** Draw back up to a full hand. At turn start the hand is normally empty, so this draws 5. */
+/** Draw back up to a full hand. At turn start the hand is normally empty, so this draws HAND_SIZE. */
 function drawToHandSize(state: GameState, player: PlayerIndex, events: GameEvent[]): void {
   const p = state.players[player];
   const missing = Math.max(0, HAND_SIZE - p.hand.length);
@@ -114,7 +115,7 @@ function makeDeck(state: GameState): CardInstance[] {
 }
 
 /**
- * Create a fresh match. Both players draw a 5-card opening hand; seat 0 takes the
+ * Create a fresh match. Both players draw a HAND_SIZE opening hand; seat 0 takes the
  * first turn. Pure: the same config always produces the same state.
  */
 export function createMatch(config: { seed: number; names: readonly [string, string] }): GameState {
@@ -301,6 +302,7 @@ type RuleErrorCode =
   | 'CARD_NOT_IN_HAND'
   | 'CARD_NOT_IN_QUEUE'
   | 'NOT_ENOUGH_ENERGY'
+  | 'NO_MULLIGANS_LEFT'
   | 'BAD_ACTION';
 
 function fail(code: RuleErrorCode, message: string): ActionResult {
@@ -365,6 +367,41 @@ function reduceMoveQueued(
   const clamped = Math.max(0, Math.min(p.queued.length, toIndex));
   p.queued.splice(clamped, 0, card);
   events.push({ type: 'queueReordered', player: side, order: p.queued.map(c => c.uid) });
+  return { ok: true, state, events };
+}
+
+
+/** Spend one of the player's two match-long mulligans: discard selected hand cards and immediately redraw that many. */
+function reduceMulliganHand(
+  state: GameState,
+  side: PlayerIndex,
+  cardUids: string[],
+  events: GameEvent[],
+): ActionResult {
+  const guard = guardActive(state, side);
+  if (guard) return guard;
+
+  const p = state.players[side];
+  if (p.mulligansLeft <= 0) return fail('NO_MULLIGANS_LEFT', 'No discards left this match.');
+  if (cardUids.length === 0) return fail('BAD_ACTION', 'Select at least one card to discard.');
+  if (new Set(cardUids).size !== cardUids.length) return fail('BAD_ACTION', 'Duplicate cards cannot be discarded.');
+
+  const selected: CardInstance[] = [];
+  for (const uid of cardUids) {
+    const card = p.hand.find(c => c.uid === uid);
+    if (!card) return fail('CARD_NOT_IN_HAND', 'Discarded cards must currently be in your hand.');
+    selected.push({ ...card });
+  }
+
+  const selectedUids = new Set(cardUids);
+  p.hand = p.hand.filter(c => !selectedUids.has(c.uid));
+  p.discard.push(...selected);
+  p.mulligansLeft -= 1;
+
+  // Replacement draws may reshuffle the enlarged discard pile, including the
+  // just-discarded cards. That is intentional and keeps all 40 instances in play.
+  const drawn = drawCards(state, side, selected.length, events).length;
+  events.push({ type: 'handMulliganed', player: side, cards: selected, drawn });
   return { ok: true, state, events };
 }
 
@@ -699,6 +736,12 @@ export function applyAction(prev: GameState, action: GameAction): ActionResult {
     }
     case 'unplaceCard': {
       const result = reduceUnplaceCard(state, action.side, action.cardUid, events);
+      if (!result.ok) return result;
+      return { ok: true, state, events };
+    }
+
+    case 'mulliganHand': {
+      const result = reduceMulliganHand(state, action.side, action.cardUids, events);
       if (!result.ok) return result;
       return { ok: true, state, events };
     }

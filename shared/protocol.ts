@@ -8,6 +8,7 @@ export type ClientMessage =
   | { type: 'placeCard'; cardUid: string }
   | { type: 'unplaceCard'; cardUid: string }
   | { type: 'moveQueued'; cardUid: string; toIndex: number }
+  | { type: 'mulliganHand'; cardUids: string[] }
   | { type: 'endTurn' }
   | { type: 'surrender' }
   | { type: 'leaveRoom' }

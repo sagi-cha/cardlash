@@ -17,6 +17,10 @@ interface CardViewProps {
   onClick?: (event: MouseEvent<HTMLDivElement>) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
+  onPointerEnter?: (event: PointerEvent<HTMLDivElement>) => void;
+  onPointerLeave?: (event: PointerEvent<HTMLDivElement>) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
 }
 
 /** React-rendered card. Dynamic bits (pill number / cracks opacity) update in place. */
@@ -32,6 +36,10 @@ export function CardView({
   onClick,
   onKeyDown,
   onPointerDown,
+  onPointerEnter,
+  onPointerLeave,
+  onFocus,
+  onBlur,
 }: CardViewProps) {
   const def = CARDS[cardId];
   const pill = PILL_INFO[cardId];
@@ -50,6 +58,10 @@ export function CardView({
       onClick={onClick}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
+      onFocus={onFocus}
+      onBlur={onBlur}
     >
       <div className="card__cost">{def.cost}</div>
       <div className="card__frame">

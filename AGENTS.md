@@ -16,7 +16,7 @@ resolves against exactly one HP + block pool.
 | Stack         | Vite + React + TypeScript client. `ws` server.                                                  |
 | Rules engine  | Pure, deterministic, no DOM/Node APIs. Lives in `shared/`, imported by the server.              |
 | RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
-| Deck          | Fixed 30-card deck: one of each unique card (30-card pool). Deckbuilding is v2.                    |
+| Deck          | Fixed 40-card deck: one of each unique card (30-card pool) plus duplicates of key attacks/wards. Deckbuilding is v2. |
 | Art           | CSS/SVG only. No image assets.                                                                  |
 | Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered wards vanish). No "clash" zone. |
 
@@ -40,9 +40,9 @@ mockups/   standalone style explorations — not shipped
 
 ## Locked v1 rules (implemented in `shared/` + `server/`)
 
-- 50 HP, 3 energy, hand size 5, 30-card deck (one of each unique card);
+- 80 HP, 4 energy, hand size 6, 40-card deck (one of each unique card plus duplicate attacks/wards);
   both players draw an opening hand of 5, seat 0 (host) acts first. At turn start the active player's hand is
-  topped up to 5 (so seat 1 draws nothing on their first turn), energy refills, and their wards persist until destroyed.
+  topped up to 6 (so seat 1 draws nothing on their first turn), energy refills, and their wards persist until destroyed.
 - **Queued resolution (phase 2):** during your turn you place cards onto the mat queue (energy paid at placement;
   tap/drag to place, tap or drag back to hand to unplace for a refund, drag sideways to reorder). Pressing End Turn resolves the queue
   left-to-right in placement order, then the hand is discarded and the turn passes. The opponent sees queued
@@ -60,6 +60,9 @@ mockups/   standalone style explorations — not shipped
 - Draw pile order is hidden from both players (client sees only counts); the opponent's hand is sent as a count
   only, and `draw` events are redacted per viewer.
 - Match end reasons: `hp` (lethal damage), `surrender`, `forfeit`; overlay text differs per reason.
+- **Hand discards:** each player gets 2 match-long discards (never refill). A discard lets them select any number of cards in hand, discard them, and redraw that many.
+- **Target preview:** hovering/focusing/dragging a card that targets a ward or copies an aside highlights the exact ward/aside it will affect.
+- **Rematch:** after a duel ends, either player can offer a rematch; when both accept, a fresh match starts in the same room (no new code).
 - **Rematch:** after a duel ends, either player can offer a rematch; when both accept, a fresh match starts in the same room (no new code).
 
 ## Known issues

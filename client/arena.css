@@ -709,3 +709,38 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .status-chip--weak{color:#d6bcff;border-color:#8a6fd6;background:rgba(90,60,160,.35)}
 .status-chip--vuln{color:#ffb3a3;border-color:#c95f4a;background:rgba(160,60,40,.35)}
 .status-chip--str{color:#ffe9a8;border-color:#c99a3a;background:rgba(150,115,30,.35)}
+
+/* Balance pass: 6-card hand fan, discard selection, target highlighting */
+
+.hand-card.is-discard-armed{cursor:pointer}
+.hand-card.is-discard-selected{transform:rotate(0deg) translateY(-34px) scale(1.08) !important; box-shadow:0 22px 42px rgba(0,0,0,.85), 0 0 0 3px #ff5d47, 0 0 26px rgba(255,93,71,.65) !important; z-index:60 !important}
+.hand-card.is-target-source{box-shadow:0 22px 42px rgba(0,0,0,.85), 0 0 0 3px #ffe294, 0 0 26px rgba(255,226,148,.7) !important}
+.queue-card.is-target-source{box-shadow:0 18px 36px rgba(0,0,0,.8), 0 0 0 3px #ffe294, 0 0 24px rgba(255,226,148,.65) !important}
+
+.ward-card.is-target-highlight{transform:scale(1.18) !important; z-index:75 !important; position:relative; box-shadow:0 0 0 3px #ffe294, 0 0 30px rgba(255,226,148,.95), 0 18px 36px rgba(0,0,0,.7) !important; filter:brightness(1.25)}
+.aside-side.is-target-side{outline:3px dashed rgba(255,226,148,.9); outline-offset:6px; border-radius:12px}
+.aside-wrap.is-target-highlight .aside-card{box-shadow:0 0 0 3px #ffe294, 0 0 26px rgba(255,226,148,.9), 0 18px 36px rgba(0,0,0,.7) !important; filter:brightness(1.2)}
+
+.discard-actions{position:relative; z-index:3; margin-right:6px}
+.discard-btn{
+  padding:10px 16px; border-radius:10px; cursor:pointer;
+  border:2px solid #ffe79e; color:#211604; font-size:13px; font-weight:900; letter-spacing:.6px;
+  background:linear-gradient(180deg,#f8d46c 0%,#e0a734 55%,#be861d 100%);
+  box-shadow:0 8px 24px rgba(235,178,56,.3), inset 0 2px 0 rgba(255,255,255,.6);
+}
+.discard-btn:disabled{opacity:.45; cursor:default; box-shadow:none}
+.discard-btn--confirm{border-color:#ff8a7a; background:linear-gradient(180deg,#ffb09a,#e05a3a 60%,#b83a22); color:#2a0d05}
+.discard-btn--cancel{background:transparent; color:#ffe79e; border-color:#8a7433; box-shadow:none}
+.discard-confirm{display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; max-width:340px}
+.discard-hint{font-size:12px; font-weight:800; color:#ffe08a; text-shadow:0 2px 4px rgba(0,0,0,.8)}
+
+.target-banner{
+  position:absolute; left:50%; top:156px; transform:translateX(-50%); z-index:120;
+  max-width:900px; padding:10px 20px; border-radius:999px;
+  font-size:15px; font-weight:900; letter-spacing:.3px; text-align:center;
+  color:#ffe294; background:rgba(20,16,4,.88); border:2px solid #ffe294;
+  box-shadow:0 10px 30px rgba(0,0,0,.6), 0 0 22px rgba(255,226,148,.35);
+  pointer-events:none;
+}
+.target-banner--aside{border-color:#7fe0a0; color:#b9ffd2; box-shadow:0 10px 30px rgba(0,0,0,.6), 0 0 22px rgba(127,224,160,.4)}
+.target-banner--none{border-color:#98a2c7; color:#dbe2ff}

@@ -228,6 +228,15 @@ export function App() {
     setBusyBoth(true);
   };
 
+  const handleMulligan = (cardUids: string[]): void => {
+    if (busyRef.current || pendingRef.current) return;
+    const snap = snapshotRef.current;
+    if (!snap || snap.status === 'over' || snap.active !== snap.you) return;
+    if (!send({ type: 'mulliganHand', cardUids })) return;
+    pendingRef.current = true;
+    setBusyBoth(true);
+  };
+
   const handleMoveQueued = (uid: string, toIndex: number): void => {
     if (busyRef.current || pendingRef.current) return;
     const snap = snapshotRef.current;
@@ -300,6 +309,7 @@ export function App() {
           onPlace={handlePlace}
           onUnplace={handleUnplace}
           onMoveQueued={handleMoveQueued}
+          onMulligan={handleMulligan}
           onEndTurn={handleEndTurn}
           onSurrender={handleSurrender}
           onLeave={handleLeave}

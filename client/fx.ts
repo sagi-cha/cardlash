@@ -439,11 +439,11 @@ export interface HandFan {
   y: number;
 }
 
-const FAN_HALF_ANGLES = [0, 5, 8, 10, 12];
+const FAN_HALF_ANGLES = [0, 5, 8, 10, 12, 13];
 
 /** Rotation and vertical drop for the i-th card of an n-card hand. */
 export function handFan(i: number, n: number): HandFan {
-  const half = n <= 1 ? 0 : (FAN_HALF_ANGLES[Math.min(n, 5)] ?? 12);
+  const half = n <= 1 ? 0 : (FAN_HALF_ANGLES[Math.min(n, 6)] ?? 13);
   const ang = n <= 1 ? 0 : -half + (2 * half) * (i / (n - 1));
   return { ang, y: Math.abs(ang) * 1.55 };
 }

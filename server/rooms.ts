@@ -93,6 +93,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return typeof parsed.cardUid === 'string' && typeof parsed.toIndex === 'number'
         ? { type: 'moveQueued', cardUid: parsed.cardUid, toIndex: parsed.toIndex }
         : null;
+    case 'mulliganHand':
+      return Array.isArray(parsed.cardUids) && parsed.cardUids.every((uid): uid is string => typeof uid === 'string')
+        ? { type: 'mulliganHand', cardUids: parsed.cardUids }
+        : null;
     case 'endTurn':
       return { type: 'endTurn' };
     case 'surrender':
@@ -181,6 +185,9 @@ export class RoomManager {
         return;
       case 'moveQueued':
         this.onMoveQueued(conn, msg.cardUid, msg.toIndex);
+        return;
+      case 'mulliganHand':
+        this.onMulliganHand(conn, msg.cardUids);
         return;
       case 'endTurn':
         this.onEndTurn(conn);
@@ -302,9 +309,13 @@ export class RoomManager {
     this.applyBoundAction(conn, { type: 'moveQueued', cardUid, toIndex });
   }
 
+  private onMulliganHand(conn: Conn, cardUids: string[]): void {
+    this.applyBoundAction(conn, { type: 'mulliganHand', cardUids });
+  }
+
   private applyBoundAction(
     conn: Conn,
-    action: { type: 'placeCard'; cardUid: string } | { type: 'unplaceCard'; cardUid: string } | { type: 'moveQueued'; cardUid: string; toIndex: number },
+    action: { type: 'placeCard'; cardUid: string } | { type: 'unplaceCard'; cardUid: string } | { type: 'moveQueued'; cardUid: string; toIndex: number } | { type: 'mulliganHand'; cardUids: string[] },
   ): void {
     const bound = this.binding(conn);
     if (!bound || !bound.room.state) return;
