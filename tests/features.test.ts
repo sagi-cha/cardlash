@@ -4,7 +4,7 @@ import { WebSocket } from 'ws';
 import sharp from 'sharp';
 
 import { createAppServer, type CardlashServer } from '../server/app';
-import { accumulateEvents } from '../server/stats';
+import { accumulateEvents, recordMatch } from '../server/stats';
 import type { ServerMessage } from '../shared/protocol';
 import type { GameEvent } from '../shared/types';
 
@@ -420,6 +420,136 @@ describe('stats and leaderboards', () => {
     accumulateEvents(stats, events);
     expect(stats[0]).toEqual({ damageDealt: 16, damageBlocked: 0 });
     expect(stats[1]).toEqual({ damageDealt: 0, damageBlocked: 5 });
+  });
+});
+
+describe('player survey', () => {
+  const recordGames = (h: Harness, userId: string, count: number) => {
+    for (let i = 0; i < count; i++) {
+      recordMatch(h.app.db, [{ userId, won: false, damageDealt: 0, damageBlocked: 0 }]);
+    }
+  };
+
+  const surveyStatus = async (h: Harness, cookie: string) => {
+    const res = await fetch(`${h.httpUrl}/api/survey/status`, { headers: { cookie } });
+    expect(res.status).toBe(200);
+    return (await res.json()) as {
+      completed: boolean;
+      skipped: boolean;
+      gamesPlayed: number;
+      shouldPrompt: boolean;
+      mandatory: boolean;
+    };
+  };
+
+  it('prompts after 2 games, allows skip, then requires questions 1 and 7 after 4 games', async () => {
+    const h = await startServer();
+    const account = await signUp(h, 'survey@example.com', 'Surveyor');
+
+    expect(await surveyStatus(h, account.cookie)).toMatchObject({
+      completed: false,
+      skipped: false,
+      gamesPlayed: 0,
+      shouldPrompt: false,
+      mandatory: false,
+    });
+
+    recordGames(h, account.user.id, 1);
+    expect(await surveyStatus(h, account.cookie)).toMatchObject({ gamesPlayed: 1, shouldPrompt: false });
+
+    recordGames(h, account.user.id, 1);
+    expect(await surveyStatus(h, account.cookie)).toMatchObject({
+      gamesPlayed: 2,
+      shouldPrompt: true,
+      mandatory: false,
+    });
+
+    const skip = await fetch(`${h.httpUrl}/api/survey/skip`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, origin: h.httpUrl },
+    });
+    expect(skip.status).toBe(200);
+    expect(await surveyStatus(h, account.cookie)).toMatchObject({ skipped: true, shouldPrompt: false });
+
+    recordGames(h, account.user.id, 1);
+    expect(await surveyStatus(h, account.cookie)).toMatchObject({ gamesPlayed: 3, shouldPrompt: false });
+
+    recordGames(h, account.user.id, 1);
+    expect(await surveyStatus(h, account.cookie)).toMatchObject({
+      gamesPlayed: 4,
+      shouldPrompt: true,
+      mandatory: true,
+    });
+
+    const missing = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({}),
+    });
+    expect(missing.status).toBe(400);
+
+    const onlyQ1 = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ q1: 8 }),
+    });
+    expect(onlyQ1.status).toBe(400);
+
+    const submit = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ q1: 8, q7: 9 }),
+    });
+    expect(submit.status).toBe(200);
+    expect(await surveyStatus(h, account.cookie)).toMatchObject({
+      completed: true,
+      shouldPrompt: false,
+      mandatory: false,
+    });
+
+    const row = h.app.db
+      .prepare('SELECT q1, q2, q3, q7, q8, completed_at FROM user_survey WHERE user_id = ?')
+      .get(account.user.id) as { q1: number; q2: number | null; q3: string | null; q7: number; q8: string | null; completed_at: number };
+    expect(row).toMatchObject({ q1: 8, q2: null, q3: null, q7: 9, q8: null });
+    expect(row.completed_at).toBeTypeOf('number');
+  });
+
+  it('allows an all-optional submission after 2 games and validates inputs', async () => {
+    const h = await startServer();
+    const account = await signUp(h, 'optional@example.com', 'Optional');
+    recordGames(h, account.user.id, 2);
+
+    const empty = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({}),
+    });
+    expect(empty.status).toBe(200);
+    expect(await surveyStatus(h, account.cookie)).toMatchObject({ completed: true, shouldPrompt: false });
+
+    const badRating = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ q1: 11 }),
+    });
+    expect(badRating.status).toBe(400);
+
+    const longText = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ q3: 'x'.repeat(2001) }),
+    });
+    expect(longText.status).toBe(400);
+
+    const cross = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: 'http://evil.example' },
+      body: JSON.stringify({}),
+    });
+    expect(cross.status).toBe(403);
+
+    const anon = await fetch(`${h.httpUrl}/api/survey/status`);
+    expect(anon.status).toBe(401);
   });
 });
 
