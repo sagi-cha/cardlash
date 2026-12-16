@@ -220,14 +220,9 @@ export function Match({
     const id = window.setTimeout(() => {
       introDismissedRef.current = true;
       setShowIntro(false);
-    }, 3200);
+    }, 5000);
     return () => window.clearTimeout(id);
   }, [showIntro]);
-
-  const dismissIntro = () => {
-    introDismissedRef.current = true;
-    setShowIntro(false);
-  };
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   const [showEnd, setShowEnd] = useState(false);
   const [hideLog, setHideLog] = useState<boolean>(() => {
@@ -1103,15 +1098,14 @@ export function Match({
       </div>
 
       {showIntro && !over && (
-        <div
-          className="overlay vs-intro"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Match intro"
-          onClick={dismissIntro}
-        >
-          <div className="vs-intro__card" onClick={event => event.stopPropagation()}>
-            <div className="vs-intro__side vs-intro__side--foe">
+        <div className="vs-intro" role="dialog" aria-modal="true" aria-label="Match intro">
+          <div className="vs-intro__stage">
+            <div className="vs-intro__rotator" aria-hidden="true">
+              <div className="vs-intro__panel vs-intro__panel--left" />
+              <div className="vs-intro__panel vs-intro__panel--right" />
+            </div>
+
+            <section className="vs-intro__fighter vs-intro__fighter--left">
               <div className="vs-intro__avatar">
                 {foeView.avatarUrl ? (
                   <img src={foeView.avatarUrl} alt="" />
@@ -1119,17 +1113,19 @@ export function Match({
                   foeView.name.slice(0, 1).toUpperCase()
                 )}
               </div>
-              <div className="vs-intro__name">{foeView.name}</div>
-              <div className="vs-intro__rank">
+              <h2 className="vs-intro__name">{foeView.name}</h2>
+              <p className="vs-intro__stats">
                 {foeView.winsRank != null ? `LEADERBOARD #${foeView.winsRank}` : 'UNRANKED'}
                 <span>
                   {' '}
                   · {foeView.wins} {foeView.wins === 1 ? 'WIN' : 'WINS'}
                 </span>
-              </div>
-            </div>
-            <div className="vs-intro__vs">VS</div>
-            <div className="vs-intro__side vs-intro__side--self">
+              </p>
+            </section>
+
+            <span className="vs-intro__vs">VS</span>
+
+            <section className="vs-intro__fighter vs-intro__fighter--right">
               <div className="vs-intro__avatar">
                 {myView.avatarUrl ? (
                   <img src={myView.avatarUrl} alt="" />
@@ -1137,18 +1133,15 @@ export function Match({
                   myView.name.slice(0, 1).toUpperCase()
                 )}
               </div>
-              <div className="vs-intro__name">{myView.name}</div>
-              <div className="vs-intro__rank">
+              <h2 className="vs-intro__name">{myView.name}</h2>
+              <p className="vs-intro__stats">
                 {myView.winsRank != null ? `LEADERBOARD #${myView.winsRank}` : 'UNRANKED'}
                 <span>
                   {' '}
                   · {myView.wins} {myView.wins === 1 ? 'WIN' : 'WINS'}
                 </span>
-              </div>
-            </div>
-            <button className="vs-intro__skip" type="button" onClick={dismissIntro}>
-              ENTER ARENA
-            </button>
+              </p>
+            </section>
           </div>
         </div>
       )}
