@@ -409,20 +409,21 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
           await sleep(170);
         } else {
           const fieldC = dom.field ? centerOf(stage, dom.field) : { x: 800, y: 450 };
-          const clone = createFlyCard(dom.fly, ev.card.cardId, FIELD_W, fieldC);
-          await throwCard(clone, FIELD_W, src, fieldC, { arc: 95, fromFoe: !isMe });
-          await landCard(dom.fx, clone, fieldC);
+          const revealC = shown.planning && !isMe ? { x: fieldC.x, y: fieldC.y - 70 } : fieldC;
+          const clone = createFlyCard(dom.fly, ev.card.cardId, FIELD_W, revealC);
+          await throwCard(clone, FIELD_W, src, revealC, { arc: 95, fromFoe: !isMe });
+          await landCard(dom.fx, clone, revealC);
           await sleep(170);
           await chargeCard(clone);
           const isAttack = ev.cardType === 'attack';
-          shatterCard(dom.fx, clone, fieldC, ev.cardType, {
+          shatterCard(dom.fx, clone, revealC, ev.cardType, {
             count: isAttack ? 18 : 12,
             power: isAttack ? 1.1 : 0.8,
           });
           if (isAttack) {
             const boltColor = isMe ? '#ffb14a' : '#c084fc';
             const impact = anchor(dom, targetSide, shown.players[targetSeat].wards.length > 0 ? 'wards' : targetSide === 'self' ? 'hud' : 'hp');
-            spawnBolt(dom.fx, fieldC, impact, boltColor);
+            spawnBolt(dom.fx, revealC, impact, boltColor);
             await sleep(TIMING.boltMs);
             spawnRing(dom.fx, impact, { color: boltColor, from: 0.3, to: 1.15, size: 120, duration: 300 });
           }
