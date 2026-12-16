@@ -619,6 +619,35 @@ describe('account data rights', () => {
   });
 });
 
+describe('legal config', () => {
+  it('serves legal details from environment variables', async () => {
+    const h = await startServer();
+    const keys = ['LEGAL_ENTITY', 'LEGAL_CONTACT_EMAIL', 'LEGAL_ADDRESS', 'LEGAL_JURISDICTION', 'LEGAL_LAST_UPDATED'] as const;
+    const previous = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+    try {
+      process.env.LEGAL_ENTITY = 'Test Operator';
+      process.env.LEGAL_CONTACT_EMAIL = 'legal@test.invalid';
+      process.env.LEGAL_ADDRESS = '1 Test Street';
+      process.env.LEGAL_JURISDICTION = 'Testland';
+      process.env.LEGAL_LAST_UPDATED = '1 January 2026';
+      const res = await fetch(`${h.httpUrl}/api/legal`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        entity: 'Test Operator',
+        contactEmail: 'legal@test.invalid',
+        address: '1 Test Street',
+        jurisdiction: 'Testland',
+        lastUpdated: '1 January 2026',
+      });
+    } finally {
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
+  });
+});
+
 describe('security headers', () => {
   it('sets hardening headers on responses', async () => {
     const h = await startServer();

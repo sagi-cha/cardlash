@@ -68,8 +68,13 @@ queue, browse the card library, check leaderboards and upload a profile picture.
 | `PORT` | `8080` | HTTP + WebSocket port. |
 | `STATIC_DIR` | `dist/client` | Built client directory. |
 | `DATA_DIR` | `./data` | SQLite database (`cardlash.db`) and generated auth secret. Mount a volume here in Docker. |
-| `BETTER_AUTH_URL` | inferred from request | Public origin, e.g. `https://cardlash.example.com`. Set it in production; `https://` also marks auth cookies `Secure`. |
+| `BETTER_AUTH_URL` | inferred from request | Public origin of the deployment. Set it in production; `https://` also marks auth cookies `Secure`. |
 | `BETTER_AUTH_SECRET` | generated in `DATA_DIR/auth-secret` | Optional 32+ character secret override. |
+| `LEGAL_ENTITY` | `Cardlash` | Operator / data controller name shown in the legal pages. |
+| `LEGAL_CONTACT_EMAIL` | empty | Contact email for privacy and legal requests. |
+| `LEGAL_ADDRESS` | empty | Optional postal address shown in the legal pages. |
+| `LEGAL_JURISDICTION` | generic wording | Governing-law jurisdiction for the Terms of Service. |
+| `LEGAL_LAST_UPDATED` | hidden | “Last updated” date shown on the legal pages. |
 
 ### Survey responses
 
@@ -83,8 +88,8 @@ Prints all stored survey responses as JSON (including user name/email and questi
 
 ### Legal details
 
-Update the operator name, contact email, optional postal address and “last updated” date in
-`shared/legal.ts`. The Terms of Service, Privacy Policy and Cookie Policy pages read from it.
+Set the `LEGAL_*` environment variables listed above. The Terms of Service, Privacy Policy and
+Cookie Policy pages fetch them at runtime from `GET /api/legal`.
 
 GDPR endpoints (authenticated, same-origin for state changes):
 

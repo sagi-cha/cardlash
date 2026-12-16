@@ -1,4 +1,4 @@
-import { LEGAL_ADDRESS, LEGAL_CONTACT_EMAIL, LEGAL_ENTITY, LEGAL_LAST_UPDATED } from '../shared/legal';
+import type { LegalConfig } from '../shared/legal';
 
 export type LegalPageId = 'terms' | 'privacy' | 'cookies';
 
@@ -8,21 +8,29 @@ const TITLES: Record<LegalPageId, string> = {
   cookies: 'Cookie Policy',
 };
 
-function ContactLine() {
+function entityName(config: LegalConfig): string {
+  return config.entity || 'Cardlash';
+}
+
+function ContactLine({ config }: { config: LegalConfig }) {
+  if (!config.contactEmail && !config.address) return null;
   return (
     <p>
-      Contact: <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>
-      {LEGAL_ADDRESS ? ` · ${LEGAL_ADDRESS}` : ''}
+      Contact:{' '}
+      {config.contactEmail && <a href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a>}
+      {config.address ? ` · ${config.address}` : ''}
     </p>
   );
 }
 
-function Terms() {
+function Terms({ config }: { config: LegalConfig }) {
+  const entity = entityName(config);
+  const jurisdiction = config.jurisdiction || 'the country where the operator is established';
   return (
     <>
       <h3>1. About these terms</h3>
       <p>
-        These Terms of Service govern your use of {LEGAL_ENTITY}, a browser-based 1v1 card game. By creating an account,
+        These Terms of Service govern your use of {entity}, a browser-based 1v1 card game. By creating an account,
         joining the matchmaking queue or playing a duel, you agree to these terms. If you do not agree, do not use the
         service.
       </p>
@@ -82,8 +90,8 @@ function Terms() {
 
       <h3>9. Governing law</h3>
       <p>
-        These terms are governed by the laws of the country where the operator of {LEGAL_ENTITY} is established. If you
-        are a consumer, you also keep the protection of mandatory laws of your country of residence.
+        These terms are governed by the laws of {jurisdiction}. If you are a consumer, you also keep the protection of
+        mandatory laws of your country of residence.
       </p>
 
       <h3>10. Changes to these terms</h3>
@@ -93,18 +101,24 @@ function Terms() {
       </p>
 
       <h3>11. Contact</h3>
-      <ContactLine />
+      <ContactLine config={config} />
     </>
   );
 }
 
-function Privacy() {
+function Privacy({ config }: { config: LegalConfig }) {
+  const entity = entityName(config);
   return (
     <>
       <h3>1. Data controller</h3>
       <p>
-        {LEGAL_ENTITY} is the controller of the personal data described in this policy. For privacy requests, contact us
-        at <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>.
+        {entity} is the controller of the personal data described in this policy.
+        {config.contactEmail && (
+          <>
+            {' '}For privacy requests, contact us at{' '}
+            <a href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a>.
+          </>
+        )}
       </p>
 
       <h3>2. What data we collect</h3>
@@ -160,7 +174,13 @@ function Privacy() {
       </ul>
       <p>
         You can exercise access, portability and erasure directly in the Profile tab with “Download my data” and
-        “Delete account”, or contact us at <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>.
+        “Delete account”
+        {config.contactEmail && (
+          <>
+            , or contact us at <a href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a>
+          </>
+        )}
+        .
       </p>
 
       <h3>8. Security</h3>
@@ -183,17 +203,18 @@ function Privacy() {
       <p>We may update this policy. The “last updated” date shows when it changed.</p>
 
       <h3>12. Contact</h3>
-      <ContactLine />
+      <ContactLine config={config} />
     </>
   );
 }
 
-function Cookies() {
+function Cookies({ config }: { config: LegalConfig }) {
+  const entity = entityName(config);
   return (
     <>
       <h3>1. What we use</h3>
       <p>
-        {LEGAL_ENTITY} uses only the cookies and browser storage needed to run the game. We do not use analytics,
+        {entity} uses only the cookies and browser storage needed to run the game. We do not use analytics,
         advertising or third-party tracking cookies.
       </p>
 
@@ -226,12 +247,20 @@ function Cookies() {
       </p>
 
       <h3>6. Contact</h3>
-      <ContactLine />
+      <ContactLine config={config} />
     </>
   );
 }
 
-export function LegalPage({ page, onClose }: { page: LegalPageId; onClose: () => void }) {
+export function LegalPage({
+  page,
+  onClose,
+  config,
+}: {
+  page: LegalPageId;
+  onClose: () => void;
+  config: LegalConfig;
+}) {
   return (
     <div className="legal-overlay" role="dialog" aria-modal="true" aria-labelledby="legal-title">
       <div className="legal-card">
@@ -242,11 +271,11 @@ export function LegalPage({ page, onClose }: { page: LegalPageId; onClose: () =>
           </button>
         </div>
         <div className="legal-body">
-          {page === 'terms' && <Terms />}
-          {page === 'privacy' && <Privacy />}
-          {page === 'cookies' && <Cookies />}
+          {page === 'terms' && <Terms config={config} />}
+          {page === 'privacy' && <Privacy config={config} />}
+          {page === 'cookies' && <Cookies config={config} />}
         </div>
-        <div className="legal-foot">Last updated: {LEGAL_LAST_UPDATED}</div>
+        {config.lastUpdated && <div className="legal-foot">Last updated: {config.lastUpdated}</div>}
       </div>
     </div>
   );
