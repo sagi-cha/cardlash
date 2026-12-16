@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefCallback } from 'react';
 import { CARDS, wardTotal } from '../shared/cards';
-import { ASIDE_DEFAULTS, asideHolderSeat } from '../shared/view';
+import { ASIDE_DEFAULTS, asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat } from '../shared/view';
 import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
 import { buildCardEl } from './cardDom';
 import { CardView, SvgDefs } from './cards';
-import { forecastQueue } from './forecast';
+import { forecastQueue, forecastStateFromSnapshot } from './forecast';
+import { previewQueueResolution } from '../shared/engine';
 import { ASIDE_W, QUEUE_W, denyCard, handFan, pointInRect, pointerToStage, rectInStage } from './fx';
 import { formatLog, LogIcon } from './log';
 import type { ConnectionStatus } from './net';
@@ -21,6 +22,7 @@ interface MatchProps {
   onPlace: (uid: string) => boolean;
   onUnplace: (uid: string) => void;
   onMoveQueued: (uid: string, toIndex: number) => void;
+  onMulligan?: (cardUids: string[]) => void;
   onEndTurn: () => void;
   onSurrender: () => void;
   onLeave: () => void;
@@ -75,7 +77,7 @@ function PlayerHudBlock({
   // themselves on the mat, not as chips next to the name.
   const shieldTotal = wardTotal(view.wards);
   // The track represents hp + shield once shield would overflow maxHp, so both
-  // segments stay visible (e.g. 30 HP + 10 shield on a 50 max-HP pool).
+  // segments stay visible (e.g. 30 HP + 10 shield on an 80 max-HP pool).
   const barMax = Math.max(view.maxHp, view.hp + shieldTotal);
   return (
     <>
@@ -178,6 +180,7 @@ export function Match({
   onPlace,
   onUnplace,
   onMoveQueued,
+  onMulligan,
   onEndTurn,
   onSurrender,
   onLeave,
@@ -201,6 +204,9 @@ export function Match({
     }
   });
   const [enlargedUid, setEnlargedUid] = useState<string | null>(null);
+  const [targetPreviewUid, setTargetPreviewUid] = useState<string | null>(null);
+  const [discardMode, setDiscardMode] = useState(false);
+  const [selectedDiscardUids, setSelectedDiscardUids] = useState<string[]>([]);
   const toggleEnlarged = (uid: string) =>
     setEnlargedUid(prev => (prev === uid ? null : uid));
   const toggleLog = () => {
@@ -220,17 +226,25 @@ export function Match({
   // plus MY queued asides (visible only to me until they resolve; the opponent
   // sees queued cards as backs on the mat).
   type SideItem = { uid: string; cardId: CardId; amount: number; rounds: number; queued: boolean; mine: boolean };
-  const queuedAsideItem = (c: { uid: string; cardId: CardId }, mine: boolean): SideItem => {
-    const d = ASIDE_DEFAULTS[c.cardId] ?? { amount: 0, rounds: 0 };
+  const queuedAsideItem = (c: { uid: string; cardId: CardId }, index: number, mine: boolean): SideItem => {
+    const effect = queuedAsideEffect(myView.queued, index, myView.lastAside);
+    const d = effect ?? ASIDE_DEFAULTS[c.cardId] ?? { amount: 0, rounds: 0 };
     return { uid: c.uid, cardId: c.cardId, amount: d.amount, rounds: d.rounds, queued: true, mine };
   };
+  const myQueuedAsides = myView.queued
+    .map((c, index) => ({ c, index }))
+    .filter(({ c }) => CARDS[c.cardId].type === 'aside');
   const foeSideItems: SideItem[] = [
     ...foeView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: false })),
-    ...myView.queued.filter(c => CARDS[c.cardId].type === 'aside' && asideHolderSeat(c.cardId, me) === foeSeat).map(c => queuedAsideItem(c, true)),
+    ...myQueuedAsides
+      .filter(({ index }) => queuedAsideHolderSeat(myView.queued, index, me, myView.lastAside) === foeSeat)
+      .map(({ c, index }) => queuedAsideItem(c, index, true)),
   ];
   const selfSideItems: SideItem[] = [
     ...myView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: true })),
-    ...myView.queued.filter(c => CARDS[c.cardId].type === 'aside' && asideHolderSeat(c.cardId, me) === me).map(c => queuedAsideItem(c, true)),
+    ...myQueuedAsides
+      .filter(({ index }) => queuedAsideHolderSeat(myView.queued, index, me, myView.lastAside) === me)
+      .map(({ c, index }) => queuedAsideItem(c, index, true)),
   ];
   const setPeeking = (uid: string, on: boolean) =>
     setEnlargedUid(prev => {
@@ -247,7 +261,7 @@ export function Match({
   const renderSideItems = (items: SideItem[], side: 'foe' | 'self') =>
     items.map((item, i) => (
       <div
-        className={`aside-wrap${enlargedUid === item.uid ? ' is-peeking' : ''}`}
+        className={`aside-wrap${enlargedUid === item.uid ? ' is-peeking' : ''}${targetAsideUids.has(item.uid) ? ' is-target-highlight' : ''}`}
         key={item.uid}
         style={
           {
@@ -272,6 +286,8 @@ export function Match({
               : `${CARDS[item.cardId].name} aside, ${item.rounds} rounds left`
           }
           onPointerDown={item.queued && item.mine ? beginPointerDrag('aside', item.uid, item.cardId) : undefined}
+          onPointerEnter={() => { setPeeking(item.uid, true); if (item.queued && item.mine) setTargetPreviewUid(item.uid); }}
+          onPointerLeave={() => { setPeeking(item.uid, false); setTargetPreviewUid(prev => (prev === item.uid ? null : prev)); }}
           onClick={() => {
             if (item.queued && item.mine) {
               if (suppressClickRef.current) {
@@ -303,6 +319,106 @@ export function Match({
   // healing as a gain segment.
   const forecast = !over && myView.queued.length > 0 ? forecastQueue(snapshot) : null;
 
+  /** Ward/aside uids the inspected card will affect at its position in the queue. */
+  type TargetPreview =
+    | { kind: 'wards'; uids: string[]; text: string }
+    | { kind: 'aside'; side: 'self' | 'foe'; uids: string[]; text: string }
+    | { kind: 'none'; text: string };
+
+  const targetPreviewFor = (cardId: CardId, queueIndex: number | null): TargetPreview | null => {
+    const queue = queueIndex == null ? [...myView.queued, { uid: '__hand__', cardId }] : myView.queued;
+    const index = queueIndex == null ? myView.queued.length : queueIndex;
+    const prefix = myView.queued.slice(0, index);
+    const preview = forecastStateFromSnapshot(snapshot, me);
+    preview.players[me].queued = prefix.map(c => ({ ...c }));
+    const prefixState = previewQueueResolution(preview, me).state;
+    const selfNow = prefixState.players[me].wards;
+    const foeNow = prefixState.players[foeSeat].wards;
+
+    switch (cardId) {
+      case 'pilfer': {
+        const ward = foeNow[0];
+        return { kind: 'wards', uids: ward ? [ward.uid] : [], text: ward ? `Will steal ${foeView.name}'s ${CARDS[ward.cardId].name} ward (${ward.hp} Block).` : `No enemy ward to steal.` };
+      }
+      case 'mirrorward': {
+        const ward = selfNow[selfNow.length - 1];
+        return { kind: 'wards', uids: ward ? [ward.uid] : [], text: ward ? `Will duplicate your newest ward: ${CARDS[ward.cardId].name} (${ward.hp} Block).` : `No ward to duplicate.` };
+      }
+      case 'cleave': {
+        const ward = foeNow[0];
+        return { kind: 'wards', uids: ward ? [ward.uid] : [], text: ward ? `After damage, will shatter ${foeView.name}'s oldest ward: ${CARDS[ward.cardId].name}.` : `No enemy ward to shatter.` };
+      }
+      case 'ruin': {
+        return { kind: 'wards', uids: foeNow.map(w => w.uid), text: foeNow.length ? `After damage, will shatter all ${foeNow.length} enemy ward${foeNow.length === 1 ? '' : 's'}.` : `No enemy wards to shatter.` };
+      }
+      case 'venom':
+      case 'regrowth':
+      case 'embercurse':
+      case 'thornbond':
+      case 'warbanner':
+      case 'echo': {
+        const effect = queuedAsideEffect(queue, index, myView.lastAside);
+        if (!effect) return { kind: 'none', text: `Echo has no previous aside effect to repeat.` };
+        const side: 'self' | 'foe' = effect.onTarget ? 'foe' : 'self';
+        const who = effect.onTarget ? foeView.name : 'you';
+        const uids = cardId === 'echo'
+          ? [
+              ...(effect.onTarget ? foeView.asides : myView.asides).filter(a => a.kind === effect.kind).map(a => a.uid),
+              ...myView.queued
+                .map((c, i) => ({ c, i }))
+                .filter(({ c, i }) => i < index && CARDS[c.cardId].type === 'aside'
+                  && queuedAsideHolderSeat(myView.queued, i, me, myView.lastAside) === (effect.onTarget ? foeSeat : me)
+                  && queuedAsideEffect(myView.queued, i, myView.lastAside)?.kind === effect.kind)
+                .map(({ c }) => c.uid),
+            ]
+          : [];
+        return { kind: 'aside', side, uids, text: `${cardId === 'echo' ? 'Echo repeats ' : ''}${asideKindLabel(effect.kind)} will be placed beside ${who} (${effect.amount} for ${effect.rounds} rounds).` };
+      }
+      default:
+        return null;
+    }
+  };
+
+  const activeTargetPreview = targetPreviewUid
+    ? (() => {
+        const inHand = myView.hand.find(c => c.uid === targetPreviewUid);
+        if (inHand) return targetPreviewFor(inHand.cardId, null);
+        const qi = myView.queued.findIndex(c => c.uid === targetPreviewUid);
+        return qi >= 0 ? targetPreviewFor(myView.queued[qi]!.cardId, qi) : null;
+      })()
+    : null;
+
+  const targetWardUids = new Set((activeTargetPreview?.kind === 'wards' ? activeTargetPreview.uids : []));
+  const targetAsideUids = new Set((activeTargetPreview?.kind === 'aside' ? activeTargetPreview.uids : []));
+  const handTargetProps = (uid: string) => ({
+    onPointerEnter: () => setTargetPreviewUid(uid),
+    onPointerLeave: () => setTargetPreviewUid(prev => (prev === uid ? null : prev)),
+    onFocus: () => setTargetPreviewUid(uid),
+    onBlur: () => setTargetPreviewUid(prev => (prev === uid ? null : prev)),
+  });
+
+  const discardSelected = selectedDiscardUids.filter(uid => myView.hand.some(c => c.uid === uid));
+  const canDiscard = canAct && myView.mulligansLeft > 0 && !!onMulligan;
+  const toggleDiscardSelection = (uid: string) => {
+    setSelectedDiscardUids(prev => (prev.includes(uid) ? prev.filter(u => u !== uid) : [...prev, uid]));
+  };
+  const confirmDiscard = () => {
+    if (discardSelected.length === 0) return;
+    onMulligan?.(discardSelected);
+    setDiscardMode(false);
+    setSelectedDiscardUids([]);
+  };
+  const cancelDiscard = () => {
+    setDiscardMode(false);
+    setSelectedDiscardUids([]);
+  };
+
+  const wardClass = (prefix: string, uid: string) =>
+    `${prefix}ward-card${enlargedUid === uid ? ' is-enlarged' : ''}${targetWardUids.has(uid) ? ' is-target-highlight' : ''}`;
+
+  const asideTargetClass = (side: 'self' | 'foe') =>
+    activeTargetPreview?.kind === 'aside' && activeTargetPreview.side === side ? ' is-target-side' : '';
+
   /** Balatro-style pointer dragging: hand -> mat places, queue -> hand unplaces, queue sideways reorders. */
   const beginPointerDrag =
     (kind: 'hand' | 'queue' | 'aside', uid: string, cardId: CardId) =>
@@ -310,6 +426,7 @@ export function Match({
       const stage = dom.stage;
       const fly = dom.fly;
       if (!canAct || !stage || !fly) return;
+      setTargetPreviewUid(uid);
       const sourceEl = event.currentTarget;
       const startPt = pointerToStage(stage, event.clientX, event.clientY);
       const srcRect = rectInStage(stage, sourceEl);
@@ -339,6 +456,7 @@ export function Match({
         window.removeEventListener('pointercancel', onUp);
         clone?.remove();
         sourceEl.style.opacity = '';
+        setTargetPreviewUid(prev => (prev === uid ? null : prev));
         if (!moved) return; // plain click handles placement/unplace via onClick
         suppressClickRef.current = true;
         const pt = pointerToStage(stage, ev.clientX, ev.clientY);
@@ -420,6 +538,14 @@ export function Match({
     const id = window.setInterval(tick, 150);
     return () => window.clearInterval(id);
   }, [dom, snapshot, over, me]);
+
+  useEffect(() => {
+    if (!myTurn) {
+      setDiscardMode(false);
+      setSelectedDiscardUids([]);
+      setTargetPreviewUid(null);
+    }
+  }, [myTurn]);
 
   // 'E' ends the turn, like the prototype.
   useEffect(() => {
@@ -643,7 +769,7 @@ export function Match({
             </aside>
 
             <div className="table">
-              <div className="aside-side aside-side--foe" ref={setRef<'foeAsides'>('foeAsides')}>
+              <div className={`aside-side aside-side--foe${asideTargetClass('foe')}`} ref={setRef<'foeAsides'>('foeAsides')}>
                 {renderSideItems(foeSideItems, 'foe')}
               </div>
               <div className="zone zone--foe">
@@ -652,11 +778,11 @@ export function Match({
                     <CardView
                       key={w.uid}
                       cardId={w.cardId}
-                      className={`ward-card${enlargedUid === w.uid ? ' is-enlarged' : ''}`}
+                      className={wardClass('', w.uid)}
                       wardUid={w.uid}
                       pillValue={w.hp}
                       cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
-                      label={`${CARDS[w.cardId].name} ward, ${w.hp} block — click to enlarge`}
+                      label={`${CARDS[w.cardId].name} ward, ${w.hp} block — click to enlarge${targetWardUids.has(w.uid) ? '; targeted by inspected card' : ''}`}
                       onClick={() => toggleEnlarged(w.uid)}
                     />
                   ))}
@@ -672,11 +798,12 @@ export function Match({
                           <CardView
                             key={c.uid}
                             cardId={c.cardId}
-                            className="queue-card"
+                            className={`queue-card${targetPreviewUid === c.uid ? ' is-target-source' : ''}`}
                             uid={c.uid}
                             style={{ '--card-w': `${QUEUE_W}px`, zIndex: i + 1 } as CSSProperties}
                             label={`${CARDS[c.cardId].name} placed — tap to take back, drag sideways to reorder`}
                             onPointerDown={beginPointerDrag('queue', c.uid, c.cardId)}
+                            {...handTargetProps(c.uid)}
                             onClick={() => {
                               if (suppressClickRef.current) {
                                 suppressClickRef.current = false;
@@ -692,7 +819,7 @@ export function Match({
                   </div>
                 ) : null}
               </div>
-              <div className="aside-side aside-side--self" ref={setRef<'selfAsides'>('selfAsides')}>
+              <div className={`aside-side aside-side--self${asideTargetClass('self')}`} ref={setRef<'selfAsides'>('selfAsides')}>
                 {renderSideItems(selfSideItems, 'self')}
               </div>
               {peekItem && (
@@ -715,7 +842,7 @@ export function Match({
                     <CardView
                       key={w.uid}
                       cardId={w.cardId}
-                      className={`ward-card${enlargedUid === w.uid ? ' is-enlarged' : ''}`}
+                      className={wardClass('', w.uid)}
                       wardUid={w.uid}
                       pillValue={w.hp}
                       cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
@@ -764,21 +891,27 @@ export function Match({
                 const def = CARDS[inst.cardId];
                 const unaffordable = def.cost > myView.energy;
                 const fan = handFan(i, myView.hand.length);
+                const discardSelectedCard = selectedDiscardUids.includes(inst.uid);
                 return (
                   <CardView
                     key={inst.uid}
                     cardId={inst.cardId}
-                    className={`hand-card${unaffordable ? ' is-unaffordable' : ''}`}
+                    className={`hand-card${unaffordable && !discardMode ? ' is-unaffordable' : ''}${discardMode && discardSelectedCard ? ' is-discard-selected' : ''}${discardMode ? ' is-discard-armed' : ''}${targetPreviewUid === inst.uid ? ' is-target-source' : ''}`}
                     uid={inst.uid}
                     style={{ transform: `rotate(${fan.ang}deg) translateY(${fan.y}px)`, zIndex: i + 1 }}
-                    label={`Place ${def.name} (${def.cost} energy)`}
-                    onPointerDown={beginPointerDrag('hand', inst.uid, inst.cardId)}
+                    label={discardMode ? `${discardSelectedCard ? 'Selected for discard' : 'Select for discard'}: ${def.name}` : `Place ${def.name} (${def.cost} energy)`}
+                    onPointerDown={discardMode ? undefined : beginPointerDrag('hand', inst.uid, inst.cardId)}
+                    {...handTargetProps(inst.uid)}
                     onClick={e => {
                       if (suppressClickRef.current) {
                         suppressClickRef.current = false;
                         return;
                       }
                       if (!canAct) return;
+                      if (discardMode) {
+                        toggleDiscardSelection(inst.uid);
+                        return;
+                      }
                       if (unaffordable) {
                         denyCard(e.currentTarget, dom.selfMana);
                         return;
@@ -796,6 +929,31 @@ export function Match({
             </div>
 
             <div className="bottom-right">
+              {myTurn && !over && (
+                <div className="discard-actions" aria-label="Hand discard">
+                  {!discardMode ? (
+                    <button
+                      className="discard-btn"
+                      type="button"
+                      disabled={!canDiscard}
+                      onClick={() => { setDiscardMode(true); setSelectedDiscardUids([]); }}
+                      title={myView.mulligansLeft === 0 ? 'No discards left this match' : 'Discard any number of cards from your hand and redraw them (uses 1 of your 2 match discards)'}
+                    >
+                      DISCARD ({myView.mulligansLeft} LEFT)
+                    </button>
+                  ) : (
+                    <div className="discard-confirm">
+                      <span className="discard-hint">Select cards, then confirm ({discardSelected.length} selected)</span>
+                      <button className="discard-btn discard-btn--confirm" type="button" disabled={!canAct || discardSelected.length === 0} onClick={confirmDiscard}>
+                        DISCARD {discardSelected.length || ''} &amp; DRAW
+                      </button>
+                      <button className="discard-btn discard-btn--cancel" type="button" disabled={!canAct} onClick={cancelDiscard}>
+                        CANCEL
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="pile" title="Draw pile (shuffles your discard when empty)">
                 <svg width="44" height="54" viewBox="0 0 44 54" fill="none" aria-hidden="true">
                   <rect x="9" y="3" width="28" height="40" rx="4" stroke="#6f7aa3" strokeWidth="1.8" fill="#1a1e36" />
@@ -830,6 +988,12 @@ export function Match({
             <div className="match-banner" role="status">
               {foeView.name} disconnected — waiting for them to reconnect
               {graceSeconds != null ? ` (${graceSeconds}s left)` : ''}…
+            </div>
+          )}
+
+          {activeTargetPreview && (
+            <div className={`target-banner target-banner--${activeTargetPreview.kind}`} role="status">
+              {activeTargetPreview.text}
             </div>
           )}
 

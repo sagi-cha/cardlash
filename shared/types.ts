@@ -65,6 +65,9 @@ export interface PlayerState {
   discard: CardInstance[];
   wards: Ward[];
   turnPlays: CardId[];
+
+  /** Mulligan/discards remaining for the whole match (never refills). */
+  mulligansLeft: number;
 }
 
 export type LogEntry =
@@ -133,6 +136,7 @@ export type GameEvent =
   | { type: 'vulnRemoved'; player: PlayerIndex; amount: number }
   | { type: 'asideTicked'; player: PlayerIndex; kind: AsideKind; amount: number; roundsLeft: number; hpAfter: number; lethal: boolean }
   | { type: 'handDiscarded'; player: PlayerIndex; count: number }
+  | { type: 'handMulliganed'; player: PlayerIndex; cards: CardInstance[]; drawn: number }
   | { type: 'vulnTicked'; player: PlayerIndex; from: number; to: number }
   | { type: 'turnStart'; player: PlayerIndex; turn: number }
   | { type: 'shuffle'; player: PlayerIndex; count: number }
@@ -143,6 +147,7 @@ export type GameAction =
   | { type: 'placeCard'; side: PlayerIndex; cardUid: string }
   | { type: 'unplaceCard'; side: PlayerIndex; cardUid: string }
   | { type: 'moveQueued'; side: PlayerIndex; cardUid: string; toIndex: number }
+  | { type: 'mulliganHand'; side: PlayerIndex; cardUids: string[] }
   | { type: 'endTurn'; side: PlayerIndex }
   | { type: 'surrender'; side: PlayerIndex }
   | { type: 'forfeit'; side: PlayerIndex };
@@ -153,6 +158,7 @@ export type RuleErrorCode =
   | 'CARD_NOT_IN_HAND'
   | 'CARD_NOT_IN_QUEUE'
   | 'NOT_ENOUGH_ENERGY'
+  | 'NO_MULLIGANS_LEFT'
   | 'BAD_ACTION';
 
 export type ActionResult =
@@ -190,6 +196,9 @@ export interface PlayerView {
   drawCount: number;
   discardCount: number;
   wards: Ward[];
+
+  /** Mulligans remaining for this player across the whole match (own seat only). */
+  mulligansLeft: number;
 }
 
 export interface GameSnapshot {

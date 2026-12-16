@@ -1,5 +1,5 @@
 import { CARDS } from '../shared/cards';
-import { asideHolderSeat } from '../shared/view';
+import { asideHolderSeat, queuedAsideHolderSeat } from '../shared/view';
 import type { CardInstance, GameEvent, GameSnapshot, PlayerIndex } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
 import {
@@ -120,14 +120,25 @@ function asideSlotPoint(dom: ArenaDom, side: Side, idx: number): Point {
 
 /** Cards currently lying in a side column: resolved asides there plus queued asides targeting that side. */
 function sideItemCount(shown: GameSnapshot, rowSeat: PlayerIndex): number {
-  const other = rowSeat === 0 ? 1 : 0;
-  const queuedHere =
-    shown.players[rowSeat].queuedAsides.filter(a => asideHolderSeat(a.cardId, rowSeat) === rowSeat).length +
-    shown.players[other].queuedAsides.filter(a => asideHolderSeat(a.cardId, other) === rowSeat).length;
+  // Only the viewer's own queued asides are visible; the foe's are backs.
+  const viewer = shown.you;
+  const queued = shown.players[viewer].queued;
+  const queuedHere = queued.filter(
+    (c, i) =>
+      CARDS[c.cardId].type === 'aside' &&
+      queuedAsideHolderSeat(queued, i, viewer, shown.players[viewer].lastAside) === rowSeat,
+  ).length;
   return shown.players[rowSeat].asides.length + queuedHere;
 }
 
-function asideSeatFor(card: CardInstance, player: PlayerIndex): PlayerIndex {
+function asideSeatFor(card: CardInstance, player: PlayerIndex, shown?: GameSnapshot): PlayerIndex {
+  if (card.cardId === 'echo' && shown) {
+    const queued = shown.players[player].queued;
+    const idx = queued.findIndex(c => c.uid === card.uid);
+    if (idx >= 0) return queuedAsideHolderSeat(queued, idx, player, shown.players[player].lastAside);
+    const last = shown.players[player].lastAside;
+    if (last) return last.onTarget ? (player === 0 ? 1 : 0) : player;
+  }
   return asideHolderSeat(card.cardId, player);
 }
 
@@ -168,13 +179,15 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
   const resolvedCount = new Map<PlayerIndex, number>();
   const asidePlacedCount = new Map<PlayerIndex, number>();
 
-  for (const ev of events) {
+  for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
+    const ev = events[eventIndex]!;
     switch (ev.type) {
       case 'cardQueued': {
         const isMe = ev.player === me;
         if (CARDS[ev.card.cardId].type === 'aside' && isMe) {
-          // Aside cards lay face-up on the side of the mat from the moment they are placed.
-          const rowSeat = asideSeatFor(ev.card, ev.player);
+          // Aside cards lay face-up on the side of the mat from the moment they are placed (owner only).
+          const queued = [...shown.players[ev.player].queued, ev.card];
+          const rowSeat = queuedAsideHolderSeat(queued, queued.length - 1, ev.player, shown.players[ev.player].lastAside);
           const idx = sideItemCount(shown, rowSeat);
           const target = asideSlotPoint(dom, sideOf(ctx, rowSeat), idx);
           let src;
@@ -218,7 +231,7 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
       case 'cardUnqueued': {
         const isMe = ev.player === me;
         if (CARDS[ev.card.cardId].type === 'aside' && isMe) {
-          const rowSeat = asideSeatFor(ev.card, ev.player);
+          const rowSeat = asideSeatFor(ev.card, ev.player, shown);
           const side = sideOf(ctx, rowSeat);
           const srcEl = asideEl(dom, side, ev.card.uid);
           const srcC = srcEl ? centerOf(stage, srcEl) : asideSlotPoint(dom, side, 0);
@@ -262,6 +275,17 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
         await sleep(90);
         break;
 
+      case 'handMulliganed': {
+        if (ev.player === me) {
+          for (const card of ev.cards) {
+            const el = handCardEl(dom, card.uid);
+            if (el) el.style.display = 'none';
+          }
+        }
+        await sleep(180);
+        break;
+      }
+
       case 'cardPlayed': {
         const side = sideOf(ctx, ev.player);
         const targetSeat = otherSeat(ev.player);
@@ -291,7 +315,15 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
         if (ev.cardType === 'aside') {
           // The card has been lying on the side since placement; activation is a short
           // settle-in hop from its side slot (no shatter, no trip through the field).
-          const rowSeat = asideSeatFor(ev.card, ev.player);
+          let rowSeat = asideSeatFor(ev.card, ev.player, shown);
+          if (ev.card.cardId === 'echo' && !isMe) {
+            // Opponent's queued identities are hidden; the asidePlaced event that follows
+            // carries the actual holder seat for an echoed aside.
+            const placed = events.slice(eventIndex + 1).find(
+              e => e.type === 'asidePlaced' && e.source === ev.player && e.aside.cardId === 'echo',
+            );
+            if (placed?.type === 'asidePlaced') rowSeat = placed.player;
+          }
           const idx = asidePlacedCount.get(rowSeat) ?? 0;
           asidePlacedCount.set(rowSeat, idx + 1);
           const target = asideSlotPoint(dom, sideOf(ctx, rowSeat), idx);
@@ -570,6 +602,9 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
 export async function playAdopted(ctx: FxContext, events: readonly GameEvent[], initial: boolean): Promise<void> {
   const { dom, me } = ctx;
   if (!dom.stage || !dom.playerHand) return;
+  // A redrawn card can reuse a uid hidden during a mulligan animation; make
+  // sure every hand node is visible again before dealing in.
+  for (const el of [...dom.playerHand.children]) (el as HTMLElement).style.display = '';
   const drewMine = events.some(ev => ev.type === 'draw' && ev.player === me && ev.count > 0);
   if ((drewMine || initial) && !reducedMotion()) {
     await dealHandIn(dom.playerHand);

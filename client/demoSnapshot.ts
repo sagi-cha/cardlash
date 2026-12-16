@@ -18,10 +18,10 @@ import type { CardId } from '../shared/types';
 function view(partial: Partial<PlayerView>): PlayerView {
   return {
     name: '?',
-    hp: 50,
-    maxHp: 50,
-    energy: 3,
-    maxEnergy: 3,
+    hp: 80,
+    maxHp: 80,
+    energy: 4,
+    maxEnergy: 4,
     strength: 0,
     vuln: 0,
     weak: 0,
@@ -36,6 +36,7 @@ function view(partial: Partial<PlayerView>): PlayerView {
     drawCount: 20,
     discardCount: 4,
     wards: [],
+    mulligansLeft: 2,
     ...partial,
   };
 }
@@ -74,8 +75,9 @@ function scenario1(): GameSnapshot {
       inst('d3', 'venomstrike'),
       inst('d4', 'sunder'),
       inst('d5', 'hearthfire'),
+      inst('d6', 'cleave'),
     ],
-    handCount: 5,
+    handCount: 6,
     queued: [{ uid: 'd3', cardId: 'venomstrike' }],
     queuedCount: 1,
     asides: [

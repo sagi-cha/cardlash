@@ -1,5 +1,5 @@
 import { CARDS } from './cards';
-import type { CardId, GameEvent, GameSnapshot, GameState, PlayerIndex, PlayerState, PlayerView } from './types';
+import type { AsideKind, CardId, GameEvent, GameSnapshot, GameState, PlayerIndex, PlayerState, PlayerView } from './types';
 
 export interface SnapshotMeta {
   seq: number;
@@ -30,11 +30,12 @@ function toPlayerView(p: PlayerState, own: boolean): PlayerView {
     queued: own ? p.queued.map(c => ({ uid: c.uid, cardId: c.cardId })) : [],
     queuedCount: p.queued.length,
     queuedAsides: own ? p.queued.filter(c => CARDS[c.cardId].type === 'aside').map(c => ({ uid: c.uid, cardId: c.cardId })) : [],
-    lastAside: own && p.lastAside ? { ...p.lastAside } : null,
+    lastAside: p.lastAside ? { ...p.lastAside } : null,
     asides: p.asides.map(a => ({ ...a })),
     drawCount: p.draw.length,
     discardCount: p.discard.length,
     wards: p.wards.map(w => ({ ...w })),
+    mulligansLeft: own ? p.mulligansLeft : 0,
   };
 }
 
@@ -66,6 +67,10 @@ export function redactEventsFor(events: readonly GameEvent[], viewer: PlayerInde
     if (ev.type === 'draw' && ev.player !== viewer) {
       return { type: 'draw', player: ev.player, count: ev.count };
     }
+    if (ev.type === 'handMulliganed' && ev.player !== viewer) {
+      return { type: 'handMulliganed', player: ev.player, cards: [], drawn: ev.drawn };
+    }
+
     if ((ev.type === 'cardQueued' || ev.type === 'cardUnqueued') && ev.player !== viewer) {
       // The opponent sees a card back fly to/from the mat, never which card it is. The uid is
       // retained (it carries no identity) so the back can be keyed during the animation.
@@ -92,3 +97,69 @@ export const ASIDE_DEFAULTS: Record<string, { amount: number; rounds: number }> 
   warbanner: { amount: 1, rounds: 2 },
   echo: { amount: 0, rounds: 0 },
 };
+
+export type EffectiveLastAside = PlayerState['lastAside'];
+
+export interface AsideEffect {
+  kind: AsideKind;
+  amount: number;
+  rounds: number;
+  onTarget: boolean;
+}
+
+function asideEffectForCard(cardId: CardId): AsideEffect | null {
+  switch (cardId) {
+    case 'venom': return { kind: 'poisonTarget', amount: 2, rounds: 2, onTarget: true };
+    case 'regrowth': return { kind: 'healSelf', amount: 2, rounds: 3, onTarget: false };
+    case 'venomstrike': return { kind: 'poisonTarget', amount: 3, rounds: 2, onTarget: true };
+    case 'doomstrike': return { kind: 'curseTarget', amount: 3, rounds: 2, onTarget: true };
+    case 'embercurse': return { kind: 'curseSelf', amount: 2, rounds: 3, onTarget: false };
+    case 'thornbond': return { kind: 'thornsSelf', amount: 1, rounds: 3, onTarget: false };
+    case 'warbanner': return { kind: 'strengthSelf', amount: 1, rounds: 2, onTarget: false };
+    default: return null;
+  }
+}
+
+/**
+ * Effective aside effect the queued card at `index` will leave, simulating the
+ * queue left-to-right (Echo repeats the latest effect at its point in the queue).
+ */
+export function queuedAsideEffect(
+  queued: readonly { cardId: CardId }[],
+  index: number,
+  lastAside: EffectiveLastAside,
+): AsideEffect | null {
+  const card = queued[index];
+  if (!card) return null;
+  let effective: AsideEffect | null = lastAside ? { ...lastAside } : null;
+  for (let i = 0; i <= index; i++) {
+    const id = queued[i]!.cardId;
+    if (id === 'echo') continue; // repeats `effective`; leaves it unchanged
+    const next = asideEffectForCard(id);
+    if (next) effective = next;
+  }
+  return card.cardId === 'echo' ? effective : asideEffectForCard(card.cardId);
+}
+
+/** Holder seat for a queued aside at `index`, resolved from its actual effect (Echo included). */
+export function queuedAsideHolderSeat(
+  queued: readonly { cardId: CardId }[],
+  index: number,
+  owner: PlayerIndex,
+  lastAside: EffectiveLastAside,
+): PlayerIndex {
+  const effect = queuedAsideEffect(queued, index, lastAside);
+  if (!effect) return asideHolderSeat(queued[index]?.cardId ?? 'venom', owner);
+  return effect.onTarget ? (owner === 0 ? 1 : 0) : owner;
+}
+
+export function asideKindLabel(kind: AsideKind): string {
+  switch (kind) {
+    case 'poisonTarget': return 'Poison';
+    case 'curseTarget': return 'Curse';
+    case 'curseSelf': return 'Ember Curse';
+    case 'healSelf': return 'Regrowth';
+    case 'thornsSelf': return 'Thornbond';
+    case 'strengthSelf': return 'War Banner';
+  }
+}

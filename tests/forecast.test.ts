@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CARDS, HAND_SIZE } from '../shared/cards';
+import { CARDS, HAND_SIZE, MAX_HP } from '../shared/cards';
 import { forecastQueue, forecastStateFromSnapshot } from '../client/forecast';
 import { applyAction, createMatch, previewQueueResolution } from '../shared/engine';
 import { toSnapshot } from '../shared/view';
@@ -143,7 +143,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     expect(fc.selfLoss).toBe(3); // Bloodletting self-damage
     expect(fc.selfHpAfter).toBe(37);
     expect(fc.hpLoss).toBe(6); // Strike
-    expect(fc.foeHpAfter).toBe(44);
+    expect(fc.foeHpAfter).toBe(MAX_HP - 6);
 
     let s2 = createMatch({ seed: 42, names: ['A', 'B'] });
     s2.players[0].hp = 40;
