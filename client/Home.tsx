@@ -451,6 +451,9 @@ function AuthPanel({ onAuthChanged }: { onAuthChanged: () => void }) {
           : await authClient.signUp.email({ email, password, name: displayName.trim() });
       if (result.error) {
         setMessage(result.error.message ?? 'Authentication failed.');
+      } else if (mode === 'signup') {
+        setPassword('');
+        setMessage('Account created. Check your email for a verification link, then sign in.');
       } else {
         setPassword('');
         onAuthChanged();

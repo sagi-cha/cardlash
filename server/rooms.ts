@@ -26,6 +26,9 @@ export interface RoomManagerOptions {
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CLEANUP_EXTRA_MS = 10_000;
 const SEAT_INDEXES: readonly PlayerIndex[] = [0, 1];
+const WS_RATE_CAPACITY = 100;
+const WS_RATE_REFILL_PER_MS = 20 / 1000;
+const MAX_FAILED_JOINS = 10;
 
 interface Seat {
   token: string;
@@ -45,6 +48,9 @@ interface Conn {
   seat: PlayerIndex | null;
   userId: string | null;
   userName: string | null;
+  tokens: number;
+  lastRefill: number;
+  failedJoins: number;
 }
 
 interface QueueEntry {
@@ -179,6 +185,9 @@ export class RoomManager {
       seat: null,
       userId: user?.id ?? null,
       userName,
+      tokens: WS_RATE_CAPACITY,
+      lastRefill: Date.now(),
+      failedJoins: 0,
     };
     this.conns.set(conn.id, conn);
     ws.on('message', data => this.onRaw(conn, data));
@@ -221,6 +230,10 @@ export class RoomManager {
   /* ---------- incoming messages ---------- */
 
   private onRaw(conn: Conn, data: RawData): void {
+    if (!this.takeToken(conn)) {
+      this.sendError(conn, 'RATE_LIMITED', 'Too many messages. Slow down.');
+      return;
+    }
     const msg = parseClientMessage(rawToString(data));
     if (!msg) {
       this.sendError(conn, 'INVALID_MESSAGE', 'Unrecognized message.');
@@ -267,6 +280,29 @@ export class RoomManager {
         this.onPlayBot(conn);
         return;
     }
+  }
+
+  private takeToken(conn: Conn): boolean {
+    const now = Date.now();
+    conn.tokens = Math.min(WS_RATE_CAPACITY, conn.tokens + (now - conn.lastRefill) * WS_RATE_REFILL_PER_MS);
+    conn.lastRefill = now;
+    if (conn.tokens < 1) return false;
+    conn.tokens -= 1;
+    return true;
+  }
+
+  private failedJoin(conn: Conn, code: ErrorCode = 'ROOM_NOT_FOUND', message = 'No room with that code. Check the code and try again.'): void {
+    conn.failedJoins += 1;
+    if (conn.failedJoins >= MAX_FAILED_JOINS) {
+      this.sendError(conn, 'RATE_LIMITED', 'Too many failed room attempts.');
+      try {
+        conn.ws.close(4008, 'Too many failed join attempts');
+      } catch {
+        // already closed
+      }
+      return;
+    }
+    this.sendError(conn, code, message);
   }
 
   private onCreateRoom(conn: Conn, rawName: string): void {
@@ -323,7 +359,7 @@ export class RoomManager {
     const code = normalizeCode(rawCode);
     const room = this.rooms.get(code);
     if (!room) {
-      this.sendError(conn, 'ROOM_NOT_FOUND', 'No room with that code. Check the code and try again.');
+      this.failedJoin(conn);
       return;
     }
 
@@ -336,6 +372,7 @@ export class RoomManager {
       if (seatIndex !== undefined) {
         const seat = room.seats[seatIndex];
         if (!seat) return;
+        conn.failedJoins = 0;
         this.bindSeat(room, seatIndex, conn);
         this.send(conn, { type: 'session', code: room.code, you: seatIndex, token: seat.token, name: seat.name });
         if (room.status === 'waiting' || !room.state) {
@@ -351,7 +388,7 @@ export class RoomManager {
 
     // Otherwise join as the second seat of a room that is still waiting.
     if (room.status !== 'waiting' || room.seats[1] !== null) {
-      this.sendError(conn, 'ROOM_FULL', 'That room already has two duelists.');
+      this.failedJoin(conn, 'ROOM_FULL', 'That room already has two duelists.');
       return;
     }
     const name = conn.userId ? conn.userName || 'Player' : cleanName(rawName);
@@ -369,6 +406,7 @@ export class RoomManager {
       graceDeadline: null,
     };
     room.seats[1] = seat1;
+    conn.failedJoins = 0;
     this.bindSeat(room, 1, conn);
     this.send(conn, { type: 'session', code: room.code, you: 1, token: seat1.token, name: seat1.name });
     this.startMatch(room);

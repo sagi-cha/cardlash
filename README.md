@@ -17,8 +17,8 @@ against exactly one HP + ward pool.
 - **Target preview:** cards that steal/duplicate/shatter wards or copy an aside highlight the exact target on hover/focus/drag.
 - Rooms are invite-only by 5-character code; disconnects get a 60s reconnect grace period,
   then a forfeit.
-- **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Guests can
-  still play private room-code duels; accounts unlock matchmaking, stats and avatars.
+- **Accounts** (Better Auth, email + password) with secure httpOnly session cookies and email
+  verification. Guests can still play private room-code duels; accounts unlock matchmaking, stats and avatars.
 - **Lobby hub** with a full card library (all 30 cards and their effects), quick-match queue,
   leaderboards and profile.
 - **Quick-match queue** pairs authenticated players automatically into a live match.
@@ -76,6 +76,9 @@ queue, browse the card library, check leaderboards and upload a profile picture.
 | `DATA_DIR` | `./data` | SQLite database (`cardlash.db`) and generated auth secret. Mount a volume here in Docker. |
 | `BETTER_AUTH_URL` | inferred from request | Public origin of the deployment. Set it in production; `https://` also marks auth cookies `Secure`. |
 | `BETTER_AUTH_SECRET` | generated in `DATA_DIR/auth-secret` | Optional 32+ character secret override. |
+| `FORCE_HTTPS` | empty | Set to `1` to 301 plain HTTP requests to HTTPS. Requests with `X-Forwarded-Proto: http` are always redirected. |
+| `TRUSTED_PROXIES` | empty | Comma-separated proxy IPs/CIDRs used to resolve the client IP for rate limiting behind multiple proxies. |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | empty | Verification email delivery. Without `SMTP_HOST`, verification links are logged server-side. |
 | `LEGAL_ENTITY` | `Cardlash` | Operator / data controller name shown in the legal pages. |
 | `LEGAL_CONTACT_EMAIL` | empty | Contact email for privacy and legal requests. |
 | `LEGAL_ADDRESS` | empty | Optional postal address shown in the legal pages. |

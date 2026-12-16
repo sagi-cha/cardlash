@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.4.2',
+    date: '2026-12-16',
+    changes: [
+      'Security: redirect plain HTTP to HTTPS and send HSTS.',
+      'Security: require email verification for new accounts and rate-limit sign-up per IP.',
+      'Security: rate-limit WebSocket messages and disconnect after repeated failed room joins.',
+    ],
+  },
+  {
     version: '0.4.1',
     date: '2026-12-16',
     changes: [
