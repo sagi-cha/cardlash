@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { ROOM_CODE_LENGTH } from '../shared/cards';
+import type { LegalConfig } from '../shared/legal';
 import type { ClientMessage, ServerMessage } from '../shared/protocol';
 import type { GameEvent, GameSnapshot } from '../shared/types';
 import { createArenaDom, type ArenaDom } from './arenaDom';
@@ -54,6 +55,7 @@ export function App() {
   const [queue, setQueue] = useState<{ inQueue: boolean; waiting: number }>({ inQueue: false, waiting: 0 });
   const [surveyPrompt, setSurveyPrompt] = useState<{ mandatory: boolean } | null>(null);
   const [legalPage, setLegalPage] = useState<LegalPageId | null>(null);
+  const [legalConfig, setLegalConfig] = useState<LegalConfig | null>(null);
   const [cookieConsent, setCookieConsent] = useState<boolean>(() => {
     try {
       return localStorage.getItem('cardlash.cookieConsent') === 'accepted';
@@ -207,6 +209,19 @@ export function App() {
       setQueue({ inQueue: false, waiting: 0 });
     };
   }, [authUserId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/legal')
+      .then(res => (res.ok ? (res.json() as Promise<LegalConfig>) : null))
+      .then(data => {
+        if (!cancelled && data) setLegalConfig(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const checkSurvey = () => {
     if (!userRef.current) return;
@@ -450,7 +465,13 @@ export function App() {
     <>
       {content}
       {surveyPrompt && <SurveyModal mandatory={surveyPrompt.mandatory} onClose={() => setSurveyPrompt(null)} />}
-      {legalPage && <LegalPage page={legalPage} onClose={() => setLegalPage(null)} />}
+      {legalPage && (
+        <LegalPage
+          page={legalPage}
+          onClose={() => setLegalPage(null)}
+          config={legalConfig ?? { entity: '', contactEmail: '', address: '', jurisdiction: '', lastUpdated: '' }}
+        />
+      )}
       {!cookieConsent && <CookieBanner onAccept={acceptCookies} onOpenPolicy={() => setLegalPage('cookies')} />}
       {toast && (
         <div className="toast" role="alert">

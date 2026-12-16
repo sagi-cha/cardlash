@@ -11,6 +11,7 @@ import { WebSocketServer } from 'ws';
 import { createAuth, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
 import { openDatabase } from './db';
+import { getLegalConfig } from './legal';
 import { RoomManager, type RoomManagerOptions } from './rooms';
 import {
   avatarUrlFor,
@@ -30,7 +31,7 @@ export interface AppServerOptions extends RoomManagerOptions {
   dataDir?: string;
   /** Override the persisted auth secret (tests). */
   authSecret?: string;
-  /** Public origin for Better Auth (e.g. https://cardlash.example.com). */
+  /** Public origin for Better Auth. */
   baseURL?: string;
   /** Maximum accepted avatar upload size in bytes (default 5 MB). */
   maxAvatarUploadBytes?: number;
@@ -328,6 +329,15 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     const pathname = url.pathname;
     if (!pathname.startsWith('/api/')) return false;
     await ready;
+
+    if (pathname === '/api/legal') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      sendJson(res, 200, getLegalConfig());
+      return true;
+    }
 
     if (pathname === '/api/me') {
       if (req.method !== 'GET') {

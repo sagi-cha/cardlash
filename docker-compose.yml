@@ -10,8 +10,9 @@ services:
       STATIC_DIR: /app/dist/client
       DATA_DIR: /app/data
       NODE_ENV: production
-      # Set to your public origin (https://...) so auth cookies are marked Secure.
-      # BETTER_AUTH_URL: https://cardlash.example.com
+      # Set these in your deployment environment:
+      # BETTER_AUTH_URL, BETTER_AUTH_SECRET
+      # LEGAL_ENTITY, LEGAL_CONTACT_EMAIL, LEGAL_ADDRESS, LEGAL_JURISDICTION, LEGAL_LAST_UPDATED
     volumes:
       - cardlash-data:/app/data
     healthcheck:
