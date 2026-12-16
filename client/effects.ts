@@ -172,7 +172,7 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
     switch (ev.type) {
       case 'cardQueued': {
         const isMe = ev.player === me;
-        if (CARDS[ev.card.cardId].type === 'aside') {
+        if (CARDS[ev.card.cardId].type === 'aside' && isMe) {
           // Aside cards lay face-up on the side of the mat from the moment they are placed.
           const rowSeat = asideSeatFor(ev.card, ev.player);
           const idx = sideItemCount(shown, rowSeat);
@@ -217,7 +217,7 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
 
       case 'cardUnqueued': {
         const isMe = ev.player === me;
-        if (CARDS[ev.card.cardId].type === 'aside') {
+        if (CARDS[ev.card.cardId].type === 'aside' && isMe) {
           const rowSeat = asideSeatFor(ev.card, ev.player);
           const side = sideOf(ctx, rowSeat);
           const srcEl = asideEl(dom, side, ev.card.uid);
@@ -546,26 +546,6 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
           await sleep(240 + (cards.length - 1) * 28 + 20);
         } else {
           await sleep(120);
-        }
-        break;
-      }
-
-      case 'wardsExpired': {
-        const side = sideOf(ctx, ev.player);
-        const row = wardRow(dom, side);
-        if (row && ev.wards.length > 0) {
-          const cards = [...row.children].filter(el => (el as HTMLElement).style.display !== 'none');
-          floatText(dom.fx, 'EXPIRED', centerOf(stage, row), 'float--absorb', 780, -8);
-          cards.forEach((el, i) => {
-            el.animate(
-              [
-                { opacity: 1, translate: '0 0', filter: 'brightness(1) blur(0)' },
-                { opacity: 0, translate: '0 16px', filter: 'brightness(1.5) blur(4px)' },
-              ],
-              { duration: 360, delay: i * 60, easing: 'ease-in', fill: 'forwards' },
-            );
-          });
-          await sleep(360 + (cards.length - 1) * 60 + 20);
         }
         break;
       }

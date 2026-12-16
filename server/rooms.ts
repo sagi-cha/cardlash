@@ -40,6 +40,8 @@ interface Room {
   code: string;
   status: RoomStatus;
   seats: [Seat, Seat | null];
+  /** Rematch votes for the finished match (both seats must accept). */
+  rematch: [boolean, boolean];
   state: GameState | null;
   seq: number;
   turnTimer: NodeJS.Timeout | null;
@@ -97,6 +99,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return { type: 'surrender' };
     case 'leaveRoom':
       return { type: 'leaveRoom' };
+    case 'rematch':
+      return { type: 'rematch' };
     default:
       return null;
   }
@@ -187,6 +191,9 @@ export class RoomManager {
       case 'leaveRoom':
         this.onLeaveRoom(conn);
         return;
+      case 'rematch':
+        this.onRematch(conn);
+        return;
     }
   }
 
@@ -212,6 +219,7 @@ export class RoomManager {
       code,
       status: 'waiting',
       seats: [seat0, null],
+      rematch: [false, false],
       state: null,
       seq: 0,
       turnTimer: null,
@@ -351,8 +359,11 @@ export class RoomManager {
       this.maybeCleanup(room);
       return;
     }
-    // Match already over: just leave the finished room.
+    // Match already over: just leave the finished room. Clear any rematch
+    // vote from this seat so a later resume cannot inherit a stale acceptance.
+    room.rematch[seatIndex] = false;
     this.detachConn(conn);
+    this.broadcastRematchState(room);
     this.maybeCleanup(room);
   }
 
@@ -402,6 +413,35 @@ export class RoomManager {
     this.maybeCleanup(room);
   }
 
+  /* ---------- rematch ---------- */
+
+  private onRematch(conn: Conn): void {
+    const bound = this.binding(conn);
+    if (!bound) return;
+    const { room, seat } = bound;
+    if (room.status !== 'over' || !room.state) {
+      this.reject(conn, 'Rematch is only available after the duel ends.');
+      return;
+    }
+    if (room.rematch[seat]) return; // already voted
+    room.rematch[seat] = true;
+    const foe: PlayerIndex = seat === 0 ? 1 : 0;
+    if (room.rematch[foe] && room.seats[foe]?.conn) {
+      this.startMatch(room);
+      return;
+    }
+    this.broadcastRematchState(room);
+  }
+
+  private broadcastRematchState(room: Room): void {
+    for (const i of SEAT_INDEXES) {
+      const conn = room.seats[i]?.conn;
+      if (!conn) continue;
+      const foe: PlayerIndex = i === 0 ? 1 : 0;
+      this.send(conn, { type: 'rematchState', offered: room.rematch[i], accepted: room.rematch[foe] });
+    }
+  }
+
   /* ---------- match lifecycle ---------- */
 
   private startMatch(room: Room): void {
@@ -410,7 +450,14 @@ export class RoomManager {
     if (!seat0 || !seat1) return;
     room.state = createMatch({ seed: this.seed() >>> 0, names: [seat0.name, seat1.name] });
     room.status = 'playing';
-    room.seq = 1;
+    room.rematch = [false, false];
+    if (room.cleanupTimer) {
+      clearTimeout(room.cleanupTimer);
+      room.cleanupTimer = null;
+    }
+    // seq keeps increasing across a rematch (0 + 1 for the first match);
+    // clients adopt initial=true snapshots regardless of seq.
+    room.seq += 1;
     this.startTurnTimer(room);
     this.sendUpdate(room, 0, [], true);
     this.sendUpdate(room, 1, [], true);
@@ -448,6 +495,9 @@ export class RoomManager {
   private commit(room: Room, newState: GameState, events: GameEvent[]): void {
     const prevActive = room.state?.active;
     room.state = newState;
+    // Keep the room lifecycle in sync with the engine state (rematch and
+    // cleanup both key off room.status === 'over').
+    room.status = newState.status === 'over' ? 'over' : 'playing';
     room.seq += 1;
     if (newState.status !== 'playing') {
       this.clearTurnTimer(room);

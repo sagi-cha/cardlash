@@ -10,7 +10,8 @@ export type ClientMessage =
   | { type: 'moveQueued'; cardUid: string; toIndex: number }
   | { type: 'endTurn' }
   | { type: 'surrender' }
-  | { type: 'leaveRoom' };
+  | { type: 'leaveRoom' }
+  | { type: 'rematch' };
 
 export type ErrorCode =
   | 'ROOM_NOT_FOUND'
@@ -26,5 +27,6 @@ export type ServerMessage =
   | { type: 'waiting'; code: string; you: PlayerIndex }
   | { type: 'matchUpdate'; snapshot: GameSnapshot; events: GameEvent[]; initial: boolean }
   | { type: 'presence'; connected: [boolean, boolean]; graceDeadline: number | null }
+  | { type: 'rematchState'; offered: boolean; accepted: boolean }
   | { type: 'error'; code: ErrorCode; message: string }
   | { type: 'actionRejected'; code: ErrorCode; message: string };

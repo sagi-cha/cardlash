@@ -18,7 +18,7 @@ resolves against exactly one HP + block pool.
 | RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
 | Deck          | Fixed 30-card deck: one of each unique card (30-card pool). Deckbuilding is v2.                    |
 | Art           | CSS/SVG only. No image assets.                                                                  |
-| Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered/expired wards vanish). No "clash" zone. |
+| Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered wards vanish). No "clash" zone. |
 
 ## Layout
 
@@ -42,17 +42,16 @@ mockups/   standalone style explorations — not shipped
 
 - 50 HP, 3 energy, hand size 5, 30-card deck (one of each unique card);
   both players draw an opening hand of 5, seat 0 (host) acts first. At turn start the active player's hand is
-  topped up to 5 (so seat 1 draws nothing on their first turn), energy refills, and their surviving wards
-  expire back to discard.
+  topped up to 5 (so seat 1 draws nothing on their first turn), energy refills, and their wards persist until destroyed.
 - **Queued resolution (phase 2):** during your turn you place cards onto the mat queue (energy paid at placement;
-  drag to place/reorder, drag back to hand to unplace for a refund). Pressing End Turn resolves the queue
+  tap/drag to place, tap or drag back to hand to unplace for a refund, drag sideways to reorder). Pressing End Turn resolves the queue
   left-to-right in placement order, then the hand is discarded and the turn passes. The opponent sees queued
   cards as backs (count only, identities redacted) until they resolve.
 - **Aside cards:** Regrowth resolves into a persistent aside beside its owner (heals 2 at the owner's turn start
   for 3 rounds, then returns to discard). Venom resolves into a persistent aside beside its *victim* (2 damage,
   bypassing wards, at the victim's turn start for 2 rounds, then returns to its owner's discard) — poison kills
   before that turn's regrowth can heal. Aside cards are placed directly onto the side columns at the mat edges
-  during the placement phase (face-up to both players) and activate on End Turn; they lay there until they expire.
+  during the placement phase (face-up to their owner, a back to the opponent) and activate on End Turn; they lay there until they expire.
 - Turn timer: 120s per turn, started when the turn begins and **not** reset by placing/playing cards; on expiry
   the server auto-ends the turn (resolving any queued cards).
 - Reconnect grace period: 60s after a disconnect during a live match, then forfeit. Resuming requires the seat token
@@ -61,6 +60,7 @@ mockups/   standalone style explorations — not shipped
 - Draw pile order is hidden from both players (client sees only counts); the opponent's hand is sent as a count
   only, and `draw` events are redacted per viewer.
 - Match end reasons: `hp` (lethal damage), `surrender`, `forfeit`; overlay text differs per reason.
+- **Rematch:** after a duel ends, either player can offer a rematch; when both accept, a fresh match starts in the same room (no new code).
 
 ## Known issues
 

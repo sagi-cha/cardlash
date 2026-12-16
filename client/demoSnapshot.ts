@@ -31,6 +31,7 @@ function view(partial: Partial<PlayerView>): PlayerView {
     queued: [],
     queuedCount: 0,
     queuedAsides: [],
+    lastAside: null,
     asides: [],
     drawCount: 20,
     discardCount: 4,
