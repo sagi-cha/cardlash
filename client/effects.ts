@@ -409,7 +409,9 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
           await sleep(170);
         } else {
           const fieldC = dom.field ? centerOf(stage, dom.field) : { x: 800, y: 450 };
-          const revealC = shown.planning && !isMe ? { x: fieldC.x, y: fieldC.y - 70 } : fieldC;
+          const revealC = shown.planning
+            ? { x: fieldC.x, y: fieldC.y + (isMe ? 90 : -110) }
+            : fieldC;
           const clone = createFlyCard(dom.fly, ev.card.cardId, FIELD_W, revealC);
           await throwCard(clone, FIELD_W, src, revealC, { arc: 95, fromFoe: !isMe });
           await landCard(dom.fx, clone, revealC);
