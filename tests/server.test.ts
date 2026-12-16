@@ -398,6 +398,22 @@ describe('rooms over WebSocket', () => {
     guest.send({ type: 'joinRoom', code: session.code, name: 'Guest' });
     expect((await guest.waitFor(isError)).code).toBe('ROOM_NOT_FOUND');
   });
+
+  it('rate limits WebSocket messages per connection', async () => {
+    const harness = await startServer();
+    const client = await connect(harness);
+    for (let i = 0; i < 150; i++) client.send({ type: 'queueLeave' });
+    const err = await client.waitFor(isError);
+    expect(err.code).toBe('RATE_LIMITED');
+  });
+
+  it('disconnects after too many failed joinRoom attempts', async () => {
+    const harness = await startServer();
+    const client = await connect(harness);
+    for (let i = 0; i < 10; i++) client.send({ type: 'joinRoom', code: `ZZZZ${i}`, name: 'Probe' });
+    const info = await client.waitClosed();
+    expect(info.code).toBe(4008);
+  });
 });
 
 /* ================= playing ================= */
@@ -565,7 +581,8 @@ describe('authoritative play', () => {
     expect((initial.deadline ?? 0) - initial.serverNow).toBeLessThanOrEqual(450);
 
     await new Promise(resolve => setTimeout(resolve, 80));
-    const firstCard = joined.hostSnap.players[0].hand[0];
+    const firstCard =
+      joined.hostSnap.players[0].hand.find(c => CARDS[c.cardId].type !== 'instant') ?? joined.hostSnap.players[0].hand[0]!;
     const { hostSnap: afterPlay } = await act(joined, { type: 'placeCard', cardUid: firstCard.uid }, 'host');
     expect(afterPlay.deadline).toBe(initial.deadline);
     expect(afterPlay.active).toBe(0);
@@ -857,5 +874,32 @@ describe('HTTP server', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('redirects plain HTTP to HTTPS and sends HSTS', async () => {
+    const harness = await startServer({ forceHttps: true });
+    const host = new URL(harness.httpUrl).host;
+    const res = await fetch(`${harness.httpUrl}/api/meta`, { redirect: 'manual' });
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe(`https://${host}/api/meta`);
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains');
+
+    const health = await fetch(`${harness.httpUrl}/healthz`, { redirect: 'manual' });
+    expect(health.status).toBe(200);
+
+    const secure = await fetch(`${harness.httpUrl}/api/meta`, { headers: { 'x-forwarded-proto': 'https' } });
+    expect(secure.status).toBe(200);
+    expect(secure.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains');
+  });
+
+  it('redirects when the proxy reports a plain HTTP request', async () => {
+    const harness = await startServer();
+    const host = new URL(harness.httpUrl).host;
+    const res = await fetch(`${harness.httpUrl}/api/meta`, {
+      headers: { 'x-forwarded-proto': 'http' },
+      redirect: 'manual',
+    });
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe(`https://${host}/api/meta`);
   });
 });

@@ -18,7 +18,7 @@ resolves against exactly one HP + block pool.
 | RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
 | Deck          | Fixed 40-card deck: one of each unique card (30-card pool) plus duplicates of key attacks/wards. Deckbuilding is v2. |
 | Art           | Card art is CSS/SVG only (no image assets); profile pictures are user-uploaded WebP avatars.    |
-| Auth          | Better Auth (email + password) with SQLite (`node:sqlite`), httpOnly session cookies, rate limiting and CSRF/origin checks. Guests can still play private room-code duels. |
+| Auth          | Better Auth (email + password) with SQLite (`node:sqlite`), httpOnly session cookies, email verification (SMTP or server-log link), rate limiting and CSRF/origin checks. Guests can still play private room-code duels. |
 | Persistence   | SQLite in `DATA_DIR` (`cardlash.db`): Better Auth tables plus `user_stats` and `user_avatar`. Auth secret is generated into `DATA_DIR/auth-secret` unless `BETTER_AUTH_SECRET` is set. |
 | Matchmaking   | Authenticated quick-match queue pairs players FIFO into a normal room; one queue entry per account; queueing while already in an active room is rejected. |
 | Stats         | Server records wins, games played, damage dealt and damage blocked from authoritative engine events when a match ends (authenticated seats only). Leaderboards read from `user_stats`. |

@@ -25,6 +25,7 @@ export type ErrorCode =
   | 'ILLEGAL_ACTION'
   | 'NOT_IN_ROOM'
   | 'NOT_AUTHENTICATED'
+  | 'RATE_LIMITED'
   | 'SERVER_ERROR';
 
 export type ServerMessage =

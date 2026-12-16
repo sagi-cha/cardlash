@@ -12,7 +12,7 @@ import { createAuth, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
 import { clearAvatar, ensureAdmin, getAdminOverview, isAdmin } from './admin';
 import { BOT_USER_ID, ensureBotUser } from './bot';
-import { openDatabase } from './db';
+import { migrateExistingUsersToVerified, openDatabase } from './db';
 import { getLegalConfig } from './legal';
 import { getMeta } from './meta';
 import { RoomManager, type RoomManagerOptions } from './rooms';
@@ -37,6 +37,8 @@ export interface AppServerOptions extends RoomManagerOptions {
   authSecret?: string;
   /** Public origin for Better Auth. */
   baseURL?: string;
+  /** Redirect plain HTTP requests to HTTPS (also triggered by X-Forwarded-Proto: http). */
+  forceHttps?: boolean;
   /** Maximum accepted avatar upload size in bytes (default 5 MB). */
   maxAvatarUploadBytes?: number;
 }
@@ -78,10 +80,23 @@ function setSecurityHeaders(res: ServerResponse): void {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('x-frame-options', 'DENY');
   res.setHeader('referrer-policy', 'same-origin');
+  res.setHeader('strict-transport-security', 'max-age=31536000; includeSubDomains');
   res.setHeader(
     'content-security-policy',
     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
   );
+}
+
+function firstHeader(req: IncomingMessage, name: string): string | undefined {
+  const value = req.headers[name];
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw?.split(',')[0]?.trim().toLowerCase() || undefined;
+}
+
+function requestHost(req: IncomingMessage): string | undefined {
+  const forwarded = req.headers['x-forwarded-host'];
+  const host = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0].trim() || req.headers.host;
+  return host || undefined;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -248,6 +263,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     await migrations.runMigrations();
     ensureBotUser(db);
     ensureAdmin(db);
+    migrateExistingUsersToVerified(db);
   })();
 
   const rooms = new RoomManager({
@@ -636,6 +652,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     return true;
   };
 
+  const forceHttps = options.forceHttps ?? process.env.FORCE_HTTPS === '1';
   const server = createServer((req, res) => {
     setSecurityHeaders(res);
     let url: URL;
@@ -644,6 +661,16 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     } catch {
       sendJson(res, 400, { error: 'Bad request' });
       return;
+    }
+    const forwardedProto = firstHeader(req, 'x-forwarded-proto');
+    const secure = forwardedProto === 'https';
+    if (!secure && url.pathname !== '/healthz' && (forwardedProto === 'http' || forceHttps)) {
+      const host = requestHost(req);
+      if (host) {
+        res.writeHead(301, { location: `https://${host}${req.url ?? '/'}` });
+        res.end();
+        return;
+      }
     }
     if (url.pathname === '/healthz') {
       res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });

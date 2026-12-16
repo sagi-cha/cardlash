@@ -61,11 +61,25 @@ async function signUp(h: Harness, email: string, name: string): Promise<Account>
     body: JSON.stringify({ email, password: 'password123', name }),
   });
   expect(res.status).toBe(200);
-  const cookie = res.headers
+  const body = (await res.json()) as { user: Account['user'] };
+  let cookie = res.headers
     .getSetCookie()
     .map(c => c.split(';')[0])
     .join('; ');
-  const body = (await res.json()) as { user: Account['user'] };
+  if (!cookie) {
+    // Email verification is required: mark the account verified and sign in.
+    h.app.db.prepare('UPDATE user SET emailVerified = 1 WHERE email = ?').run(email);
+    const signIn = await fetch(`${h.httpUrl}/api/auth/sign-in/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ email, password: 'password123' }),
+    });
+    expect(signIn.status).toBe(200);
+    cookie = signIn.headers
+      .getSetCookie()
+      .map(c => c.split(';')[0])
+      .join('; ');
+  }
   return { cookie, user: body.user };
 }
 
@@ -153,15 +167,68 @@ describe('accounts and profile', () => {
 
   it('sets an httpOnly, SameSite=Lax session cookie', async () => {
     const h = await startServer();
-    const res = await fetch(`${h.httpUrl}/api/auth/sign-up/email`, {
+    const signUpRes = await fetch(`${h.httpUrl}/api/auth/sign-up/email`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: h.httpUrl },
       body: JSON.stringify({ email: 'cookie@example.com', password: 'password123', name: 'Cookie' }),
+    });
+    expect(signUpRes.status).toBe(200);
+    h.app.db.prepare('UPDATE user SET emailVerified = 1 WHERE email = ?').run('cookie@example.com');
+    const res = await fetch(`${h.httpUrl}/api/auth/sign-in/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ email: 'cookie@example.com', password: 'password123' }),
     });
     expect(res.status).toBe(200);
     const raw = res.headers.getSetCookie().join('; ');
     expect(raw).toMatch(/HttpOnly/i);
     expect(raw).toMatch(/SameSite=Lax/i);
+  });
+
+  it('requires email verification before sign-in', async () => {
+    const h = await startServer();
+    const signUpRes = await fetch(`${h.httpUrl}/api/auth/sign-up/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ email: 'verify@example.com', password: 'password123', name: 'Verify' }),
+    });
+    expect(signUpRes.status).toBe(200);
+    expect(signUpRes.headers.getSetCookie()).toHaveLength(0);
+    const body = (await signUpRes.json()) as { user: { emailVerified: boolean } };
+    expect(body.user.emailVerified).toBe(false);
+
+    const blocked = await fetch(`${h.httpUrl}/api/auth/sign-in/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ email: 'verify@example.com', password: 'password123' }),
+    });
+    expect(blocked.status).toBe(403);
+
+    h.app.db.prepare('UPDATE user SET emailVerified = 1 WHERE email = ?').run('verify@example.com');
+    const allowed = await fetch(`${h.httpUrl}/api/auth/sign-in/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ email: 'verify@example.com', password: 'password123' }),
+    });
+    expect(allowed.status).toBe(200);
+  });
+
+  it('rate limits sign-up per IP', async () => {
+    const h = await startServer();
+    for (let i = 0; i < 5; i++) {
+      const res = await fetch(`${h.httpUrl}/api/auth/sign-up/email`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: h.httpUrl },
+        body: JSON.stringify({ email: `rl${i}@example.com`, password: 'password123', name: `RL ${i}` }),
+      });
+      expect(res.status).toBe(200);
+    }
+    const blocked = await fetch(`${h.httpUrl}/api/auth/sign-up/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ email: 'rl5@example.com', password: 'password123', name: 'RL 5' }),
+    });
+    expect(blocked.status).toBe(429);
   });
 
   it('uploads, validates, compresses and serves avatars', async () => {
