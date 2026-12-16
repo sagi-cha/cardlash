@@ -15,7 +15,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Added a VS intro screen with avatars, names and wins-leaderboard placement.',
       'First-round cards now sit in two rows on the mat and resolve from the correct row.',
       'End-of-match buttons now include RE-QUEUE and LOBBY.',
-      'Disclaimer is now a vertical edge strip instead of a sidebar.',
+      'Added a proof-of-concept notice.',
     ],
   },
   {
