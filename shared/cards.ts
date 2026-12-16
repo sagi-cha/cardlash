@@ -71,7 +71,7 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- Starter six (kept, stats unchanged) ----
   strike: { id: 'strike', name: 'Strike', cost: 1, type: 'attack', text: 'Deal 6 damage.', play: ctx => { ctx.dealDamage(6); } },
   sunder: { id: 'sunder', name: 'Sunder', cost: 2, type: 'attack', text: 'Deal 8 damage. Apply 2 Vulnerable.', play: ctx => { const r = ctx.dealDamage(8); if (!r.lethal) ctx.applyVulnerable(2); } },
-  defend: { id: 'defend', name: 'Defend', cost: 1, type: 'skill', text: 'Leave a 6 Block ward on the table.', play: ctx => { ctx.leaveWard(6); } },
+  defend: { id: 'defend', name: 'Defend', cost: 1, type: 'skill', text: 'Leave a 5 Block ward on the table.', play: ctx => { ctx.leaveWard(5); } },
   sharpen: { id: 'sharpen', name: 'Sharpen', cost: 1, type: 'power', text: 'Gain 2 Strength for the rest of the duel.', play: ctx => { ctx.gainStrength(2); } },
   venom: { id: 'venom', name: 'Venom', cost: 1, type: 'aside', text: 'Poison the enemy for 2 rounds (2 damage at their turn start).', play: ctx => { ctx.poisonAside(2, 2); } },
   regrowth: { id: 'regrowth', name: 'Regrowth', cost: 1, type: 'aside', text: 'Heal 2 HP at the start of your turn for 3 rounds.', play: ctx => { ctx.leaveAside(2, 3); } },
@@ -88,13 +88,13 @@ export const CARDS: Record<CardId, CardDef> = {
   ruin: { id: 'ruin', name: 'Ruin', cost: 1, type: 'attack', text: 'Deal 5 damage. Shatter ALL enemy wards.', play: ctx => { const r = ctx.dealDamage(5); if (!r.lethal) { while (ctx.shatterOldestWard() > 0) { /* shatter rest */ } } } },
 
   // ---- New skills ----
-  bulwark: { id: 'bulwark', name: 'Bulwark', cost: 0, type: 'skill', text: 'Leave a 4 Block ward.', play: ctx => { ctx.leaveWard(4); } },
-  barricade: { id: 'barricade', name: 'Barricade', cost: 2, type: 'skill', text: 'Leave an 11 Block ward.', play: ctx => { ctx.leaveWard(11); } },
+  bulwark: { id: 'bulwark', name: 'Bulwark', cost: 0, type: 'skill', text: 'Leave a 3 Block ward.', play: ctx => { ctx.leaveWard(3); } },
+  barricade: { id: 'barricade', name: 'Barricade', cost: 2, type: 'skill', text: 'Leave a 9 Block ward.', play: ctx => { ctx.leaveWard(9); } },
   tonic: { id: 'tonic', name: 'Tonic', cost: 1, type: 'skill', text: 'Heal 5 HP. Remove all your Vulnerable.', play: ctx => { ctx.healSelf(5); ctx.removeVulnerable(); } },
-  hearthfire: { id: 'hearthfire', name: 'Hearthfire', cost: 1, type: 'skill', text: 'Heal 3 HP. Leave a 5 Block ward.', play: ctx => { ctx.healSelf(3); ctx.leaveWard(5); } },
+  hearthfire: { id: 'hearthfire', name: 'Hearthfire', cost: 1, type: 'skill', text: 'Heal 3 HP. Leave a 4 Block ward.', play: ctx => { ctx.healSelf(3); ctx.leaveWard(4); } },
   pilfer: { id: 'pilfer', name: 'Pilfer', cost: 1, type: 'skill', text: 'Steal the enemy\u2019s oldest ward as your own.', play: ctx => { ctx.stealOldestWard(); } },
   mirrorward: { id: 'mirrorward', name: 'Mirror Ward', cost: 1, type: 'skill', text: 'Duplicate your newest ward.', play: ctx => { ctx.duplicateNewestWard(); } },
-  rally: { id: 'rally', name: 'Rally', cost: 1, type: 'skill', text: 'Gain 1 Strength. Leave a 4 Block ward.', play: ctx => { ctx.gainStrength(1); ctx.leaveWard(4); } },
+  rally: { id: 'rally', name: 'Rally', cost: 1, type: 'skill', text: 'Gain 1 Strength. Leave a 3 Block ward.', play: ctx => { ctx.gainStrength(1); ctx.leaveWard(3); } },
   sap: { id: 'sap', name: 'Sap', cost: 0, type: 'skill', text: 'Apply 2 Weak. Draw a card.', play: ctx => { ctx.applyWeak(2); ctx.drawCards(1); } },
 
   // ---- New powers ----
