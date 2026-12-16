@@ -273,7 +273,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
   return false;
 }
 
-/** Start `player`'s turn: expire old wards, tick poison/asides, refill energy, draw to a full hand. */
+/** Start `player`'s turn: tick poison/asides, refill energy, draw to a full hand. Wards persist until destroyed. */
 function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): void {
   // The duel round advances whenever seat 0 begins a turn again.
   if (player === 0) state.turn += 1;
@@ -281,13 +281,7 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   events.push({ type: 'turnStart', player, turn: state.turn });
 
   const p = state.players[player];
-  if (p.wards.length > 0) {
-    const expired: Ward[] = p.wards.map(w => ({ ...w }));
-    // Block does not carry over: expired ward cards return to their owner's discard pile.
-    p.discard.push(...p.wards.map(w => ({ uid: w.uid, cardId: w.cardId })));
-    p.wards = [];
-    events.push({ type: 'wardsExpired', player, wards: expired });
-  }
+  // Wards are physical cards on the table: they stay until destroyed, never expire.
   // Poison/curse strikes before anything else can save the afflicted player this turn.
   if (tickAsidesFor(state, player, events)) return;
   p.energy = p.maxEnergy;
@@ -667,6 +661,29 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
 
 
 /**
+ * Resolve `side`'s current queue on a draft state, in placement order.
+ * Shared by End Turn and previewQueueResolution below so the damage preview
+ * can never drift from the authoritative resolution.
+ */
+function resolveQueue(state: GameState, side: PlayerIndex, events: GameEvent[]): void {
+  while (state.players[side].queued.length > 0 && state.status === 'playing') {
+    resolveQueuedCard(state, side, events);
+  }
+}
+
+/**
+ * Preview resolving `side`'s queued cards on a clone of `state` (input never
+ * mutated): used by the client to forecast HP changes. Draw effects are
+ * stubbed out by callers (empty piles); only HP/ward outcomes are meaningful.
+ */
+export function previewQueueResolution(state: GameState, side: PlayerIndex): { state: GameState; events: GameEvent[] } {
+  const draft = cloneState(state);
+  const events: GameEvent[] = [];
+  if (draft.status === 'playing') resolveQueue(draft, side, events);
+  return { state: draft, events };
+}
+
+/**
  * Apply one action to the game state. Pure: never mutates the input state.
  * Returns a fresh state plus the ordered events describing what changed.
  */
@@ -697,9 +714,7 @@ export function applyAction(prev: GameState, action: GameAction): ActionResult {
       // Cards drawn during resolution stay in hand; only pre-resolution hand cards discard.
       const preResolutionHandUids = new Set(state.players[side].hand.map(c => c.uid));
       // Resolve every queued card in placement order before the turn passes.
-      while (state.players[side].queued.length > 0 && state.status === 'playing') {
-        resolveQueuedCard(state, side, events);
-      }
+      resolveQueue(state, side, events);
       if (state.status !== 'playing') return { ok: true, state, events };
       const p = state.players[side];
       const toDiscard = p.hand.filter(c => preResolutionHandUids.has(c.uid));

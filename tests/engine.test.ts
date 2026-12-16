@@ -377,7 +377,7 @@ describe('wards (block)', () => {
     expect(state.players[1].vuln).toBe(2);
   });
 
-  it('keeps wards through the opponent turn and expires them at the owner’s next turn start', () => {
+  it('keeps wards through the opponent turn and the owner’s next turn start (persist until destroyed)', () => {
     let s = craft({ p0: ['defend'], active: 0 });
     const card = s.players[0].hand[0];
     s = place(s, 0, card).state;
@@ -389,30 +389,28 @@ describe('wards (block)', () => {
     expect(s.players[0].wards).toHaveLength(1);
     expect(s.active).toBe(1);
     expect(s.players[0].wards).toHaveLength(1);
-    expect(out.events.some(e => e.type === 'wardsExpired')).toBe(false);
-
-    // p1 ends their turn -> p0's turn starts: the ward expires and its card returns to discard.
+    // p1 ends their turn -> p0's turn starts: the ward PERSISTS (never expires).
     out = endTurn(s, 1);
     s = out.state;
     expect(s.active).toBe(0);
-    expect(s.players[0].wards).toEqual([]);
-    expect(out.events.find(e => e.type === 'wardsExpired')).toMatchObject({
-      player: 0,
-      wards: [{ uid: card.uid, cardId: 'defend', hp: 5, maxHp: 5 }],
-    });
-    // It went to discard before the turn-start draw. The 5 remaining deck cards fill the hand.
+    expect(s.players[0].wards).toEqual([{ uid: card.uid, cardId: 'defend', hp: 5, maxHp: 5 }]);
     const allCards = zoneCards(s.players[0]);
     expect(allCards.filter(c => c.uid === card.uid)).toHaveLength(1);
     expect(s.players[0].hand).toHaveLength(HAND_SIZE);
+    // And it is still there several rounds later, until destroyed by damage.
+    s = endTurn(s, 0).state;
+    s = endTurn(s, 1).state;
+    s = endTurn(s, 0).state;
+    expect(s.players[0].wards).toEqual([{ uid: card.uid, cardId: 'defend', hp: 5, maxHp: 5 }]);
   });
 
-  it('also expires a damaged ward at the owner’s turn start', () => {
+  it('also keeps a damaged ward at the owner’s turn start (only damage destroys it)', () => {
     const s = craft({ active: 1, p0Wards: [2], p0Hp: 50 });
     expect(s.active).toBe(1);
-    // p1 ends -> p0 turn starts; ward expires (not destroyed by damage).
+    // p1 ends -> p0 turn starts; the damaged ward survives with 2 HP.
     const out = endTurn(s, 1);
-    expect(out.events.find(e => e.type === 'wardsExpired')).toMatchObject({ player: 0 });
-    expect(out.state.players[0].wards).toEqual([]);
+    expect(out.state.players[0].wards).toHaveLength(1);
+    expect(out.state.players[0].wards[0]).toMatchObject({ hp: 2 });
     expect(out.state.players[0].hp).toBe(50);
   });
 });
@@ -574,9 +572,8 @@ describe('queue ordering, unplace, and aside cards', () => {
     });
     expect(out.events.find(e => e.type === 'poisonTicked')).toMatchObject({ player: 1, amount: 2, roundsLeft: 1, hpAfter: 48, lethal: false });
     expect(s.players[1].hp).toBe(48); // poison bypasses block entirely
-    // (The crafted ward itself expired at p1's turn start, per the usual ward rule.)
-    expect(out.events.some(e => e.type === 'wardsExpired' && e.player === 1)).toBe(true);
-    expect(s.players[1].wards).toEqual([]);
+    // Wards persist until destroyed, so the crafted ward is still up (poison bypassed it).
+    expect(s.players[1].wards).toHaveLength(1);
     expect(s.players[1].asides).toEqual([{ uid: venom.uid, cardId: 'venom', owner: 0, kind: 'poisonTarget', amount: 2, roundsLeft: 1 }]);
     expect(s.log.find(e => e.kind === 'aside')).toEqual({ kind: 'aside', actor: 0, cardId: 'venom', target: 1, amount: 2, rounds: 2 });
 
@@ -691,6 +688,32 @@ describe('personalized views and redaction', () => {
     expect(json).not.toContain('rngState');
   });
 
+  it('hides queued aside identities from the opponent (owner sees them, backs + count only for foe)', () => {
+    let s = craft({ p0: ['venom'] });
+    const venom = s.players[0].hand[0]!;
+    s = place(s, 0, venom).state;
+    const meta = { seq: 9, deadline: null, serverNow: 0, turnTimeMs: 120000 };
+    const ownerView = toSnapshot(s, 0, meta);
+    const foeView = toSnapshot(s, 1, meta);
+    // Owner: face-up queued aside in queue + queuedAsides.
+    expect(ownerView.players[0].queued).toEqual([venom]);
+    expect(ownerView.players[0].queuedAsides).toEqual([venom]);
+    expect(ownerView.players[0].queuedCount).toBe(1);
+    // Opponent: no identity at all - backs (count) only.
+    expect(foeView.players[0].queued).toEqual([]);
+    expect(foeView.players[0].queuedAsides).toEqual([]);
+    expect(foeView.players[0].queuedCount).toBe(1);
+    expect(JSON.stringify(foeView.players[0])).not.toContain('venom');
+    expect(JSON.stringify(foeView.players[0])).not.toContain(venom.uid);
+    // Events: hidden back for foe, face for owner, uid retained for animation keying.
+    const queuedEv = [{ type: 'cardQueued', player: 0, card: venom } as const];
+    const forFoe = redactEventsFor(queuedEv, 1)[0];
+    const forOwner = redactEventsFor(queuedEv, 0)[0];
+    expect(forFoe).toMatchObject({ type: 'cardQueued', hidden: true });
+    expect(forFoe?.type === 'cardQueued' && forFoe.card).toEqual({ uid: venom.uid, cardId: 'strike' });
+    expect(forOwner).toEqual(queuedEv[0]);
+  });
+
   it('redacts drawn card identities from the other seat only', () => {
     let s = createMatch({ seed: 5, names: ['A', 'B'] });
     s = endTurn(s, 0).state;
@@ -754,9 +777,11 @@ describe('30-card pool: new mechanics', () => {
     // craft wards use maxHp 5; fix second ward maxHp for snapshot sanity
     s.players[1].wards[1]!.maxHp = 9;
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
-    // Damage hits ward 5 -> 1 left, then cleave shatters it; turn passes so p1 beginTurn expires the 9 ward too.
+    // Damage hits ward 5 -> 1 left, then cleave shatters it; the 9 ward persists (wards never expire).
     expect(out.state.players[1].hp).toBe(MAX_HP);
     expect(out.events.some(e => e.type === 'wardShattered')).toBe(true);
+    expect(out.state.players[1].wards).toHaveLength(1);
+    expect(out.state.players[1].wards[0]).toMatchObject({ hp: 9 });
   });
 
   it('Ruin shatters every enemy ward', () => {

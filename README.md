@@ -10,7 +10,7 @@ against exactly one HP + ward pool.
   back) and only resolve, left-to-right, when you press End Turn. Your opponent sees card
   backs until then, and your foe's HP bar forecasts the damage your queue would deal.
 - **Defend** cards stay on the table as physical wards with their own Block HP; they soak
-  hits oldest-first and crumble at the start of their owner's next turn.
+  hits oldest-first and stay until destroyed (they never expire).
 - **Aside cards:** Venom poisons the enemy (2 damage at their turn start for 2 rounds,
   bypassing wards); Regrowth sits beside you healing 2 HP per turn for 3 rounds.
 - Rooms are invite-only by 5-character code; disconnects get a 60s reconnect grace period,

@@ -543,6 +543,11 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .waiting-actions{display:flex; gap:12px; justify-content:center; margin-top:24px; flex-wrap:wrap}
 .connection-note{margin-top:16px; font-size:13px; font-weight:700; color:#ffe08a}
 .modal-actions{display:flex; gap:12px; justify-content:center; margin-top:6px; flex-wrap:wrap}
+.overlay__btn:disabled{opacity:.55; cursor:default; transform:none}
+.overlay__btn--ghost{background:transparent; color:#ffe79e; border-color:#8a7433; box-shadow:none}
+.rematch-hint{margin-top:14px; font-size:14px; font-weight:700; color:#ffe08a}
+.hp-forecast--gain{background:repeating-linear-gradient(45deg, rgba(120,230,160,.9) 0 5px, rgba(40,150,90,.9) 5px 10px)}
+.queue-card{touch-action:none}
 
 /* ================= MATCH BANNERS / TOAST ================= */
 .match-banner{

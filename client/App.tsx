@@ -38,6 +38,7 @@ export function App() {
   const [waitingCode, setWaitingCode] = useState<string | null>(() => loadSession()?.code ?? null);
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [presence, setPresence] = useState<PresenceState | null>(null);
+  const [rematch, setRematch] = useState<{ offered: boolean; accepted: boolean }>({ offered: false, accepted: false });
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -114,6 +115,7 @@ export function App() {
         setWaitingCode(msg.code);
         break;
       case 'matchUpdate': {
+        if (msg.initial) setRematch({ offered: false, accepted: false });
         queueRef.current.push({ snapshot: msg.snapshot, events: msg.events, initial: msg.initial });
         setBusyBoth(true);
         void drainQueue();
@@ -121,6 +123,9 @@ export function App() {
       }
       case 'presence':
         setPresence({ connected: msg.connected, graceDeadline: msg.graceDeadline });
+        break;
+      case 'rematchState':
+        setRematch({ offered: msg.offered, accepted: msg.accepted });
         break;
       case 'error': {
         setError(msg.message);
@@ -260,6 +265,7 @@ export function App() {
     setSnapshot(null);
     queueRef.current = [];
     setPresence(null);
+    setRematch({ offered: false, accepted: false });
     setError(null);
     pendingRef.current = false;
     setBusyBoth(false);
@@ -270,6 +276,12 @@ export function App() {
     } catch {
       // ignore
     }
+  };
+
+  const handleRematch = () => {
+    if (rematch.offered) return;
+    if (!send({ type: 'rematch' })) return;
+    setRematch(prev => ({ ...prev, offered: true }));
   };
 
   // ?demo=1 wins over any live socket snapshot so QA captures are stable.
@@ -283,6 +295,8 @@ export function App() {
           busy={busy}
           connection={status}
           presence={presence}
+          rematch={rematch}
+          onRematch={handleRematch}
           onPlace={handlePlace}
           onUnplace={handleUnplace}
           onMoveQueued={handleMoveQueued}

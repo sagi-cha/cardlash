@@ -135,7 +135,6 @@ export type GameEvent =
   | { type: 'handDiscarded'; player: PlayerIndex; count: number }
   | { type: 'vulnTicked'; player: PlayerIndex; from: number; to: number }
   | { type: 'turnStart'; player: PlayerIndex; turn: number }
-  | { type: 'wardsExpired'; player: PlayerIndex; wards: Ward[] }
   | { type: 'shuffle'; player: PlayerIndex; count: number }
   | { type: 'draw'; player: PlayerIndex; count: number; cards?: CardInstance[] }
   | { type: 'matchOver'; winner: PlayerIndex; reason: MatchEndReason };
@@ -178,10 +177,15 @@ export interface PlayerView {
   handCount: number;
   /** Own queued cards in resolution order; empty for the opponent (see queuedCount). */
   queued: CardInstance[];
-  /** Non-aside queued cards; aside cards lay face-up on the side from placement, so they are not counted here. */
+  /** Queued cards on the mat this turn (backs to the opponent, asides included). */
   queuedCount: number;
-  /** Queued aside cards (public: they lie face-up on the side of the mat from the moment they are placed). */
+  /**
+   * Queued aside cards. Own asides are visible to their owner; the opponent
+   * only gets the count above and sees backs like every other queued card.
+   */
   queuedAsides: CardInstance[];
+  /** Most recent aside effect this player left (for Echo); own seat only. */
+  lastAside: PlayerState['lastAside'];
   asides: Aside[];
   drawCount: number;
   discardCount: number;

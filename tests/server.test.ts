@@ -18,12 +18,16 @@ type PresenceMsg = Extract<ServerMessage, { type: 'presence' }>;
 type ErrorMsg = Extract<ServerMessage, { type: 'error' }>;
 type RejectedMsg = Extract<ServerMessage, { type: 'actionRejected' }>;
 
+type RematchMsg = Extract<ServerMessage, { type: 'rematchState' }>;
+
 const isSession = (m: ServerMessage): m is SessionMsg => m.type === 'session';
 const isWaiting = (m: ServerMessage): m is WaitingMsg => m.type === 'waiting';
 const isUpdate = (m: ServerMessage): m is UpdateMsg => m.type === 'matchUpdate';
 const isPresence = (m: ServerMessage): m is PresenceMsg => m.type === 'presence';
 const isError = (m: ServerMessage): m is ErrorMsg => m.type === 'error';
 const isRejected = (m: ServerMessage): m is RejectedMsg => m.type === 'actionRejected';
+
+const isRematchState = (m: ServerMessage): m is RematchMsg => m.type === 'rematchState';
 
 /* ================= test client ================= */
 
@@ -272,6 +276,7 @@ describe('room helpers', () => {
     });
     expect(parseClientMessage('{"type":"endTurn"}')).toEqual({ type: 'endTurn' });
     expect(parseClientMessage('{"type":"surrender"}')).toEqual({ type: 'surrender' });
+    expect(parseClientMessage('{"type":"rematch"}')).toEqual({ type: 'rematch' });
     expect(parseClientMessage('{"type":"leaveRoom"}')).toEqual({ type: 'leaveRoom' });
   });
 });
@@ -695,6 +700,48 @@ describe('presence, reconnect, forfeit and surrender', () => {
     expect(update.snapshot.status).toBe('over');
     expect(update.snapshot.winner).toBe(0);
     expect(update.snapshot.reason).toBe('surrender');
+  });
+});
+
+describe('rematch', () => {
+  it('starts a fresh match in the same room only when both players accept', async () => {
+    const harness = await startServer();
+    const joined = await joinMatch(harness);
+    const seqOver = joined.hostSnap.seq;
+    joined.host.send({ type: 'surrender' });
+    const overHost = await joined.host.waitFor(isUpdate);
+    await joined.guest.waitFor(isUpdate);
+    expect(overHost.snapshot.status).toBe('over');
+    // One-sided acceptance only notifies, does not restart.
+    joined.host.send({ type: 'rematch' });
+    const hostOffer = await joined.host.waitFor(isRematchState);
+    const guestOffer = await joined.guest.waitFor(isRematchState);
+    expect(hostOffer).toMatchObject({ offered: true, accepted: false });
+    expect(guestOffer).toMatchObject({ offered: false, accepted: true });
+    // Second acceptance starts a brand-new playing match, same room/seats, continuing seq.
+    joined.guest.send({ type: 'rematch' });
+    const newHost = await joined.host.waitFor(isUpdate);
+    const newGuest = await joined.guest.waitFor(isUpdate);
+    expect(newHost.initial).toBe(true);
+    expect(newGuest.initial).toBe(true);
+    expect(newHost.snapshot.status).toBe('playing');
+    expect(newHost.snapshot.seq).toBeGreaterThan(seqOver);
+    expect(newHost.snapshot.you).toBe(0);
+    expect(newGuest.snapshot.you).toBe(1);
+    expect(newHost.snapshot.players[0].hp).toBe(50);
+    expect(newHost.snapshot.players[1].hp).toBe(50);
+    expect(newHost.snapshot.players[0].hand).toHaveLength(5);
+    expect(newHost.snapshot.active).toBe(0);
+    // Play continues in the rematch without a new code.
+    joined.host.send({ type: 'endTurn' });
+    expect((await joined.guest.waitFor(isUpdate)).snapshot.active).toBe(1);
+  });
+
+  it('rejects rematch while a match is still playing', async () => {
+    const harness = await startServer();
+    const joined = await joinMatch(harness);
+    joined.host.send({ type: 'rematch' });
+    expect((await joined.host.waitFor(isRejected)).code).toBe('ILLEGAL_ACTION');
   });
 });
 

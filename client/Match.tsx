@@ -5,7 +5,7 @@ import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/ty
 import type { ArenaDom } from './arenaDom';
 import { buildCardEl } from './cardDom';
 import { CardView, SvgDefs } from './cards';
-import { forecastDamage } from './forecast';
+import { forecastQueue } from './forecast';
 import { ASIDE_W, QUEUE_W, denyCard, handFan, pointInRect, pointerToStage, rectInStage } from './fx';
 import { formatLog, LogIcon } from './log';
 import type { ConnectionStatus } from './net';
@@ -16,6 +16,8 @@ interface MatchProps {
   busy: boolean;
   connection: ConnectionStatus;
   presence: { connected: [boolean, boolean]; graceDeadline: number | null } | null;
+  rematch?: { offered: boolean; accepted: boolean };
+  onRematch?: () => void;
   onPlace: (uid: string) => boolean;
   onUnplace: (uid: string) => void;
   onMoveQueued: (uid: string, toIndex: number) => void;
@@ -54,7 +56,7 @@ function PlayerHudBlock({
   view,
   side,
   register,
-  forecastLoss = 0,
+  forecast = null,
 }: {
   view: PlayerView;
   side: 'self' | 'foe';
@@ -63,9 +65,12 @@ function PlayerHudBlock({
     hpTrack: RefCallback<HTMLDivElement>;
     mana: RefCallback<HTMLDivElement>;
   };
-  /** Predicted HP loss from my queued cards (shown on the opponent's bar only). */
-  forecastLoss?: number;
+  /** Predicted HP after my queued cards resolve, for this bar (null = no queue). */
+  forecast?: { hpAfter: number } | null;
 }) {
+  const hpAfter = forecast?.hpAfter ?? null;
+  const forecastLoss = hpAfter == null ? 0 : Math.max(0, view.hp - hpAfter);
+  const forecastGain = hpAfter == null ? 0 : Math.max(0, hpAfter - view.hp);
   // Status effects (poison, vulnerable, strength) are shown by the cards/asides
   // themselves on the mat, not as chips next to the name.
   const shieldTotal = wardTotal(view.wards);
@@ -130,12 +135,21 @@ function PlayerHudBlock({
                   }}
                 />
               )}
+              {forecastGain > 0 && (
+                <div
+                  className="hp-forecast hp-forecast--gain"
+                  style={{
+                    left: `${Math.min(100, (view.hp / barMax) * 100)}%`,
+                    width: `${(forecastGain / barMax) * 100}%`,
+                  }}
+                />
+              )}
               <span className="hp-text">
-                {forecastLoss > 0 ? (
+                {hpAfter != null && forecastLoss + forecastGain > 0 ? (
                   <>
                     <span className="hp-crossed">{Math.max(0, view.hp)}</span>
                     <span className="hp-arrow">→</span>
-                    <span className="hp-after">{Math.max(0, view.hp - forecastLoss)}</span> <small>/ {view.maxHp} HP</small>
+                    <span className="hp-after">{Math.max(0, hpAfter)}</span> <small>/ {view.maxHp} HP</small>
                   </>
                 ) : (
                   <>
@@ -159,6 +173,8 @@ export function Match({
   busy,
   connection,
   presence,
+  rematch,
+  onRematch,
   onPlace,
   onUnplace,
   onMoveQueued,
@@ -200,8 +216,9 @@ export function Match({
   };
   const suppressClickRef = useRef(false);
 
-  // Cards physically lying in each side column: resolved asides plus queued asides
-  // placed there during the current placement phase (they activate on End Turn).
+  // Cards physically lying in each side column: resolved asides (public, face-up)
+  // plus MY queued asides (visible only to me until they resolve; the opponent
+  // sees queued cards as backs on the mat).
   type SideItem = { uid: string; cardId: CardId; amount: number; rounds: number; queued: boolean; mine: boolean };
   const queuedAsideItem = (c: { uid: string; cardId: CardId }, mine: boolean): SideItem => {
     const d = ASIDE_DEFAULTS[c.cardId] ?? { amount: 0, rounds: 0 };
@@ -209,13 +226,11 @@ export function Match({
   };
   const foeSideItems: SideItem[] = [
     ...foeView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: false })),
-    ...foeView.queuedAsides.filter(c => asideHolderSeat(c.cardId, foeSeat) === foeSeat).map(c => queuedAsideItem(c, false)),
     ...myView.queued.filter(c => CARDS[c.cardId].type === 'aside' && asideHolderSeat(c.cardId, me) === foeSeat).map(c => queuedAsideItem(c, true)),
   ];
   const selfSideItems: SideItem[] = [
     ...myView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: true })),
     ...myView.queued.filter(c => CARDS[c.cardId].type === 'aside' && asideHolderSeat(c.cardId, me) === me).map(c => queuedAsideItem(c, true)),
-    ...foeView.queuedAsides.filter(c => asideHolderSeat(c.cardId, foeSeat) === me).map(c => queuedAsideItem(c, false)),
   ];
   const setPeeking = (uid: string, on: boolean) =>
     setEnlargedUid(prev => {
@@ -253,14 +268,20 @@ export function Match({
           pillValue={item.amount}
           label={
             item.queued
-              ? `${CARDS[item.cardId].name} placed on the side — activates on End Turn${item.mine ? '; drag back to hand to take back' : ''}`
+              ? `${CARDS[item.cardId].name} placed — activates on End Turn${item.mine ? '; tap or drag back to hand to take back' : ''}`
               : `${CARDS[item.cardId].name} aside, ${item.rounds} rounds left`
           }
           onPointerDown={item.queued && item.mine ? beginPointerDrag('aside', item.uid, item.cardId) : undefined}
           onClick={() => {
-            if (item.queued && item.mine && suppressClickRef.current) {
-              suppressClickRef.current = false;
-              return;
+            if (item.queued && item.mine) {
+              if (suppressClickRef.current) {
+                suppressClickRef.current = false;
+                return;
+              }
+              if (canAct) {
+                onUnplace(item.uid);
+                return;
+              }
             }
             toggleEnlarged(item.uid);
           }}
@@ -277,17 +298,10 @@ export function Match({
       i => i.uid === enlargedUid,
     ) ?? null;
 
-  // Predicted damage of my queued cards, shown hatched on the opponent's HP bar.
-  const forecastLoss = !over
-    ? forecastDamage(
-        myView.queued.map(c => c.cardId),
-        myView.strength,
-        foeView.hp,
-        foeView.vuln,
-        foeView.wards.map(w => w.hp),
-        myView.weak,
-      ).hpLoss
-    : 0;
+  // Predicted HP after my queued cards resolve (engine-simulated), shown on
+  // both bars: damage/loss hatched red on the foe, self-damage on mine,
+  // healing as a gain segment.
+  const forecast = !over && myView.queued.length > 0 ? forecastQueue(snapshot) : null;
 
   /** Balatro-style pointer dragging: hand -> mat places, queue -> hand unplaces, queue sideways reorders. */
   const beginPointerDrag =
@@ -468,7 +482,7 @@ export function Match({
             <PlayerHudBlock
               view={foeView}
               side="foe"
-              forecastLoss={forecastLoss}
+              forecast={forecast ? { hpAfter: forecast.foeHpAfter } : null}
               register={{
                 hud: setRef<'foeHud'>('foeHud'),
                 hpTrack: setRef<'foeHpTrack'>('foeHpTrack'),
@@ -651,7 +665,7 @@ export function Match({
               <div className="field" ref={setRef<'field'>('field')}>
                 {myView.queuedCount > 0 || foeView.queuedCount > 0 ? (
                   <div className="queue-row" ref={setRef<'queueRow'>('queueRow')}>
-                    {myView.queuedCount > 0
+                    {myView.queued.length > 0 && myTurn
                       ? myView.queued
                           .filter(c => CARDS[c.cardId].type !== 'aside')
                           .map((c, i) => (
@@ -661,10 +675,14 @@ export function Match({
                             className="queue-card"
                             uid={c.uid}
                             style={{ '--card-w': `${QUEUE_W}px`, zIndex: i + 1 } as CSSProperties}
-                            label={`${CARDS[c.cardId].name} placed — drag to reorder or back to hand`}
+                            label={`${CARDS[c.cardId].name} placed — tap to take back, drag sideways to reorder`}
                             onPointerDown={beginPointerDrag('queue', c.uid, c.cardId)}
                             onClick={() => {
-                              if (suppressClickRef.current) suppressClickRef.current = false;
+                              if (suppressClickRef.current) {
+                                suppressClickRef.current = false;
+                                return;
+                              }
+                              if (canAct) onUnplace(c.uid);
                             }}
                           />
                         ))
@@ -728,6 +746,7 @@ export function Match({
               <PlayerHudBlock
                 view={myView}
                 side="self"
+                forecast={forecast ? { hpAfter: forecast.selfHpAfter } : null}
                 register={{
                   hud: setRef<'selfHud'>('selfHud'),
                   hpTrack: setRef<'selfHpTrack'>('selfHpTrack'),
@@ -850,9 +869,23 @@ export function Match({
           <div className="overlay__card">
             <h2>{won ? 'VICTORY' : 'DEFEAT'}</h2>
             <p>{endText}</p>
-            <button className="overlay__btn" type="button" onClick={onLeave} autoFocus>
-              NEW DUEL
-            </button>
+            <div className="modal-actions">
+              <button
+                className="overlay__btn"
+                type="button"
+                onClick={onRematch}
+                disabled={!onRematch || rematch?.offered}
+                autoFocus
+              >
+                {rematch?.offered ? 'REMATCH SENT' : 'REMATCH'}
+              </button>
+              <button className="overlay__btn overlay__btn--ghost" type="button" onClick={onLeave}>
+                NEW DUEL
+              </button>
+            </div>
+            {rematch?.accepted && !rematch.offered && <p className="rematch-hint">{foeView.name} wants a rematch — hit REMATCH to accept.</p>}
+            {rematch?.offered && !rematch.accepted && <p className="rematch-hint">Waiting for {foeView.name} to accept…</p>}
+            {rematch?.offered && rematch.accepted && <p className="rematch-hint">Both ready — starting…</p>}
           </div>
         </div>
       )}

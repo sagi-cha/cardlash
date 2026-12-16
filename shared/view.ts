@@ -25,11 +25,12 @@ function toPlayerView(p: PlayerState, own: boolean): PlayerView {
     // The opponent's hand is never sent — only how many cards they hold.
     hand: own ? p.hand.map(c => ({ uid: c.uid, cardId: c.cardId })) : [],
     handCount: p.hand.length,
-    // Queued attack/skill/power identities are private until they resolve; aside cards lie
-    // face-up on the side of the mat from placement, so queued asides are public.
+    // Queued identities are private until they resolve — asides included. The
+    // opponent only learns how many cards are queued (backs), never which.
     queued: own ? p.queued.map(c => ({ uid: c.uid, cardId: c.cardId })) : [],
-    queuedCount: p.queued.filter(c => CARDS[c.cardId].type !== 'aside').length,
-    queuedAsides: p.queued.filter(c => CARDS[c.cardId].type === 'aside').map(c => ({ uid: c.uid, cardId: c.cardId })),
+    queuedCount: p.queued.length,
+    queuedAsides: own ? p.queued.filter(c => CARDS[c.cardId].type === 'aside').map(c => ({ uid: c.uid, cardId: c.cardId })) : [],
+    lastAside: own && p.lastAside ? { ...p.lastAside } : null,
     asides: p.asides.map(a => ({ ...a })),
     drawCount: p.draw.length,
     discardCount: p.discard.length,
@@ -65,11 +66,7 @@ export function redactEventsFor(events: readonly GameEvent[], viewer: PlayerInde
     if (ev.type === 'draw' && ev.player !== viewer) {
       return { type: 'draw', player: ev.player, count: ev.count };
     }
-    if (
-      (ev.type === 'cardQueued' || ev.type === 'cardUnqueued') &&
-      ev.player !== viewer &&
-      CARDS[ev.card.cardId].type !== 'aside'
-    ) {
+    if ((ev.type === 'cardQueued' || ev.type === 'cardUnqueued') && ev.player !== viewer) {
       // The opponent sees a card back fly to/from the mat, never which card it is. The uid is
       // retained (it carries no identity) so the back can be keyed during the animation.
       return { ...ev, hidden: true, card: { uid: ev.card.uid, cardId: 'strike' as const } };
@@ -78,7 +75,7 @@ export function redactEventsFor(events: readonly GameEvent[], viewer: PlayerInde
   });
 }
 
-/** Which seat's side column a queued aside is shown on (poison/curseTarget -> foe, else owner). */
+/** Which seat's side column a resolved aside is shown on (poison/curseTarget -> foe, else owner). Owner-only while queued. */
 export function asideHolderSeat(cardId: CardId, owner: PlayerIndex): PlayerIndex {
   const foeKinds = new Set(['venom', 'venomstrike', 'doomstrike']);
   return foeKinds.has(cardId) ? (owner === 0 ? 1 : 0) : owner;
