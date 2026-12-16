@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 interface AdminUserRow {
   id: string;
@@ -41,17 +41,71 @@ interface AdminOverview {
   users: AdminUserRow[];
 }
 
-const RATING_IDS: Array<'q1' | 'q2' | 'q7'> = ['q1', 'q2', 'q7'];
+interface Respondent {
+  userId: string;
+  name: string;
+  email: string;
+  completedAt: number;
+  answers: Record<string, number | string>;
+}
+
+const RATING_COLORS: Record<string, string> = {
+  q1: '#ffe294',
+  q2: '#8fc6ff',
+  q7: '#7fe0a0',
+};
 
 function formatDate(value: string | number): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
 }
 
+function getAvg(values: number[]): number | null {
+  if (values.length === 0) return null;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function formatAvg(avg: number | null): string {
+  if (avg === null) return '—';
+  return Number.isInteger(avg) ? String(avg) : avg.toFixed(1).replace(/\.0$/, '');
+}
+
+/** Smooth Gaussian KDE curve on the 0..10 scale, mapped to a 1000x56 SVG viewBox. */
+function buildDensityPath(votes: number[]): string {
+  const width = 1000;
+  const height = 56;
+  if (votes.length === 0) return `M 0,${height} L ${width},${height} Z`;
+
+  const steps = 100;
+  const sigma = 0.65;
+  const raw: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const xValue = (i / steps) * 10;
+    let density = 0;
+    for (const vote of votes) {
+      const z = (xValue - vote) / sigma;
+      density += Math.exp(-0.5 * z * z);
+    }
+    raw.push(density);
+  }
+
+  const maxDensity = Math.max(...raw, 0.0001);
+  const points = raw.map((density, i) => {
+    const x = (i / steps) * width;
+    const y = height - (density / maxDensity) * (height - 8);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  return `M 0,${height} L ${points.join(' L ')} L ${width},${height} Z`;
+}
+
 export function AdminPanel({ currentUserId }: { currentUserId: string }) {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [view, setView] = useState<'question' | 'respondent'>('question');
+  const [hideEmpty, setHideEmpty] = useState(false);
+  const [textOnly, setTextOnly] = useState(false);
+  const [search, setSearch] = useState('');
 
   const load = () => {
     void fetch('/api/admin/overview')
@@ -66,6 +120,28 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
   useEffect(() => {
     load();
   }, []);
+
+  const respondents = useMemo<Respondent[]>(() => {
+    if (!data) return [];
+    const map = new Map<string, Respondent>();
+    for (const question of data.questions) {
+      for (const answer of question.answers) {
+        let respondent = map.get(answer.userId);
+        if (!respondent) {
+          respondent = {
+            userId: answer.userId,
+            name: answer.name,
+            email: answer.email,
+            completedAt: answer.completedAt,
+            answers: {},
+          };
+          map.set(answer.userId, respondent);
+        }
+        respondent.answers[question.id] = answer.value;
+      }
+    }
+    return [...map.values()].sort((a, b) => b.completedAt - a.completedAt);
+  }, [data]);
 
   const clearAvatar = async (userId: string) => {
     if (busyId) return;
@@ -108,69 +184,342 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
   }
 
   const { stats, questions, users } = data;
+  const completed = stats.completedSurveys;
+  const pending = Math.max(0, stats.registeredUsers - completed - stats.skippedSurveys);
+  const completedPct = stats.registeredUsers ? Math.round((completed / stats.registeredUsers) * 100) : 0;
+  const skippedPct = stats.registeredUsers ? Math.round((stats.skippedSurveys / stats.registeredUsers) * 100) : 0;
+  const ratingQuestions = questions.filter(question => question.type === 'rating');
+  const textQuestions = questions.filter(question => question.type === 'freehand');
+  const query = search.trim().toLowerCase();
+
+  const filteredQuestions = questions
+    .map(question => ({
+      ...question,
+      answers: question.answers.filter(answer => answer.value !== '' && answer.value != null),
+    }))
+    .filter(question => {
+      if (hideEmpty && question.answers.length === 0) return false;
+      if (textOnly && question.type !== 'freehand') return false;
+      if (!query) return true;
+      const matchQuestion = question.label.toLowerCase().includes(query) || question.id.toLowerCase().includes(query);
+      const matchAnswer = question.answers.some(
+        answer =>
+          answer.name.toLowerCase().includes(query) ||
+          answer.email.toLowerCase().includes(query) ||
+          String(answer.value).toLowerCase().includes(query),
+      );
+      return matchQuestion || matchAnswer;
+    });
+
+  const filteredRespondents = respondents.filter(respondent => {
+    if (!query) return true;
+    const matchUser =
+      respondent.name.toLowerCase().includes(query) || respondent.email.toLowerCase().includes(query);
+    const matchText = Object.values(respondent.answers).some(value => String(value).toLowerCase().includes(query));
+    return matchUser || matchText;
+  });
 
   return (
     <div className="admin-panel">
       <section className="home-panel">
         <h2 className="home-panel__title">Admin overview</h2>
+        <p className="home-panel__sub">Cardlash playtest survey funnel and headline scores.</p>
         {error && <div className="lobby__error" role="alert">{error}</div>}
-        <div className="admin-stats">
-          <div className="stat-card"><span>Registered users</span><b>{stats.registeredUsers}</b></div>
-          <div className="stat-card"><span>Completed surveys</span><b>{stats.completedSurveys}</b></div>
-          <div className="stat-card"><span>Skipped surveys</span><b>{stats.skippedSurveys}</b></div>
-          {RATING_IDS.map(id => (
-            <div key={id} className="stat-card">
-              <span>Avg Q{id.slice(1)}</span>
-              <b>{stats.averageRatings[id] ?? '—'}</b>
+        <div className="admin-overview-groups">
+          <div>
+            <div className="admin-group-label">Participation</div>
+            <div className="admin-kpi-grid">
+              <div className="admin-kpi">
+                <span className="admin-kpi__label">Registered</span>
+                <div className="admin-kpi__value-row">
+                  <span className="admin-kpi__value">{stats.registeredUsers}</span>
+                </div>
+                <span className="admin-kpi__hint">{pending} pending response</span>
+              </div>
+              <div className="admin-kpi">
+                <span className="admin-kpi__label">Completed</span>
+                <div className="admin-kpi__value-row">
+                  <span className="admin-kpi__value">{completed}</span>
+                  <span className="admin-kpi__unit">({completedPct}%)</span>
+                </div>
+                <span className="admin-kpi__hint">Submitted survey</span>
+              </div>
+              <div className="admin-kpi">
+                <span className="admin-kpi__label">Skipped</span>
+                <div className="admin-kpi__value-row">
+                  <span className="admin-kpi__value">{stats.skippedSurveys}</span>
+                  <span className="admin-kpi__unit">({skippedPct}%)</span>
+                </div>
+                <span className="admin-kpi__hint">Opted out</span>
+              </div>
             </div>
-          ))}
+          </div>
+          <div>
+            <div className="admin-group-label">Average ratings (0–10 scale)</div>
+            <div className="admin-kpi-grid">
+              <div className="admin-kpi">
+                <span className="admin-kpi__label">Q1 · Enjoyment</span>
+                <div className="admin-kpi__value-row">
+                  <span className="admin-kpi__value">{formatAvg(stats.averageRatings.q1)}</span>
+                  <span className="admin-kpi__unit">/ 10</span>
+                </div>
+                <span className="admin-kpi__hint">Enjoyed Cardlash</span>
+              </div>
+              <div className="admin-kpi">
+                <span className="admin-kpi__label">Q2 · Core idea</span>
+                <div className="admin-kpi__value-row">
+                  <span className="admin-kpi__value">{formatAvg(stats.averageRatings.q2)}</span>
+                  <span className="admin-kpi__unit">/ 10</span>
+                </div>
+                <span className="admin-kpi__hint">1v1 PvP card battler</span>
+              </div>
+              <div className="admin-kpi">
+                <span className="admin-kpi__label">Q7 · Full game</span>
+                <div className="admin-kpi__value-row">
+                  <span className="admin-kpi__value">{formatAvg(stats.averageRatings.q7)}</span>
+                  <span className="admin-kpi__unit">/ 10</span>
+                </div>
+                <span className="admin-kpi__hint">Likely to play</span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
       <section className="home-panel">
         <h2 className="home-panel__title">Rating distributions</h2>
-        <div className="admin-distributions">
-          {RATING_IDS.map(id => (
-            <div key={id} className="admin-distribution">
-              <h3>Question {id.slice(1)}</h3>
-              <div className="admin-distribution__row">
-                {stats.ratingDistributions[id].map((count, rating) => (
-                  <div key={rating} className="admin-distribution__cell">
-                    <span className="admin-distribution__rating">{rating}</span>
-                    <span className="admin-distribution__count">{count}</span>
+        <p className="home-panel__sub">Smoothed distribution and average score. Hover along 0–10 for exact counts.</p>
+        <div className="admin-menti">
+          <div className="admin-menti__rows">
+            {ratingQuestions.map(question => {
+              const votes = question.answers
+                .map(answer => answer.value)
+                .filter((value): value is number => typeof value === 'number');
+              const avg = getAvg(votes);
+              const avgPct = avg !== null ? (avg / 10) * 100 : 0;
+              const counts = Array.from({ length: 11 }, () => 0);
+              for (const vote of votes) {
+                if (vote >= 0 && vote <= 10) counts[vote] += 1;
+              }
+              const color = RATING_COLORS[question.id] ?? '#ffe294';
+              const gradientId = `admin-menti-grad-${question.id}`;
+              return (
+                <div key={question.id} className="admin-menti__row">
+                  <div className="admin-menti__head">
+                    <div className="admin-menti__label">
+                      <span className="admin-menti__tag">Q{question.id.slice(1)}</span>
+                      {question.label}
+                    </div>
+                    <div className="admin-menti__meta">
+                      {votes.length} response{votes.length === 1 ? '' : 's'}
+                    </div>
                   </div>
-                ))}
-              </div>
+                  <div className="admin-track">
+                    <svg className="admin-track__density" viewBox="0 0 1000 56" preserveAspectRatio="none">
+                      <defs>
+                        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={color} stopOpacity="0.34" />
+                          <stop offset="100%" stopColor={color} stopOpacity="0.04" />
+                        </linearGradient>
+                      </defs>
+                      <path d={buildDensityPath(votes)} fill={`url(#${gradientId})`} />
+                    </svg>
+                    <div className="admin-track__base" />
+                    <div className="admin-track__fill" style={{ width: `${avgPct}%`, background: color }} />
+                    {avg !== null && (
+                      <div className="admin-track__avg" style={{ left: `${avgPct}%`, background: color }}>
+                        {avg.toFixed(1)}
+                      </div>
+                    )}
+                    <div className="admin-track__zones">
+                      {counts.map((count, score) => {
+                        const pct = votes.length ? Math.round((count / votes.length) * 100) : 0;
+                        return (
+                          <div
+                            key={score}
+                            className={`admin-track__zone${score === 0 ? ' edge-left' : ''}${score === 10 ? ' edge-right' : ''}`}
+                            style={{ left: `${score * 10}%` }}
+                            data-tip={`Score ${score}: ${count} vote${count === 1 ? '' : 's'} (${pct}%)`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="admin-menti__axis">
+            <div className="admin-axis__ticks">
+              {Array.from({ length: 11 }, (_, tick) => (
+                <span key={tick} className="admin-axis__tick" style={{ left: `${tick * 10}%` }}>
+                  {tick}
+                </span>
+              ))}
             </div>
-          ))}
+            <div className="admin-axis__anchors">
+              <span>Not at all / Unlikely</span>
+              <span>Neutral</span>
+              <span>Extremely / Very likely</span>
+            </div>
+          </div>
         </div>
       </section>
 
       <section className="home-panel">
-        <h2 className="home-panel__title">Survey answers by question</h2>
-        <div className="admin-questions">
-          {questions.map(question => (
-            <div key={question.id} className="admin-question">
-              <h3>
-                Q{question.id.slice(1)} · {question.label}
-              </h3>
-              {question.answers.length === 0 ? (
-                <div className="home-panel__sub">No answers yet.</div>
-              ) : (
-                <ul className="admin-answers">
-                  {question.answers.map((answer, index) => (
-                    <li key={`${answer.userId}-${index}`}>
-                      <span className="admin-answer__meta">
-                        {answer.name} ({answer.email}) · {formatDate(answer.completedAt)}
-                      </span>
-                      <span className="admin-answer__value">{String(answer.value)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+        <h2 className="home-panel__title">Survey answers</h2>
+        <p className="home-panel__sub">Inspect feedback by question or per individual player.</p>
+        <div className="admin-toolbar">
+          <div className="admin-toolbar__left">
+            <div className="admin-segmented">
+              <button
+                type="button"
+                className={`admin-seg-btn${view === 'question' ? ' active' : ''}`}
+                onClick={() => setView('question')}
+              >
+                By Question ({questions.length})
+              </button>
+              <button
+                type="button"
+                className={`admin-seg-btn${view === 'respondent' ? ' active' : ''}`}
+                onClick={() => setView('respondent')}
+              >
+                By Respondent ({respondents.length})
+              </button>
             </div>
-          ))}
+            {view === 'question' && (
+              <>
+                <button
+                  type="button"
+                  className={`admin-chip${hideEmpty ? ' active' : ''}`}
+                  onClick={() => setHideEmpty(value => !value)}
+                >
+                  Hide unanswered
+                </button>
+                <button
+                  type="button"
+                  className={`admin-chip${textOnly ? ' active' : ''}`}
+                  onClick={() => setTextOnly(value => !value)}
+                >
+                  Open-ended only
+                </button>
+              </>
+            )}
+          </div>
+          <div className="admin-toolbar__right">
+            <input
+              type="search"
+              className="admin-search"
+              placeholder="Search questions, users, text..."
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+            />
+          </div>
         </div>
+
+        {view === 'question' ? (
+          filteredQuestions.length === 0 ? (
+            <div className="admin-empty">No questions match the current filters.</div>
+          ) : (
+            <div className="admin-questions">
+              {filteredQuestions.map(question => {
+                const hasAnswers = question.answers.length > 0;
+                const matchQuestion =
+                  !query ||
+                  question.label.toLowerCase().includes(query) ||
+                  question.id.toLowerCase().includes(query);
+                const visibleAnswers = matchQuestion
+                  ? question.answers
+                  : question.answers.filter(
+                      answer =>
+                        answer.name.toLowerCase().includes(query) ||
+                        answer.email.toLowerCase().includes(query) ||
+                        String(answer.value).toLowerCase().includes(query),
+                    );
+                return (
+                  <div key={question.id} className={`admin-q-card${hasAnswers ? '' : ' is-empty'}`}>
+                    <div className="admin-q-head">
+                      <div className="admin-q-title">
+                        <span className="admin-q-num">Q{question.id.slice(1)}</span>
+                        <span>{question.label}</span>
+                      </div>
+                      <div className="admin-q-badges">
+                        <span className="admin-badge">
+                          {question.type === 'rating' ? 'Rating 0–10' : 'Open text'}
+                        </span>
+                        <span className={`admin-badge${hasAnswers ? ' has-data' : ''}`}>
+                          {question.answers.length} {question.answers.length === 1 ? 'answer' : 'answers'}
+                        </span>
+                      </div>
+                    </div>
+                    {hasAnswers && (
+                      <div className="admin-answer-list">
+                        {visibleAnswers.map((answer, index) =>
+                          question.type === 'rating' ? (
+                            <div key={`${answer.userId}-${index}`} className="admin-answer-row">
+                              <div className="admin-answer-meta">
+                                <strong>{answer.name}</strong> ({answer.email}) · {formatDate(answer.completedAt)}
+                              </div>
+                              <div className="admin-score-pill">{String(answer.value)} / 10</div>
+                            </div>
+                          ) : (
+                            <div key={`${answer.userId}-${index}`} className="admin-answer-row is-text">
+                              <div className="admin-answer-meta">
+                                <strong>{answer.name}</strong> ({answer.email}) · {formatDate(answer.completedAt)}
+                              </div>
+                              <div className="admin-answer-body">{String(answer.value)}</div>
+                            </div>
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : filteredRespondents.length === 0 ? (
+          <div className="admin-empty">No respondents match “{search}”.</div>
+        ) : (
+          <div className="admin-respondents">
+            {filteredRespondents.map(respondent => (
+              <div key={respondent.userId} className="admin-respondent">
+                <div className="admin-respondent__top">
+                  <div className="admin-answer-meta">
+                    <strong>{respondent.name}</strong> ({respondent.email}) · {formatDate(respondent.completedAt)}
+                  </div>
+                  <div className="admin-respondent__scores">
+                    {ratingQuestions.map(question => (
+                      <div key={question.id} className="admin-mini-score">
+                        Q{question.id.slice(1)}:
+                        <strong>
+                          {respondent.answers[question.id] != null
+                            ? `${respondent.answers[question.id]}/10`
+                            : '—'}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="admin-respondent__grid">
+                  {textQuestions.map(question => {
+                    const value = respondent.answers[question.id];
+                    return (
+                      <div key={question.id} className="admin-respondent__qa">
+                        <div className="admin-respondent__q">
+                          Q{question.id.slice(1)} · {question.label}
+                        </div>
+                        <div className={`admin-respondent__a${value ? '' : ' is-empty'}`}>
+                          {value ? String(value) : 'Skipped / no comment'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="home-panel">

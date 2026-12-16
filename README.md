@@ -36,7 +36,7 @@ against exactly one HP + ward pool.
 - **Live instance stats**: lobby shows online players and registered accounts for this instance.
 - **Version + changelog**: footer shows the current version and opens the on-site changelog.
 - **Bot matches**: signed-in players can choose “Play vs bot” for a greedy server-side bot. Bot matches count for leaderboards and the bot appears on them.
-- **Admin panel**: the first registered account becomes admin automatically. Admins get an Admin tab with survey statistics, answers grouped by question, registered users, avatar clearing and account deletion.
+- **Admin panel**: the first registered account becomes admin automatically. Admins get an Admin tab with KPI overview, rating distribution charts, survey answers by question or respondent (with filters/search), registered users, avatar clearing and account deletion.
 - Server-authoritative: the client renders personalized snapshots and replays server events
   as animations; it never computes damage, block, or draw order.
 - No image assets — all card art is inline CSS/SVG in the Arena style.
