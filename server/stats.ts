@@ -150,3 +150,8 @@ export function saveAvatar(db: DatabaseSync, userId: string, data: Uint8Array): 
   ).run(userId, data, next, Date.now());
   return next;
 }
+
+export function getUserCount(db: DatabaseSync): number {
+  const row = db.prepare('SELECT COUNT(*) AS n FROM user').get() as { n: number };
+  return row.n;
+}

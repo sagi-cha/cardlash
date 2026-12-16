@@ -226,6 +226,46 @@ describe('createMatch', () => {
   });
 });
 
+describe('first round planning', () => {
+  it('lets both players select simultaneously, then resolves alternating starting with seat 0', () => {
+    const s = craft({ p0: ['strike', 'strike'], p1: ['defend', 'strike'], p0Energy: 2, p1Energy: 2 });
+    s.planning = true;
+    s.ready = [false, false];
+
+    let state = place(s, 0, s.players[0].hand[0]).state;
+    state = place(state, 1, state.players[1].hand[0]).state;
+    state = place(state, 0, state.players[0].hand[0]).state;
+
+    const ready0 = must(applyAction(state, { type: 'endTurn', side: 0 }));
+    expect(ready0.state.planning).toBe(true);
+    expect(ready0.state.ready).toEqual([true, false]);
+    expect(ready0.events.some(e => e.type === 'playerReady' && e.player === 0)).toBe(true);
+
+    // Seat 1 can still place a card after seat 0 has locked in.
+    const placed1 = place(ready0.state, 1, ready0.state.players[1].hand[0]);
+    const resolved = must(applyAction(placed1.state, { type: 'endTurn', side: 1 }));
+
+    expect(resolved.state.planning).toBe(false);
+    expect(resolved.state.turn).toBe(2);
+    expect(resolved.state.active).toBe(0);
+    expect(resolved.state.ready).toEqual([false, false]);
+
+    const played = resolved.events.filter(e => e.type === 'cardPlayed').map(e => e.player);
+    expect(played).toEqual([0, 1, 0, 1]);
+    expect(resolved.state.players[1].hp).toBe(MAX_HP - 7); // 6 + 1 through the 5 Block ward
+    expect(resolved.state.players[0].hp).toBe(MAX_HP - 6);
+    expect(resolved.state.players[0].hand).toHaveLength(HAND_SIZE);
+  });
+
+  it('createMatch with firstRound starts in planning with both players able to act', () => {
+    const s = createMatch({ seed: 42, names: ['A', 'B'], firstRound: true });
+    expect(s.planning).toBe(true);
+    expect(s.ready).toEqual([false, false]);
+    const placed = place(s, 1, s.players[1].hand[0]);
+    expect(placed.state.players[1].queued).toHaveLength(1);
+  });
+});
+
 describe('immutability', () => {
   it('never mutates the input state', () => {
     const s = craft({ p0: ['strike', 'defend'], p1Wards: [5, 5] });
@@ -815,12 +855,48 @@ describe('40-card pool: new mechanics', () => {
     expect(out.state.players[1].hp).toBe(MAX_HP - 6);
   });
 
-  it('Bloodletting trades HP for energy and a kept draw', () => {
+  it('Bloodletting resolves instantly: trades HP for energy and a drawn card', () => {
     const s = craft({ p0: ['bloodletting'], p0Hp: 40 });
-    const out = playAndResolve(s, 0, s.players[0].hand[0]);
-    expect(out.state.players[0].hp).toBe(37);
-    // Drawn during resolution stays in hand (not discarded at end of turn).
-    expect(out.state.players[0].hand.length).toBeGreaterThan(0);
+    const placed = place(s, 0, s.players[0].hand[0]);
+    expect(placed.state.players[0].hp).toBe(37);
+    expect(placed.state.players[0].energy).toBe(MAX_ENERGY + 2);
+    expect(placed.state.players[0].hand.length).toBeGreaterThan(0);
+    expect(placed.state.players[0].queued).toHaveLength(0);
+    expect(placed.events.map(e => e.type)).toContain('cardPlayed');
+    expect(placed.events.map(e => e.type)).toContain('draw');
+  });
+
+  it('Sap and Whetstone resolve instantly and draw immediately', () => {
+    for (const cardId of ['sap', 'whetstone'] as const) {
+      const s = craft({ p0: [cardId] });
+      const placed = place(s, 0, s.players[0].hand[0]);
+      expect(placed.state.players[0].queued).toHaveLength(0);
+      expect(placed.state.players[0].hand.length).toBeGreaterThan(0);
+      if (cardId === 'sap') expect(placed.state.players[1].weak).toBe(2);
+      if (cardId === 'whetstone') expect(placed.state.players[0].strength).toBe(1);
+    }
+  });
+
+  it('banks energy gained by queued cards and applies it at next turn start over the cap', () => {
+    const s = craft({ p0: ['bloodletting'] });
+    // Put Bloodletting in the queue manually to exercise the queued-energy path.
+    s.players[0].queued = s.players[0].hand.splice(0, 1);
+    const afterEnd = endTurn(s, 0);
+    expect(afterEnd.state.players[0].bonusEnergy).toBe(2);
+    const nextTurn = endTurn(afterEnd.state, 1);
+    expect(nextTurn.state.players[0].energy).toBe(MAX_ENERGY + 2);
+    expect(nextTurn.state.players[0].bonusEnergy).toBe(0);
+  });
+
+  it('Ember Curse grants +1 energy on every round including its final tick', () => {
+    let s = craft({ p0: ['embercurse'], p0Hp: 40 });
+    s = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    for (let round = 0; round < 3; round++) {
+      s = endTurn(s, 1).state;
+      expect(s.players[0].energy).toBe(MAX_ENERGY + 1);
+      s = endTurn(s, 0).state;
+    }
+    expect(s.players[0].asides.some(a => a.kind === 'curseSelf')).toBe(false);
   });
 
   it('Tonic heals and cleanses Vulnerable', () => {

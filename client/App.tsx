@@ -299,10 +299,13 @@ export function App() {
     send({ type: 'queueLeave' });
   };
 
+  const canActNow = (snap: GameSnapshot): boolean =>
+    snap.status !== 'over' && (snap.planning ? !snap.ready[snap.you] : snap.active === snap.you);
+
   const handlePlace = (uid: string): boolean => {
     if (busyRef.current || pendingRef.current) return false;
     const snap = snapshotRef.current;
-    if (!snap || snap.status === 'over' || snap.active !== snap.you) return false;
+    if (!snap || !canActNow(snap)) return false;
     if (!send({ type: 'placeCard', cardUid: uid })) return false;
     pendingRef.current = true;
     setBusyBoth(true);
@@ -312,7 +315,7 @@ export function App() {
   const handleUnplace = (uid: string): void => {
     if (busyRef.current || pendingRef.current) return;
     const snap = snapshotRef.current;
-    if (!snap || snap.status === 'over' || snap.active !== snap.you) return;
+    if (!snap || !canActNow(snap)) return;
     if (!send({ type: 'unplaceCard', cardUid: uid })) return;
     pendingRef.current = true;
     setBusyBoth(true);
@@ -321,7 +324,7 @@ export function App() {
   const handleMulligan = (cardUids: string[]): void => {
     if (busyRef.current || pendingRef.current) return;
     const snap = snapshotRef.current;
-    if (!snap || snap.status === 'over' || snap.active !== snap.you) return;
+    if (!snap || !canActNow(snap)) return;
     if (!send({ type: 'mulliganHand', cardUids })) return;
     pendingRef.current = true;
     setBusyBoth(true);
@@ -330,7 +333,7 @@ export function App() {
   const handleMoveQueued = (uid: string, toIndex: number): void => {
     if (busyRef.current || pendingRef.current) return;
     const snap = snapshotRef.current;
-    if (!snap || snap.status === 'over' || snap.active !== snap.you) return;
+    if (!snap || !canActNow(snap)) return;
     if (!send({ type: 'moveQueued', cardUid: uid, toIndex })) return;
     pendingRef.current = true;
     setBusyBoth(true);
@@ -339,7 +342,7 @@ export function App() {
   const handleEndTurn = () => {
     if (busyRef.current || pendingRef.current) return;
     const snap = snapshotRef.current;
-    if (!snap || snap.status === 'over' || snap.active !== snap.you) return;
+    if (!snap || !canActNow(snap)) return;
     if (!send({ type: 'endTurn' })) return;
     pendingRef.current = true;
     setBusyBoth(true);

@@ -304,6 +304,8 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
             const c = queueSlotCenter(queueRowCenter(dom), resolveIdx, Math.max(1, shown.players[ev.player].queuedCount));
             src = { cx: c.x, cy: c.y, w: QUEUE_W, rot: 0 };
           }
+        } else if (ev.cardType === 'instant') {
+          src = dom.oppCards ? opponentSource(stage, dom.oppCards) : { cx: 1300, cy: 80, w: 46, rot: -14 };
         } else {
           const count = Math.max(1, shown.players[ev.player].queuedCount);
           const c = queueSlotCenter(queueRowCenter(dom), resolveIdx, count);

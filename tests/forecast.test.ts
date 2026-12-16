@@ -131,16 +131,17 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     expect(queueCount).toBeGreaterThan(50);
   });
 
-  it('forecasts self-damage and healing that the old damage-only preview missed', () => {
+  it('reflects instant self-damage and forecasts queued healing', () => {
     let s = createMatch({ seed: 42, names: ['A', 'B'] });
     s.active = 0;
     s.players[0].hp = 40;
     s.players[0].hand = [{ uid: 'bl1', cardId: 'bloodletting' }, { uid: 's1', cardId: 'strike' }];
     s.players[0].draw = [];
     s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'bl1' }));
+    expect(s.players[0].hp).toBe(37); // Bloodletting is instant
     s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 's1' }));
     const fc = forecastQueue(snapshotOf(s, 0));
-    expect(fc.selfLoss).toBe(3); // Bloodletting self-damage
+    expect(fc.selfLoss).toBe(0);
     expect(fc.selfHpAfter).toBe(37);
     expect(fc.hpLoss).toBe(6); // Strike
     expect(fc.foeHpAfter).toBe(MAX_HP - 6);

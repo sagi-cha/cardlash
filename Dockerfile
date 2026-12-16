@@ -12,6 +12,7 @@ ENV NODE_ENV=production PORT=8080 STATIC_DIR=/app/dist/client DATA_DIR=/app/data
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/scripts ./scripts
 RUN mkdir -p /app/data && chown node:node /app/data
 EXPOSE 8080
 USER node

@@ -26,6 +26,7 @@ function newPlayer(name: string): PlayerState {
     maxHp: MAX_HP,
     energy: MAX_ENERGY,
     maxEnergy: MAX_ENERGY,
+    bonusEnergy: 0,
     strength: 0,
     vuln: 0,
     weak: 0,
@@ -44,6 +45,7 @@ function newPlayer(name: string): PlayerState {
 function clonePlayer(p: PlayerState): PlayerState {
   return {
     ...p,
+    bonusEnergy: p.bonusEnergy,
     hand: p.hand.map(c => ({ ...c })),
     queued: p.queued.map(c => ({ ...c })),
     asides: p.asides.map(a => ({ ...a })),
@@ -58,6 +60,7 @@ function clonePlayer(p: PlayerState): PlayerState {
 function cloneState(s: GameState): GameState {
   return {
     ...s,
+    ready: [s.ready[0], s.ready[1]],
     players: [clonePlayer(s.players[0]), clonePlayer(s.players[1])],
     log: s.log.map(entry => ({ ...entry })),
   };
@@ -118,7 +121,7 @@ function makeDeck(state: GameState): CardInstance[] {
  * Create a fresh match. Both players draw a HAND_SIZE opening hand; seat 0 takes the
  * first turn. Pure: the same config always produces the same state.
  */
-export function createMatch(config: { seed: number; names: readonly [string, string] }): GameState {
+export function createMatch(config: { seed: number; names: readonly [string, string]; firstRound?: boolean }): GameState {
   const seed = config.seed >>> 0;
   const state: GameState = {
     seed,
@@ -126,6 +129,8 @@ export function createMatch(config: { seed: number; names: readonly [string, str
     nextUid: 1,
     turn: 1,
     active: 0,
+    planning: config.firstRound ?? false,
+    ready: [false, false],
     status: 'playing',
     winner: null,
     reason: null,
@@ -282,15 +287,16 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   events.push({ type: 'turnStart', player, turn: state.turn });
 
   const p = state.players[player];
+  // Count Ember Curse before ticking: the final tick still grants its energy this turn.
+  const curseBonus = p.asides.filter(a => a.kind === 'curseSelf').length;
   // Wards are physical cards on the table: they stay until destroyed, never expire.
   // Poison/curse strikes before anything else can save the afflicted player this turn.
   if (tickAsidesFor(state, player, events)) return;
-  p.energy = p.maxEnergy;
-  // Ember Curse: each active curseSelf aside grants +1 Energy this turn.
-  const curseBonus = p.asides.filter(a => a.kind === 'curseSelf').length;
-  if (curseBonus > 0) {
-    p.energy += curseBonus;
-    events.push({ type: 'energyGained', player, amount: curseBonus, energyAfter: p.energy });
+  const bonus = p.bonusEnergy + curseBonus;
+  p.energy = p.maxEnergy + bonus;
+  p.bonusEnergy = 0;
+  if (bonus > 0) {
+    events.push({ type: 'energyGained', player, amount: bonus, energyAfter: p.energy });
   }
   p.turnPlays = [];
   drawToHandSize(state, player, events);
@@ -311,6 +317,10 @@ function fail(code: RuleErrorCode, message: string): ActionResult {
 
 function guardActive(state: GameState, side: PlayerIndex): ActionResult | null {
   if (state.status !== 'playing') return fail('GAME_OVER', 'The duel is already over.');
+  if (state.planning) {
+    if (state.ready[side]) return fail('NOT_ACTIVE', 'You have already locked in.');
+    return null;
+  }
   if (state.active !== side) return fail('NOT_ACTIVE', 'It is not your turn.');
   return null;
 }
@@ -327,8 +337,13 @@ function reducePlaceCard(state: GameState, side: PlayerIndex, cardUid: string, e
   if (def.cost > p.energy) return fail('NOT_ENOUGH_ENERGY', 'Not enough energy.');
   p.hand = p.hand.filter(c => c.uid !== cardUid);
   p.energy -= def.cost;
-  p.queued.push({ ...card });
-  events.push({ type: 'cardQueued', player: side, card: { ...card } });
+  if (def.type === 'instant') {
+    // Instant cards resolve immediately; the drawn card is usable this turn.
+    resolveCard(state, side, card, events, false);
+  } else {
+    p.queued.push({ ...card });
+    events.push({ type: 'cardQueued', player: side, card: { ...card } });
+  }
   return { ok: true, state, events };
 }
 
@@ -424,10 +439,14 @@ function placeAside(
   return aside;
 }
 
-function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEvent[]): void {
+function resolveCard(
+  state: GameState,
+  side: PlayerIndex,
+  card: CardInstance,
+  events: GameEvent[],
+  deferEnergy: boolean,
+): void {
   const p = state.players[side];
-  const card = p.queued.shift();
-  if (!card) return;
   const def = CARDS[card.cardId];
   if (!def) return;
   p.turnPlays.push(def.id);
@@ -553,8 +572,13 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
 
     gainEnergy(amount: number): void {
       const s = state.players[side];
-      s.energy += amount;
-      events.push({ type: 'energyGained', player: side, amount, energyAfter: s.energy });
+      if (deferEnergy) {
+        // Queued cards resolve at end of turn; bank the energy for next turn's start.
+        s.bonusEnergy += amount;
+      } else {
+        s.energy += amount;
+        events.push({ type: 'energyGained', player: side, amount, energyAfter: s.energy });
+      }
     },
 
     shatterOldestWard(): number {
@@ -702,6 +726,13 @@ function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEven
  * Shared by End Turn and previewQueueResolution below so the damage preview
  * can never drift from the authoritative resolution.
  */
+function resolveQueuedCard(state: GameState, side: PlayerIndex, events: GameEvent[]): void {
+  const p = state.players[side];
+  const card = p.queued.shift();
+  if (!card) return;
+  resolveCard(state, side, card, events, true);
+}
+
 function resolveQueue(state: GameState, side: PlayerIndex, events: GameEvent[]): void {
   while (state.players[side].queued.length > 0 && state.status === 'playing') {
     resolveQueuedCard(state, side, events);
@@ -718,6 +749,53 @@ export function previewQueueResolution(state: GameState, side: PlayerIndex): { s
   const events: GameEvent[] = [];
   if (draft.status === 'playing') resolveQueue(draft, side, events);
   return { state: draft, events };
+}
+
+/**
+ * Resolve the simultaneous first round: both players have locked in their
+ * queues, so reveal and resolve one card at a time, alternating seats starting
+ * with seat 0. Then discard both pre-resolution hands, tick statuses, and start
+ * normal turn 2 with seat 0.
+ */
+function resolveFirstRound(state: GameState, events: GameEvent[]): void {
+  const preHands: [Set<string>, Set<string>] = [
+    new Set(state.players[0].hand.map(c => c.uid)),
+    new Set(state.players[1].hand.map(c => c.uid)),
+  ];
+  state.planning = false;
+  state.ready = [false, false];
+
+  while (
+    state.status === 'playing' &&
+    (state.players[0].queued.length > 0 || state.players[1].queued.length > 0)
+  ) {
+    for (const side of [0, 1] as const) {
+      if (state.status !== 'playing') break;
+      if (state.players[side].queued.length > 0) resolveQueuedCard(state, side, events);
+    }
+  }
+  if (state.status !== 'playing') return;
+
+  for (const side of [0, 1] as const) {
+    const p = state.players[side];
+    const toDiscard = p.hand.filter(c => preHands[side].has(c.uid));
+    const kept = p.hand.filter(c => !preHands[side].has(c.uid));
+    p.discard.push(...toDiscard.map(c => ({ ...c })));
+    p.hand = kept;
+    events.push({ type: 'handDiscarded', player: side, count: toDiscard.length });
+    if (p.vuln > 0) {
+      const from = p.vuln;
+      p.vuln = Math.max(0, from - 1);
+      events.push({ type: 'vulnTicked', player: side, from, to: p.vuln });
+    }
+    if (p.weak > 0) {
+      const from = p.weak;
+      p.weak = Math.max(0, from - 1);
+      events.push({ type: 'weakTicked', player: side, from, to: p.weak });
+    }
+  }
+
+  beginTurn(state, 0, events);
 }
 
 /**
@@ -753,6 +831,13 @@ export function applyAction(prev: GameState, action: GameAction): ActionResult {
     case 'endTurn': {
       const side = action.side;
       if (state.status !== 'playing') return fail('GAME_OVER', 'The duel is already over.');
+      if (state.planning) {
+        if (state.ready[side]) return fail('NOT_ACTIVE', 'You have already locked in.');
+        state.ready[side] = true;
+        events.push({ type: 'playerReady', player: side });
+        if (state.ready[0] && state.ready[1]) resolveFirstRound(state, events);
+        return { ok: true, state, events };
+      }
       if (state.active !== side) return fail('NOT_ACTIVE', 'It is not your turn.');
       // Cards drawn during resolution stay in hand; only pre-resolution hand cards discard.
       const preResolutionHandUids = new Set(state.players[side].hand.map(c => c.uid));

@@ -31,7 +31,7 @@ interface MatchProps {
 function ManaRow({ view, side, register }: { view: PlayerView; side: 'self' | 'foe'; register: RefCallback<HTMLDivElement> }) {
   return (
     <div className="mana-row" ref={register}>
-      {Array.from({ length: view.maxEnergy }, (_, i) => {
+      {Array.from({ length: Math.max(view.maxEnergy, view.energy) }, (_, i) => {
         const lit = i < view.energy;
         const gem = lit ? (side === 'foe' ? 'purple' : 'blue') : 'empty';
         return (
@@ -195,7 +195,10 @@ export function Match({
   const foeView = snapshot.players[foeSeat];
   const names: [string, string] = [snapshot.players[0].name, snapshot.players[1].name];
   const over = snapshot.status === 'over';
-  const myTurn = !over && snapshot.active === me;
+  const planning = snapshot.planning;
+  const myReady = planning && snapshot.ready[me];
+  const foeReady = planning && snapshot.ready[foeSeat];
+  const myTurn = !over && (planning ? !myReady : snapshot.active === me);
   const canAct = myTurn && !busy;
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   const [showEnd, setShowEnd] = useState(false);
@@ -524,24 +527,30 @@ export function Match({
   }, [over]);
 
   // Turn timer driven by the server deadline (offset-corrected), painted straight into the DOM.
+  const snapshotReceivedAtRef = useRef(Date.now());
+  useEffect(() => {
+    snapshotReceivedAtRef.current = Date.now();
+  }, [snapshot]);
+
   useEffect(() => {
     const tick = () => {
       const textEl = dom.timerText;
       if (!textEl) return;
       let remaining = snapshot.turnTimeMs;
       if (snapshot.deadline != null && !over) {
-        const offset = snapshot.serverNow - Date.now();
-        remaining = Math.max(0, snapshot.deadline - (Date.now() + offset));
+        const elapsed = Date.now() - snapshotReceivedAtRef.current;
+        remaining = Math.max(0, snapshot.deadline - snapshot.serverNow - elapsed);
       }
       const seconds = Math.max(0, Math.ceil(remaining / 1000));
       textEl.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-      dom.timerWrap?.classList.toggle('is-low', !over && remaining <= 15000 && snapshot.active === me);
-      dom.timerWrap?.style.setProperty('opacity', over ? '0.55' : snapshot.active === me ? '1' : '0.55');
+      const timerActive = planning || snapshot.active === me;
+      dom.timerWrap?.classList.toggle('is-low', !over && remaining <= 15000 && timerActive);
+      dom.timerWrap?.style.setProperty('opacity', over ? '0.55' : timerActive ? '1' : '0.55');
     };
     tick();
     const id = window.setInterval(tick, 150);
     return () => window.clearInterval(id);
-  }, [dom, snapshot, over, me]);
+  }, [dom, snapshot, over, me, planning]);
 
   useEffect(() => {
     if (!myTurn) {
@@ -588,8 +597,9 @@ export function Match({
           : `${winnerName} claims the arena.`
     : '';
   const oppConnected = presence ? presence.connected[foeSeat] : true;
+  const clockOffset = snapshot.serverNow - snapshotReceivedAtRef.current;
   const graceSeconds =
-    graceDeadline != null ? Math.max(0, Math.ceil((graceDeadline - nowMs) / 1000)) : null;
+    graceDeadline != null ? Math.max(0, Math.ceil((graceDeadline - (nowMs + clockOffset)) / 1000)) : null;
 
   return (
     <>
@@ -633,9 +643,19 @@ export function Match({
                 <path d="M9.5 28.5h9c0-2.6-2.5-4.3-4.5-5.5-2 1.2-4.5 2.9-4.5 5.5z" fill="#f6cf73" />
               </svg>
               <div>
-                <div className="turn-main">TURN {snapshot.turn}</div>
+                <div className="turn-main">{planning ? 'ROUND 1' : `TURN ${snapshot.turn}`}</div>
                 <div className="turn-sub">
-                  {over ? 'DUEL OVER' : myTurn ? 'YOUR TURN' : "OPPONENT'S TURN"}
+                  {over
+                    ? 'DUEL OVER'
+                    : planning
+                      ? myReady
+                        ? 'LOCKED IN — WAITING FOR OPPONENT'
+                        : foeReady
+                          ? 'OPPONENT READY — SELECT YOUR CARDS'
+                          : 'SELECT CARDS'
+                      : myTurn
+                        ? 'YOUR TURN'
+                        : "OPPONENT'S TURN"}
                   <span className="timer-sep">·</span>
                   <span className="timer-wrap" ref={setRef<'timerWrap'>('timerWrap')} title="Turn timer (120s)" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <svg className="hourglass-anim" width="12" height="15" viewBox="0 0 28 34" fill="none" aria-hidden="true">
@@ -662,7 +682,7 @@ export function Match({
                     <path d="M21 12a9 9 0 1 1-3-6.7" />
                     <polyline points="21 3 21 9 15 9" />
                   </svg>
-                  <span>END TURN</span>
+                  <span>{planning ? 'LOCK IN' : 'END TURN'}</span>
                 </button>
               ) : (
                 <>

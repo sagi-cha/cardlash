@@ -7,7 +7,7 @@ export type CardId =
   | 'bulwark' | 'barricade' | 'tonic' | 'hearthfire' | 'pilfer' | 'mirrorward' | 'rally' | 'sap'
   | 'juggernaut' | 'whetstone' | 'frenzy'
   | 'embercurse' | 'thornbond' | 'warbanner' | 'echo';
-export type CardType = 'attack' | 'skill' | 'power' | 'aside';
+export type CardType = 'attack' | 'skill' | 'power' | 'aside' | 'instant';
 export type GameStatus = 'playing' | 'over';
 export type MatchEndReason = 'hp' | 'surrender' | 'forfeit';
 
@@ -52,6 +52,8 @@ export interface PlayerState {
   maxHp: number;
   energy: number;
   maxEnergy: number;
+  /** Energy banked by queued cards, applied at the start of this player's next turn. */
+  bonusEnergy: number;
   strength: number;
   vuln: number;
   weak: number;
@@ -86,6 +88,10 @@ export interface GameState {
   /** Duel round: 1 on the first player's turn, increments when that player's turn comes around again. */
   turn: number;
   active: PlayerIndex;
+  /** True during the simultaneous first-round selection phase. */
+  planning: boolean;
+  /** Per-seat lock-in flags during the first-round planning phase. */
+  ready: [boolean, boolean];
   status: GameStatus;
   winner: PlayerIndex | null;
   reason: MatchEndReason | null;
@@ -139,6 +145,7 @@ export type GameEvent =
   | { type: 'handMulliganed'; player: PlayerIndex; cards: CardInstance[]; drawn: number }
   | { type: 'vulnTicked'; player: PlayerIndex; from: number; to: number }
   | { type: 'turnStart'; player: PlayerIndex; turn: number }
+  | { type: 'playerReady'; player: PlayerIndex }
   | { type: 'shuffle'; player: PlayerIndex; count: number }
   | { type: 'draw'; player: PlayerIndex; count: number; cards?: CardInstance[] }
   | { type: 'matchOver'; winner: PlayerIndex; reason: MatchEndReason };
@@ -208,6 +215,8 @@ export interface GameSnapshot {
   you: PlayerIndex;
   turn: number;
   active: PlayerIndex;
+  planning: boolean;
+  ready: [boolean, boolean];
   status: GameStatus;
   winner: PlayerIndex | null;
   reason: MatchEndReason | null;

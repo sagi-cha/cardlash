@@ -54,6 +54,8 @@ export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: Snapshot
     you: viewer,
     turn: state.turn,
     active: state.active,
+    planning: state.planning,
+    ready: [state.ready[0], state.ready[1]],
     status: state.status,
     winner: state.winner,
     reason: state.reason,

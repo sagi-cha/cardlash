@@ -25,6 +25,10 @@ resolves against exactly one HP + block pool.
 | Avatars       | Authenticated uploads only: PNG/JPEG/WebP/GIF magic-byte + sharp decode validation, 5 MB upload cap, 256×256 WebP re-encode with metadata stripped, stored under 1 MB per player, served with `nosniff` and immutable versioned URLs. |
 | Survey        | Authenticated players are prompted after their 2nd completed game (skippable). If skipped, the survey returns after their 4th game and requires questions 1 and 7; all freehand answers stay optional. Responses live in `user_survey`; `npm run survey:export` prints them as JSON. |
 | Legal / GDPR  | In-app Terms of Service, Privacy Policy and Cookie Policy (operator details supplied at runtime via `LEGAL_*` env vars and `GET /api/legal`), essential-cookies notice, and self-service account export (`GET /api/account/export`) and permanent deletion (`DELETE /api/account`). Only strictly necessary cookies/storage are used. |
+| Instant cards | Cards whose text includes “Draw a card” are type `instant` and resolve immediately on placement; the drawn card is usable that turn. |
+| First round   | Round 1 is simultaneous: both players select/lock in, then queued cards resolve one at a time alternating seats starting with seat 0. Normal turn 2 then starts with seat 0. |
+| Energy bonus  | Energy gained by queued cards is banked and added at the start of that player's next turn, above the 4-energy cap. Ember Curse grants its bonus on every tick including its final one. |
+| Meta/stats    | `GET /api/meta` serves the package version and changelog; `GET /api/instance-stats` serves live online and registered counts for this instance. |
 | Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered wards vanish). No "clash" zone. |
 
 ## Layout
@@ -88,5 +92,5 @@ None yet.
 ## Scope log
 
 - v1: room-code matches only. No deckbuilding, no meta-progression, no matchmaking queue, no bots.
-- v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey, EU legal pages and GDPR account export/delete.
+- v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey, EU legal pages, GDPR account export/delete, instant cards, simultaneous first round, live instance stats, version/changelog.
 - v2 candidates: deckbuilding, ranked, emotes, replays from the seed.
