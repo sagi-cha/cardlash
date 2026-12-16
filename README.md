@@ -29,6 +29,8 @@ against exactly one HP + ward pool.
 - **Player survey**: pops up after a player's 2nd completed game (skippable). If skipped, it
   returns after their 4th game and requires questions 1 and 7; all freehand answers stay optional.
   Responses are stored in `user_survey` and can be exported with `npm run survey:export`.
+- **EU legal / GDPR**: Terms of Service, Privacy Policy and Cookie Policy pages, an essential-cookies
+  notice, and self-service “Download my data” / “Delete account” in the Profile tab.
 - Server-authoritative: the client renders personalized snapshots and replays server events
   as animations; it never computes damage, block, or draw order.
 - No image assets — all card art is inline CSS/SVG in the Arena style.
@@ -78,6 +80,16 @@ docker compose exec cardlash node scripts/export-survey.mjs
 ```
 
 Prints all stored survey responses as JSON (including user name/email and question answers).
+
+### Legal details
+
+Update the operator name, contact email, optional postal address and “last updated” date in
+`shared/legal.ts`. The Terms of Service, Privacy Policy and Cookie Policy pages read from it.
+
+GDPR endpoints (authenticated, same-origin for state changes):
+
+- `GET /api/account/export` — JSON download of account, stats, survey response and avatar.
+- `DELETE /api/account` — permanently deletes the account, sessions, stats, avatar and survey response.
 
 ### Local development
 

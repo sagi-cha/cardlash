@@ -1,0 +1,102 @@
+import type { DatabaseSync } from 'node:sqlite';
+
+import { getAvatar, getUserStats, type PlayerStats } from './stats';
+
+export interface SurveyExport {
+  skipped: boolean;
+  completedAt: number | null;
+  q1: number | null;
+  q2: number | null;
+  q3: string | null;
+  q4: string | null;
+  q5: string | null;
+  q6: string | null;
+  q7: number | null;
+  q8: string | null;
+  q9: string | null;
+  updatedAt: number;
+}
+
+export interface AccountExport {
+  exportedAt: string;
+  account: {
+    id: string;
+    name: string;
+    email: string;
+    emailVerified: boolean;
+    createdAt: string;
+    updatedAt: string;
+  };
+  stats: PlayerStats;
+  survey: SurveyExport | null;
+  avatar: string | null;
+}
+
+export function exportAccount(db: DatabaseSync, userId: string): AccountExport | null {
+  const user = db
+    .prepare('SELECT id, name, email, emailVerified, createdAt, updatedAt FROM user WHERE id = ?')
+    .get(userId) as
+    | { id: string; name: string; email: string; emailVerified: number | boolean; createdAt: string; updatedAt: string }
+    | undefined;
+  if (!user) return null;
+
+  const survey = db
+    .prepare(
+      `SELECT skipped, completed_at AS completedAt, q1, q2, q3, q4, q5, q6, q7, q8, q9, updated_at AS updatedAt
+       FROM user_survey WHERE user_id = ?`,
+    )
+    .get(userId) as
+    | {
+        skipped: number;
+        completedAt: number | null;
+        q1: number | null;
+        q2: number | null;
+        q3: string | null;
+        q4: string | null;
+        q5: string | null;
+        q6: string | null;
+        q7: number | null;
+        q8: string | null;
+        q9: string | null;
+        updatedAt: number;
+      }
+    | undefined;
+
+  const avatar = getAvatar(db, userId);
+
+  return {
+    exportedAt: new Date().toISOString(),
+    account: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      emailVerified: Boolean(user.emailVerified),
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    },
+    stats: getUserStats(db, userId),
+    survey: survey ? { ...survey, skipped: survey.skipped === 1 } : null,
+    avatar: avatar ? `data:image/webp;base64,${Buffer.from(avatar.data).toString('base64')}` : null,
+  };
+}
+
+export function deleteAccount(db: DatabaseSync, userId: string): boolean {
+  const user = db.prepare('SELECT email FROM user WHERE id = ?').get(userId) as { email: string } | undefined;
+  if (!user) return false;
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('DELETE FROM session WHERE userId = ?').run(userId);
+    db.prepare('DELETE FROM account WHERE userId = ?').run(userId);
+    db.prepare('DELETE FROM verification WHERE identifier = ?').run(user.email);
+    db.prepare('DELETE FROM user_stats WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_avatar WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_survey WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user WHERE id = ?').run(userId);
+    db.exec('COMMIT');
+    return true;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}

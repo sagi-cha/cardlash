@@ -5,9 +5,11 @@ import type { ClientMessage, ServerMessage } from '../shared/protocol';
 import type { GameEvent, GameSnapshot } from '../shared/types';
 import { createArenaDom, type ArenaDom } from './arenaDom';
 import { authClient } from './auth';
+import { CookieBanner } from './CookieBanner';
 import { buildDemoSnapshot, wantsDemo } from './demoSnapshot';
 import { playAdopted, playEvents } from './effects';
 import { Home, type SessionUser } from './Home';
+import { LegalPage, type LegalPageId } from './Legal';
 import { WaitingRoom } from './Lobby';
 import { Match } from './Match';
 import { GameSocket, type ConnectionStatus } from './net';
@@ -51,6 +53,14 @@ export function App() {
   const [rematch, setRematch] = useState<{ offered: boolean; accepted: boolean }>({ offered: false, accepted: false });
   const [queue, setQueue] = useState<{ inQueue: boolean; waiting: number }>({ inQueue: false, waiting: 0 });
   const [surveyPrompt, setSurveyPrompt] = useState<{ mandatory: boolean } | null>(null);
+  const [legalPage, setLegalPage] = useState<LegalPageId | null>(null);
+  const [cookieConsent, setCookieConsent] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('cardlash.cookieConsent') === 'accepted';
+    } catch {
+      return false;
+    }
+  });
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -362,53 +372,59 @@ export function App() {
     void refetchAuth();
   };
 
+  const handleAccountDeleted = () => {
+    clearSession();
+    sessionRef.current = null;
+    setSession(null);
+    setWaitingCode(null);
+    snapshotRef.current = null;
+    setSnapshot(null);
+    setSurveyPrompt(null);
+    setLegalPage(null);
+    void refetchAuth();
+  };
+
+  const acceptCookies = () => {
+    try {
+      localStorage.setItem('cardlash.cookieConsent', 'accepted');
+    } catch {
+      // storage can be unavailable
+    }
+    setCookieConsent(true);
+  };
+
+  const openCookieSettings = () => {
+    try {
+      localStorage.removeItem('cardlash.cookieConsent');
+    } catch {
+      // storage can be unavailable
+    }
+    setCookieConsent(false);
+  };
+
   // ?demo=1 wins over any live socket snapshot so QA captures are stable.
   const demoSnap = wantsDemo() ? buildDemoSnapshot() : null;
-  if (snapshot || demoSnap) {
-    return (
-      <>
-        <Match
-          snapshot={demoSnap ?? snapshot!}
-          dom={domRef.current}
-          busy={busy}
-          connection={status}
-          presence={presence}
-          rematch={rematch}
-          onRematch={handleRematch}
-          onPlace={handlePlace}
-          onUnplace={handleUnplace}
-          onMoveQueued={handleMoveQueued}
-          onMulligan={handleMulligan}
-          onEndTurn={handleEndTurn}
-          onSurrender={handleSurrender}
-          onLeave={handleLeave}
-        />
-        {surveyPrompt && <SurveyModal mandatory={surveyPrompt.mandatory} onClose={() => setSurveyPrompt(null)} />}
-        {toast && (
-          <div className="toast" role="alert">
-            {toast}
-          </div>
-        )}
-      </>
-    );
-  }
-
-  if (session || waitingCode) {
-    return (
-      <>
-        <WaitingRoom code={waitingCode ?? session?.code ?? ''} status={status} onCancel={handleLeave} />
-        {surveyPrompt && <SurveyModal mandatory={surveyPrompt.mandatory} onClose={() => setSurveyPrompt(null)} />}
-        {toast && (
-          <div className="toast" role="alert">
-            {toast}
-          </div>
-        )}
-      </>
-    );
-  }
-
-  return (
-    <>
+  const content =
+    snapshot || demoSnap ? (
+      <Match
+        snapshot={demoSnap ?? snapshot!}
+        dom={domRef.current}
+        busy={busy}
+        connection={status}
+        presence={presence}
+        rematch={rematch}
+        onRematch={handleRematch}
+        onPlace={handlePlace}
+        onUnplace={handleUnplace}
+        onMoveQueued={handleMoveQueued}
+        onMulligan={handleMulligan}
+        onEndTurn={handleEndTurn}
+        onSurrender={handleSurrender}
+        onLeave={handleLeave}
+      />
+    ) : session || waitingCode ? (
+      <WaitingRoom code={waitingCode ?? session?.code ?? ''} status={status} onCancel={handleLeave} />
+    ) : (
       <Home
         user={user}
         authPending={authPending}
@@ -424,8 +440,18 @@ export function App() {
         onQueueJoin={handleQueueJoin}
         onQueueLeave={handleQueueLeave}
         onAuthChanged={handleAuthChanged}
+        onOpenLegal={setLegalPage}
+        onOpenCookieSettings={openCookieSettings}
+        onAccountDeleted={handleAccountDeleted}
       />
+    );
+
+  return (
+    <>
+      {content}
       {surveyPrompt && <SurveyModal mandatory={surveyPrompt.mandatory} onClose={() => setSurveyPrompt(null)} />}
+      {legalPage && <LegalPage page={legalPage} onClose={() => setLegalPage(null)} />}
+      {!cookieConsent && <CookieBanner onAccept={acceptCookies} onOpenPolicy={() => setLegalPage('cookies')} />}
       {toast && (
         <div className="toast" role="alert">
           {toast}
