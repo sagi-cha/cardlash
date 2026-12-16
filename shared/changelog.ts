@@ -6,6 +6,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.3.0',
+    date: '2026-12-16',
+    changes: [
+      'Added a simple greedy bot you can play against from the lobby.',
+      'Bot matches count for leaderboards, and the bot appears on the leaderboard.',
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-12-16',
     changes: [

@@ -74,6 +74,7 @@ interface HomeProps {
   onJoin: () => void;
   onQueueJoin: () => void;
   onQueueLeave: () => void;
+  onPlayBot: () => void;
   onAuthChanged: () => void;
   onOpenLegal: (page: LegalPageId) => void;
   onOpenCookieSettings: () => void;
@@ -94,6 +95,7 @@ export function Home({
   onJoin,
   onQueueJoin,
   onQueueLeave,
+  onPlayBot,
   onAuthChanged,
   onOpenLegal,
   onOpenCookieSettings,
@@ -223,6 +225,7 @@ export function Home({
               onJoin={onJoin}
               onQueueJoin={onQueueJoin}
               onQueueLeave={onQueueLeave}
+              onPlayBot={onPlayBot}
               onAuthChanged={onAuthChanged}
             />
           )}
@@ -283,6 +286,7 @@ interface PlayTabProps {
   onJoin: () => void;
   onQueueJoin: () => void;
   onQueueLeave: () => void;
+  onPlayBot: () => void;
   onAuthChanged: () => void;
 }
 
@@ -300,6 +304,7 @@ function PlayTab({
   onJoin,
   onQueueJoin,
   onQueueLeave,
+  onPlayBot,
   onAuthChanged,
 }: PlayTabProps) {
   const nameValid = user != null || name.trim().length > 0;
@@ -332,9 +337,14 @@ function PlayTab({
               </button>
             </div>
           ) : (
-            <button className="gold-btn" type="button" disabled={!connected} onClick={onQueueJoin}>
-              Find match
-            </button>
+            <div className="queue-actions">
+              <button className="gold-btn" type="button" disabled={!connected} onClick={onQueueJoin}>
+                Find match
+              </button>
+              <button className="ghost-btn" type="button" disabled={!connected} onClick={onPlayBot}>
+                Play vs bot
+              </button>
+            </div>
           )
         ) : (
           <div className="queue-signin">

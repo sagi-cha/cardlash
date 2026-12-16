@@ -35,6 +35,7 @@ against exactly one HP + ward pool.
 - **Simultaneous first round**: both players select cards at the same time, lock in, then cards resolve alternating starting with seat 0.
 - **Live instance stats**: lobby shows online players and registered accounts for this instance.
 - **Version + changelog**: footer shows the current version and opens the on-site changelog.
+- **Bot matches**: signed-in players can choose “Play vs bot” for a greedy server-side bot. Bot matches count for leaderboards and the bot appears on them.
 - Server-authoritative: the client renders personalized snapshots and replays server events
   as animations; it never computes damage, block, or draw order.
 - No image assets — all card art is inline CSS/SVG in the Arena style.

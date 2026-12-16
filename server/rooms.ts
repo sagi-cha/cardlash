@@ -6,6 +6,7 @@ import { redactEventsFor, toSnapshot } from '../shared/view';
 import type { ClientMessage, ErrorCode, ServerMessage } from '../shared/protocol';
 import type { GameEvent, GameState, PlayerIndex } from '../shared/types';
 import { accumulateEvents, type MatchRecord, type MatchStats } from './stats';
+import { BOT_NAME, BOT_USER_ID, botPlan } from './bot';
 
 export interface RoomManagerOptions {
   /** Turn timer length in ms (default 30s). */
@@ -18,6 +19,8 @@ export interface RoomManagerOptions {
   recordMatch?: (records: readonly MatchRecord[]) => void;
   /** Resolve a user's avatar URL for match snapshots. */
   avatarUrl?: (userId: string) => string | null;
+  /** Delay before the bot acts (default 500ms). */
+  botDelayMs?: number;
 }
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -32,6 +35,7 @@ interface Seat {
   conn: Conn | null;
   disconnectTimer: NodeJS.Timeout | null;
   graceDeadline: number | null;
+  isBot?: boolean;
 }
 
 interface Conn {
@@ -62,6 +66,7 @@ interface Room {
   turnTimer: NodeJS.Timeout | null;
   deadline: number | null;
   cleanupTimer: NodeJS.Timeout | null;
+  botTimer: NodeJS.Timeout | null;
   createdAt: number;
   /** Per-seat damage totals for the current match. */
   stats: [MatchStats, MatchStats];
@@ -127,6 +132,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return { type: 'queueJoin' };
     case 'queueLeave':
       return { type: 'queueLeave' };
+    case 'playBot':
+      return { type: 'playBot' };
     default:
       return null;
   }
@@ -151,6 +158,7 @@ export class RoomManager {
   private readonly seed: () => number;
   private readonly recordMatch: ((records: readonly MatchRecord[]) => void) | undefined;
   private readonly avatarUrl: ((userId: string) => string | null) | undefined;
+  private readonly botDelayMs: number;
 
   constructor(options: RoomManagerOptions = {}) {
     this.turnTimeMs = options.turnTimeMs ?? TURN_TIME_MS;
@@ -158,6 +166,7 @@ export class RoomManager {
     this.seed = options.seed ?? (() => randomBytes(4).readUInt32LE(0));
     this.recordMatch = options.recordMatch;
     this.avatarUrl = options.avatarUrl;
+    this.botDelayMs = options.botDelayMs ?? 500;
   }
 
   /** Attach a freshly accepted WebSocket connection. */
@@ -254,6 +263,9 @@ export class RoomManager {
       case 'queueLeave':
         this.onQueueLeave(conn);
         return;
+      case 'playBot':
+        this.onPlayBot(conn);
+        return;
     }
   }
 
@@ -288,6 +300,7 @@ export class RoomManager {
       turnTimer: null,
       deadline: null,
       cleanupTimer: null,
+      botTimer: null,
       createdAt: Date.now(),
       stats: [
         { damageDealt: 0, damageBlocked: 0 },
@@ -451,6 +464,7 @@ export class RoomManager {
       turnTimer: null,
       deadline: null,
       cleanupTimer: null,
+      botTimer: null,
       createdAt: Date.now(),
       stats: [
         { damageDealt: 0, damageBlocked: 0 },
@@ -472,6 +486,66 @@ export class RoomManager {
     for (const entry of this.queue) {
       this.send(entry.conn, { type: 'queueState', inQueue: true, waiting: this.queue.length });
     }
+  }
+
+  private onPlayBot(conn: Conn): void {
+    if (!conn.userId) {
+      this.sendError(conn, 'NOT_AUTHENTICATED', 'Sign in to play the bot.');
+      return;
+    }
+    if (conn.roomCode) {
+      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
+      return;
+    }
+    if (this.userInActiveRoom(conn.userId)) {
+      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a match.');
+      return;
+    }
+    if (this.removeFromQueue(conn)) this.broadcastQueueState();
+
+    const name = conn.userName || 'Player';
+    const code = this.makeCode();
+    const humanSeat: Seat = {
+      token: randomUUID(),
+      name,
+      userId: conn.userId,
+      avatarUrl: this.avatarUrl?.(conn.userId) ?? null,
+      conn: null,
+      disconnectTimer: null,
+      graceDeadline: null,
+    };
+    const botSeat: Seat = {
+      token: randomUUID(),
+      name: BOT_NAME,
+      userId: BOT_USER_ID,
+      avatarUrl: null,
+      conn: null,
+      disconnectTimer: null,
+      graceDeadline: null,
+      isBot: true,
+    };
+    const room: Room = {
+      code,
+      status: 'waiting',
+      seats: [humanSeat, botSeat],
+      rematch: [false, false],
+      state: null,
+      seq: 0,
+      turnTimer: null,
+      deadline: null,
+      cleanupTimer: null,
+      botTimer: null,
+      createdAt: Date.now(),
+      stats: [
+        { damageDealt: 0, damageBlocked: 0 },
+        { damageDealt: 0, damageBlocked: 0 },
+      ],
+      statsRecorded: false,
+    };
+    this.rooms.set(code, room);
+    this.bindSeat(room, 0, conn);
+    this.send(conn, { type: 'session', code, you: 0, token: humanSeat.token, name: humanSeat.name });
+    this.startMatch(room);
   }
 
   private onPlaceCard(conn: Conn, cardUid: string): void {
@@ -615,7 +689,7 @@ export class RoomManager {
     if (room.rematch[seat]) return; // already voted
     room.rematch[seat] = true;
     const foe: PlayerIndex = seat === 0 ? 1 : 0;
-    if (room.rematch[foe] && room.seats[foe]?.conn) {
+    if (room.seats[foe]?.isBot || (room.rematch[foe] && room.seats[foe]?.conn)) {
       this.startMatch(room);
       return;
     }
@@ -656,6 +730,59 @@ export class RoomManager {
     this.sendUpdate(room, 0, [], true);
     this.sendUpdate(room, 1, [], true);
     this.broadcastPresence(room);
+    this.scheduleBot(room);
+  }
+
+  private botSeatIndex(room: Room): PlayerIndex | null {
+    for (const i of SEAT_INDEXES) {
+      if (room.seats[i]?.isBot) return i;
+    }
+    return null;
+  }
+
+  private scheduleBot(room: Room): void {
+    if (room.botTimer) {
+      clearTimeout(room.botTimer);
+      room.botTimer = null;
+    }
+    const botSeat = this.botSeatIndex(room);
+    if (botSeat === null) return;
+    room.botTimer = setTimeout(() => {
+      room.botTimer = null;
+      this.runBot(room.code, botSeat);
+    }, this.botDelayMs);
+  }
+
+  private runBot(code: string, seatIndex: PlayerIndex): void {
+    const room = this.rooms.get(code);
+    if (!room || room.status !== 'playing' || !room.state) return;
+    const state = room.state;
+    if (state.status !== 'playing') return;
+
+    if (state.planning) {
+      if (state.ready[seatIndex]) return;
+      const planned = botPlan(state, seatIndex);
+      let next = planned.state;
+      const events = [...planned.events];
+      const ready = applyAction(next, { type: 'endTurn', side: seatIndex });
+      if (ready.ok) {
+        next = ready.state;
+        events.push(...ready.events);
+      }
+      this.commit(room, next, events);
+      return;
+    }
+
+    if (state.active !== seatIndex) return;
+    const planned = botPlan(state, seatIndex);
+    let next = planned.state;
+    const events = [...planned.events];
+    const ended = applyAction(next, { type: 'endTurn', side: seatIndex });
+    if (ended.ok) {
+      next = ended.state;
+      events.push(...ended.events);
+    }
+    this.commit(room, next, events);
   }
 
   private startTurnTimer(room: Room): void {
@@ -715,6 +842,10 @@ export class RoomManager {
       this.recordMatchStats(room);
     } else if (prevActive !== newState.active || prevPlanning !== newState.planning) {
       this.startTurnTimer(room);
+    }
+    if (newState.status === 'playing' && !newState.planning) {
+      const botSeat = this.botSeatIndex(room);
+      if (botSeat !== null && newState.active === botSeat) this.scheduleBot(room);
     }
     this.broadcastUpdate(room, events);
   }
@@ -785,7 +916,10 @@ export class RoomManager {
   }
 
   private broadcastPresence(room: Room): void {
-    const connected: [boolean, boolean] = [!!room.seats[0]?.conn, !!room.seats[1]?.conn];
+    const connected: [boolean, boolean] = [
+      !!room.seats[0]?.conn || room.seats[0]?.isBot === true,
+      !!room.seats[1]?.conn || room.seats[1]?.isBot === true,
+    ];
     const deadlines = SEAT_INDEXES.map(i => room.seats[i]?.graceDeadline).filter((d): d is number => d != null);
     const graceDeadline = deadlines.length > 0 ? Math.max(...deadlines) : null;
     for (const i of SEAT_INDEXES) {
@@ -902,6 +1036,10 @@ export class RoomManager {
     if (room.cleanupTimer) {
       clearTimeout(room.cleanupTimer);
       room.cleanupTimer = null;
+    }
+    if (room.botTimer) {
+      clearTimeout(room.botTimer);
+      room.botTimer = null;
     }
     for (const seat of room.seats) {
       if (seat?.disconnectTimer) {

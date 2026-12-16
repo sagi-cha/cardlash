@@ -784,6 +784,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .home-panel__sub{font-size:14px; font-weight:600; color:#b4bce0; line-height:1.5; margin-bottom:16px}
 
 .queue-box{display:flex; flex-direction:column; gap:14px; align-items:flex-start}
+.queue-actions{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
 .queue-box__status{display:flex; align-items:center; gap:10px; font-size:15px; font-weight:800; color:#ffe294}
 .queue-dot{width:10px; height:10px; border-radius:50%; background:#7fe0a0; box-shadow:0 0 10px rgba(127,224,160,.8); animation:queuePulse 1.2s ease-in-out infinite}
 @keyframes queuePulse{0%,100%{opacity:.45; transform:scale(.85)}50%{opacity:1; transform:scale(1.15)}}
