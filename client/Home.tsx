@@ -3,6 +3,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { CARDS, CARD_IDS, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ChangelogEntry } from '../shared/changelog';
 import type { CardType } from '../shared/types';
+import { AdminPanel } from './AdminPanel';
 import { authClient } from './auth';
 import { CardView } from './cards';
 import { ChangelogModal } from './ChangelogModal';
@@ -26,6 +27,7 @@ interface MeResponse {
   user: SessionUser;
   stats: PlayerStats;
   avatarUrl: string | null;
+  isAdmin: boolean;
 }
 
 interface LeaderboardEntry {
@@ -40,7 +42,7 @@ interface LeaderboardEntry {
   damageBlocked: number;
 }
 
-type Tab = 'play' | 'cards' | 'leaderboard' | 'profile';
+type Tab = 'play' | 'cards' | 'leaderboard' | 'profile' | 'admin';
 type Metric = 'wins' | 'damageDealt' | 'damageBlocked' | 'gamesPlayed';
 
 const METRIC_LABELS: Record<Metric, string> = {
@@ -158,6 +160,11 @@ export function Home({
   }, [userId]);
 
   const avatarUrl = me?.avatarUrl ?? null;
+  const tabs: Tab[] = ['play', 'cards', 'leaderboard', 'profile', ...(me?.isAdmin ? (['admin'] as Tab[]) : [])];
+
+  useEffect(() => {
+    if (tab === 'admin' && !me?.isAdmin) setTab('play');
+  }, [tab, me?.isAdmin]);
 
   return (
     <div className="viewport screen-viewport home-viewport">
@@ -180,6 +187,7 @@ export function Home({
                   {avatarUrl ? <img src={avatarUrl} alt="" /> : user.name.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="home-user__name">{user.name}</span>
+                {me?.isAdmin && <span className="home-user__admin">ADMIN</span>}
                 <button
                   className="ghost-btn ghost-btn--sm"
                   type="button"
@@ -197,14 +205,22 @@ export function Home({
         </header>
 
         <nav className="home-tabs" aria-label="Lobby sections">
-          {(['play', 'cards', 'leaderboard', 'profile'] as Tab[]).map(t => (
+          {tabs.map(t => (
             <button
               key={t}
               type="button"
               className={`home-tab${tab === t ? ' home-tab--active' : ''}`}
               onClick={() => setTab(t)}
             >
-              {t === 'play' ? 'Play' : t === 'cards' ? 'Cards' : t === 'leaderboard' ? 'Leaderboard' : 'Profile'}
+              {t === 'play'
+                ? 'Play'
+                : t === 'cards'
+                  ? 'Cards'
+                  : t === 'leaderboard'
+                    ? 'Leaderboard'
+                    : t === 'profile'
+                      ? 'Profile'
+                      : 'Admin'}
             </button>
           ))}
         </nav>
@@ -240,6 +256,7 @@ export function Home({
               onAccountDeleted={onAccountDeleted}
             />
           )}
+          {tab === 'admin' && me?.isAdmin && <AdminPanel currentUserId={user?.id ?? ''} />}
         </main>
 
         <footer className="home-footer">

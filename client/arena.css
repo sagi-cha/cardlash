@@ -768,6 +768,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .home-user__avatar{width:34px; height:34px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:linear-gradient(145deg,#f3cf7a,#8c6a28); color:#1a1204; font-weight:900; flex:none}
 .home-user__avatar img{width:100%; height:100%; object-fit:cover; display:block}
 .home-user__name{font-size:14px; font-weight:800; color:#f4f6fc; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.home-user__admin{font-size:10px; font-weight:900; letter-spacing:.8px; color:#211604; background:#ffe294; border-radius:999px; padding:2px 7px}
 .home-user__guest{font-size:13px; font-weight:700; color:#98a2c7; padding:4px 10px}
 .ghost-btn--sm{padding:8px 14px; font-size:12px; letter-spacing:.5px}
 
@@ -899,3 +900,23 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   .legal-head h2{font-size:21px}
   .cookie-banner{left:12px; right:12px; bottom:12px; transform:none; width:auto}
 }
+
+/* ================= ADMIN PANEL ================= */
+.admin-panel{display:flex; flex-direction:column; gap:18px}
+.admin-stats{display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:12px}
+.admin-distributions{display:flex; flex-direction:column; gap:16px}
+.admin-distribution{overflow-x:auto}
+.admin-distribution h3{font-size:14px; font-weight:900; color:#f4f6fc; margin-bottom:8px}
+.admin-distribution__row{display:grid; grid-template-columns:repeat(11, minmax(0, 1fr)); gap:4px}
+.admin-distribution__cell{display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 2px; border-radius:8px; background:rgba(10,12,24,.5); border:1px solid #3b426b}
+.admin-distribution__rating{font-size:10px; font-weight:800; color:#98a2c7}
+.admin-distribution__count{font-size:13px; font-weight:900; color:#ffe294}
+.admin-questions{display:flex; flex-direction:column; gap:18px}
+.admin-question h3{font-size:14px; font-weight:900; color:#f4f6fc; margin-bottom:8px; line-height:1.4}
+.admin-answers{list-style:none; display:flex; flex-direction:column; gap:8px; margin:0; padding:0}
+.admin-answers li{display:flex; flex-direction:column; gap:4px; padding:10px 12px; border-radius:10px; background:rgba(10,12,24,.45); border:1px solid #2c3256}
+.admin-answer__meta{font-size:11px; font-weight:700; color:#98a2c7}
+.admin-answer__value{font-size:14px; font-weight:700; color:#f4f6fc; white-space:pre-wrap; overflow-wrap:anywhere}
+.admin-users-table td{vertical-align:middle}
+.admin-user-actions{display:flex; gap:8px; flex-wrap:wrap}
+.admin-delete-btn{padding:8px 12px; font-size:12px}

@@ -740,6 +740,117 @@ describe('bot matches', () => {
   });
 });
 
+describe('admin panel', () => {
+  it('makes the first registered account admin and exposes admin-only overview/actions', async () => {
+    const h = await startServer();
+    const first = await signUp(h, 'first@example.com', 'First User');
+    const second = await signUp(h, 'second@example.com', 'Second User');
+
+    const meFirst = (await (await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: first.cookie } })).json()) as {
+      isAdmin: boolean;
+    };
+    const meSecond = (await (await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: second.cookie } })).json()) as {
+      isAdmin: boolean;
+    };
+    expect(meFirst.isAdmin).toBe(true);
+    expect(meSecond.isAdmin).toBe(false);
+
+    const anon = await fetch(`${h.httpUrl}/api/admin/overview`);
+    expect(anon.status).toBe(401);
+    const forbidden = await fetch(`${h.httpUrl}/api/admin/overview`, { headers: { cookie: second.cookie } });
+    expect(forbidden.status).toBe(403);
+
+    // Give both users stats and survey answers.
+    recordMatch(h.app.db, [{ userId: first.user.id, won: true, damageDealt: 10, damageBlocked: 2 }]);
+    recordMatch(h.app.db, [{ userId: first.user.id, won: false, damageDealt: 4, damageBlocked: 1 }]);
+    recordMatch(h.app.db, [{ userId: second.user.id, won: false, damageDealt: 3, damageBlocked: 0 }]);
+    recordMatch(h.app.db, [{ userId: second.user.id, won: true, damageDealt: 8, damageBlocked: 2 }]);
+    await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: first.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ q1: 9, q2: 8, q3: 'Great idea', q7: 10, q8: 'More cards' }),
+    });
+    await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: second.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ q1: 7, q2: 6, q3: 'Needs polish', q7: 8 }),
+    });
+
+    const overviewRes = await fetch(`${h.httpUrl}/api/admin/overview`, { headers: { cookie: first.cookie } });
+    expect(overviewRes.status).toBe(200);
+    const overview = (await overviewRes.json()) as {
+      stats: {
+        registeredUsers: number;
+        completedSurveys: number;
+        skippedSurveys: number;
+        averageRatings: Record<'q1' | 'q2' | 'q7', number | null>;
+        ratingDistributions: Record<'q1' | 'q2' | 'q7', number[]>;
+      };
+      questions: Array<{ id: string; answers: Array<{ value: number | string }> }>;
+      users: Array<{ id: string; name: string; isAdmin: boolean; hasAvatar: boolean; avatarUrl: string | null }>;
+    };
+    expect(overview.stats.registeredUsers).toBe(2);
+    expect(overview.stats.completedSurveys).toBe(2);
+    expect(overview.stats.averageRatings.q1).toBe(8);
+    expect(overview.stats.averageRatings.q2).toBe(7);
+    expect(overview.stats.averageRatings.q7).toBe(9);
+    expect(overview.stats.ratingDistributions.q1[9]).toBe(1);
+    expect(overview.stats.ratingDistributions.q1[7]).toBe(1);
+    expect(overview.questions.find(q => q.id === 'q1')?.answers).toHaveLength(2);
+    expect(overview.questions.find(q => q.id === 'q3')?.answers.map(a => a.value).sort()).toEqual([
+      'Great idea',
+      'Needs polish',
+    ]);
+    expect(overview.users).toHaveLength(2);
+    expect(overview.users.some(u => u.name === BOT_NAME)).toBe(false);
+    expect(overview.users.find(u => u.id === first.user.id)?.isAdmin).toBe(true);
+    expect(overview.users.find(u => u.id === second.user.id)?.isAdmin).toBe(false);
+
+    // Clear the second user's avatar.
+    const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#16a085' } })
+      .png()
+      .toBuffer();
+    const upload = await fetch(`${h.httpUrl}/api/profile/avatar`, {
+      method: 'POST',
+      headers: { cookie: second.cookie, 'content-type': 'image/png', origin: h.httpUrl },
+      body: png,
+    });
+    const uploaded = (await upload.json()) as { avatarUrl: string };
+    const clear = await fetch(`${h.httpUrl}/api/admin/users/${encodeURIComponent(second.user.id)}/clear-avatar`, {
+      method: 'POST',
+      headers: { cookie: first.cookie, origin: h.httpUrl },
+    });
+    expect(clear.status).toBe(200);
+    expect(await clear.json()).toMatchObject({ ok: true, cleared: true });
+    expect((await fetch(`${h.httpUrl}${uploaded.avatarUrl}`)).status).toBe(404);
+
+    // Non-admin cannot delete; admin cannot delete self; admin can delete another user.
+    const nonAdminDelete = await fetch(`${h.httpUrl}/api/admin/users/${encodeURIComponent(first.user.id)}`, {
+      method: 'DELETE',
+      headers: { cookie: second.cookie, origin: h.httpUrl },
+    });
+    expect(nonAdminDelete.status).toBe(403);
+    const selfDelete = await fetch(`${h.httpUrl}/api/admin/users/${encodeURIComponent(first.user.id)}`, {
+      method: 'DELETE',
+      headers: { cookie: first.cookie, origin: h.httpUrl },
+    });
+    expect(selfDelete.status).toBe(400);
+    const deleted = await fetch(`${h.httpUrl}/api/admin/users/${encodeURIComponent(second.user.id)}`, {
+      method: 'DELETE',
+      headers: { cookie: first.cookie, origin: h.httpUrl },
+    });
+    expect(deleted.status).toBe(200);
+    expect((await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: second.cookie } })).status).toBe(401);
+
+    const after = (await (await fetch(`${h.httpUrl}/api/admin/overview`, { headers: { cookie: first.cookie } })).json()) as {
+      users: Array<{ id: string }>;
+      stats: { registeredUsers: number };
+    };
+    expect(after.users).toHaveLength(1);
+    expect(after.stats.registeredUsers).toBe(1);
+  });
+});
+
 describe('security headers', () => {
   it('sets hardening headers on responses', async () => {
     const h = await startServer();
