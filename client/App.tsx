@@ -395,6 +395,11 @@ export function App() {
     setRematch(prev => ({ ...prev, offered: true }));
   };
 
+  const handleRequeue = () => {
+    handleLeave();
+    send({ type: 'queueJoin' });
+  };
+
   const handleAuthChanged = () => {
     void refetchAuth();
   };
@@ -441,6 +446,7 @@ export function App() {
         presence={presence}
         rematch={rematch}
         onRematch={handleRematch}
+        onRequeue={handleRequeue}
         onPlace={handlePlace}
         onUnplace={handleUnplace}
         onMoveQueued={handleMoveQueued}

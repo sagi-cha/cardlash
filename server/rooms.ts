@@ -19,6 +19,8 @@ export interface RoomManagerOptions {
   recordMatch?: (records: readonly MatchRecord[]) => void;
   /** Resolve a user's avatar URL for match snapshots. */
   avatarUrl?: (userId: string) => string | null;
+  /** Resolve a user's wins total and wins-leaderboard placement for match snapshots. */
+  playerRank?: (userId: string) => { rank: number; wins: number } | null;
   /** Delay before the bot acts (default 500ms). */
   botDelayMs?: number;
 }
@@ -164,6 +166,7 @@ export class RoomManager {
   private readonly seed: () => number;
   private readonly recordMatch: ((records: readonly MatchRecord[]) => void) | undefined;
   private readonly avatarUrl: ((userId: string) => string | null) | undefined;
+  private readonly playerRank: ((userId: string) => { rank: number; wins: number } | null) | undefined;
   private readonly botDelayMs: number;
 
   constructor(options: RoomManagerOptions = {}) {
@@ -172,6 +175,7 @@ export class RoomManager {
     this.seed = options.seed ?? (() => randomBytes(4).readUInt32LE(0));
     this.recordMatch = options.recordMatch;
     this.avatarUrl = options.avatarUrl;
+    this.playerRank = options.playerRank;
     this.botDelayMs = options.botDelayMs ?? 500;
   }
 
@@ -934,12 +938,17 @@ export class RoomManager {
     const seat = room.seats[seatIndex];
     const state = room.state;
     if (!seat || !seat.conn || !state) return;
+    const rankInfo = [room.seats[0]?.userId, room.seats[1]?.userId].map(userId =>
+      userId ? this.playerRank?.(userId) ?? null : null,
+    );
     const snapshot = toSnapshot(state, seatIndex, {
       seq: room.seq,
       deadline: room.deadline,
       serverNow: Date.now(),
       turnTimeMs: this.turnTimeMs,
       avatars: [room.seats[0]?.avatarUrl ?? null, room.seats[1]?.avatarUrl ?? null],
+      wins: [rankInfo[0]?.wins ?? 0, rankInfo[1]?.wins ?? 0],
+      winsRank: [rankInfo[0]?.rank ?? null, rankInfo[1]?.rank ?? null],
     });
     this.send(seat.conn, {
       type: 'matchUpdate',
