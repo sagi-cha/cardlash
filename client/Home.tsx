@@ -1,0 +1,671 @@
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+
+import { CARDS, CARD_IDS, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
+import type { CardType } from '../shared/types';
+import { authClient } from './auth';
+import { CardView } from './cards';
+import type { ConnectionStatus } from './net';
+
+export interface SessionUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
+interface PlayerStats {
+  gamesPlayed: number;
+  wins: number;
+  damageDealt: number;
+  damageBlocked: number;
+}
+
+interface MeResponse {
+  user: SessionUser;
+  stats: PlayerStats;
+  avatarUrl: string | null;
+}
+
+interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  name: string;
+  avatarUrl: string | null;
+  value: number;
+  gamesPlayed: number;
+  wins: number;
+  damageDealt: number;
+  damageBlocked: number;
+}
+
+type Tab = 'play' | 'cards' | 'leaderboard' | 'profile';
+type Metric = 'wins' | 'damageDealt' | 'damageBlocked' | 'gamesPlayed';
+
+const METRIC_LABELS: Record<Metric, string> = {
+  wins: 'Wins',
+  damageDealt: 'Damage dealt',
+  damageBlocked: 'Damage blocked',
+  gamesPlayed: 'Games played',
+};
+
+const TYPE_LABELS: Record<CardType, string> = {
+  attack: 'Attacks',
+  skill: 'Skills',
+  power: 'Powers',
+  aside: 'Asides',
+};
+
+const TYPE_ORDER: CardType[] = ['attack', 'skill', 'power', 'aside'];
+
+interface HomeProps {
+  user: SessionUser | null;
+  authPending: boolean;
+  name: string;
+  code: string;
+  error: string | null;
+  status: ConnectionStatus;
+  queue: { inQueue: boolean; waiting: number };
+  onNameChange: (value: string) => void;
+  onCodeChange: (value: string) => void;
+  onCreate: () => void;
+  onJoin: () => void;
+  onQueueJoin: () => void;
+  onQueueLeave: () => void;
+  onAuthChanged: () => void;
+}
+
+export function Home({
+  user,
+  authPending,
+  name,
+  code,
+  error,
+  status,
+  queue,
+  onNameChange,
+  onCodeChange,
+  onCreate,
+  onJoin,
+  onQueueJoin,
+  onQueueLeave,
+  onAuthChanged,
+}: HomeProps) {
+  const [tab, setTab] = useState<Tab>('play');
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const connected = status === 'open';
+  const userId = user?.id ?? null;
+
+  useEffect(() => {
+    if (!userId) {
+      setMe(null);
+      return;
+    }
+    let cancelled = false;
+    void fetch('/api/me')
+      .then(res => (res.ok ? (res.json() as Promise<MeResponse>) : null))
+      .then(data => {
+        if (!cancelled) setMe(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const avatarUrl = me?.avatarUrl ?? null;
+
+  return (
+    <div className="viewport screen-viewport home-viewport">
+      <div className="home-shell">
+        <header className="home-header">
+          <div className="home-brand">
+            <div className="home-title">CARDLASH</div>
+            <div className="home-tagline">1v1 arena duel</div>
+          </div>
+          <div className="home-user">
+            {user ? (
+              <>
+                <span className="home-user__avatar">
+                  {avatarUrl ? <img src={avatarUrl} alt="" /> : user.name.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="home-user__name">{user.name}</span>
+                <button
+                  className="ghost-btn ghost-btn--sm"
+                  type="button"
+                  onClick={() => {
+                    void authClient.signOut().finally(() => onAuthChanged());
+                  }}
+                >
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <span className="home-user__guest">{authPending ? 'Checking session…' : 'Playing as guest'}</span>
+            )}
+          </div>
+        </header>
+
+        <nav className="home-tabs" aria-label="Lobby sections">
+          {(['play', 'cards', 'leaderboard', 'profile'] as Tab[]).map(t => (
+            <button
+              key={t}
+              type="button"
+              className={`home-tab${tab === t ? ' home-tab--active' : ''}`}
+              onClick={() => setTab(t)}
+            >
+              {t === 'play' ? 'Play' : t === 'cards' ? 'Cards' : t === 'leaderboard' ? 'Leaderboard' : 'Profile'}
+            </button>
+          ))}
+        </nav>
+
+        <main className="home-main">
+          {tab === 'play' && (
+            <PlayTab
+              user={user}
+              name={name}
+              code={code}
+              error={error}
+              status={status}
+              queue={queue}
+              connected={connected}
+              onNameChange={onNameChange}
+              onCodeChange={onCodeChange}
+              onCreate={onCreate}
+              onJoin={onJoin}
+              onQueueJoin={onQueueJoin}
+              onQueueLeave={onQueueLeave}
+              onAuthChanged={onAuthChanged}
+            />
+          )}
+          {tab === 'cards' && <CardsTab />}
+          {tab === 'leaderboard' && <LeaderboardTab currentUserId={user?.id ?? null} />}
+          {tab === 'profile' && (
+            <ProfileTab
+              user={user}
+              me={me}
+              onMeChange={setMe}
+              onAuthChanged={onAuthChanged}
+            />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/* ================= PLAY ================= */
+
+interface PlayTabProps {
+  user: SessionUser | null;
+  name: string;
+  code: string;
+  error: string | null;
+  status: ConnectionStatus;
+  queue: { inQueue: boolean; waiting: number };
+  connected: boolean;
+  onNameChange: (value: string) => void;
+  onCodeChange: (value: string) => void;
+  onCreate: () => void;
+  onJoin: () => void;
+  onQueueJoin: () => void;
+  onQueueLeave: () => void;
+  onAuthChanged: () => void;
+}
+
+function PlayTab({
+  user,
+  name,
+  code,
+  error,
+  status,
+  queue,
+  connected,
+  onNameChange,
+  onCodeChange,
+  onCreate,
+  onJoin,
+  onQueueJoin,
+  onQueueLeave,
+  onAuthChanged,
+}: PlayTabProps) {
+  const nameValid = user != null || name.trim().length > 0;
+  const codeValid = code.trim().length === ROOM_CODE_LENGTH;
+
+  const submitCreate = (e: FormEvent) => {
+    e.preventDefault();
+    if (connected && nameValid) onCreate();
+  };
+  const submitJoin = (e: FormEvent) => {
+    e.preventDefault();
+    if (connected && nameValid && codeValid) onJoin();
+  };
+
+  return (
+    <div className="home-grid">
+      <section className="home-panel home-panel--accent">
+        <h2 className="home-panel__title">Quick match</h2>
+        <p className="home-panel__sub">
+          Get paired with the next player in the queue. Both duelists are matched automatically and seat 0 moves first.
+        </p>
+        {user ? (
+          queue.inQueue ? (
+            <div className="queue-box">
+              <div className="queue-box__status">
+                <span className="queue-dot" /> Searching for an opponent… {queue.waiting} in queue
+              </div>
+              <button className="ghost-btn" type="button" onClick={onQueueLeave}>
+                Cancel queue
+              </button>
+            </div>
+          ) : (
+            <button className="gold-btn" type="button" disabled={!connected} onClick={onQueueJoin}>
+              Find match
+            </button>
+          )
+        ) : (
+          <div className="queue-signin">
+            <p className="home-panel__sub">Sign in to join the queue and record your stats on the leaderboards.</p>
+            <AuthPanel onAuthChanged={onAuthChanged} />
+          </div>
+        )}
+        {status !== 'open' && <div className="connection-note">Connecting to the arena…</div>}
+      </section>
+
+      <section className="home-panel">
+        <h2 className="home-panel__title">Private duel</h2>
+        <p className="home-panel__sub">Create a room and share the 5-character code, or join a friend’s room.</p>
+
+        {!user && (
+          <div className="lobby__field">
+            <label className="lobby__label" htmlFor="playerName">
+              Your name
+            </label>
+            <input
+              id="playerName"
+              className="lobby__input"
+              type="text"
+              value={name}
+              maxLength={MAX_NAME_LENGTH}
+              placeholder="Enter your name"
+              autoComplete="nickname"
+              onChange={e => onNameChange(e.target.value)}
+            />
+          </div>
+        )}
+
+        <form onSubmit={submitCreate}>
+          <button className="gold-btn" type="submit" disabled={!connected || !nameValid} style={{ width: '100%' }}>
+            Create duel
+          </button>
+        </form>
+
+        <div className="lobby__divider">OR JOIN</div>
+
+        <form onSubmit={submitJoin}>
+          <div className="lobby__field">
+            <label className="lobby__label" htmlFor="roomCode">
+              Room code
+            </label>
+            <input
+              id="roomCode"
+              className="lobby__input lobby__input--code"
+              type="text"
+              value={code}
+              maxLength={ROOM_CODE_LENGTH}
+              placeholder="ABCDE"
+              autoComplete="off"
+              onChange={e => onCodeChange(e.target.value.toUpperCase())}
+            />
+          </div>
+          <button className="gold-btn" type="submit" disabled={!connected || !nameValid || !codeValid} style={{ width: '100%' }}>
+            Join duel
+          </button>
+        </form>
+
+        {error && <div className="lobby__error" role="alert">{error}</div>}
+      </section>
+    </div>
+  );
+}
+
+/* ================= AUTH ================= */
+
+function AuthPanel({ onAuthChanged }: { onAuthChanged: () => void }) {
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result =
+        mode === 'signin'
+          ? await authClient.signIn.email({ email, password })
+          : await authClient.signUp.email({ email, password, name: displayName.trim() });
+      if (result.error) {
+        setMessage(result.error.message ?? 'Authentication failed.');
+      } else {
+        setPassword('');
+        onAuthChanged();
+      }
+    } catch {
+      setMessage('Authentication failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="auth-panel">
+      <div className="auth-panel__tabs">
+        <button
+          type="button"
+          className={`auth-panel__tab${mode === 'signin' ? ' auth-panel__tab--active' : ''}`}
+          onClick={() => {
+            setMode('signin');
+            setMessage(null);
+          }}
+        >
+          Sign in
+        </button>
+        <button
+          type="button"
+          className={`auth-panel__tab${mode === 'signup' ? ' auth-panel__tab--active' : ''}`}
+          onClick={() => {
+            setMode('signup');
+            setMessage(null);
+          }}
+        >
+          Create account
+        </button>
+      </div>
+      <form onSubmit={e => void submit(e)}>
+        {mode === 'signup' && (
+          <div className="lobby__field">
+            <label className="lobby__label" htmlFor="authName">
+              Display name
+            </label>
+            <input
+              id="authName"
+              className="lobby__input"
+              type="text"
+              value={displayName}
+              maxLength={32}
+              required
+              autoComplete="nickname"
+              onChange={e => setDisplayName(e.target.value)}
+            />
+          </div>
+        )}
+        <div className="lobby__field">
+          <label className="lobby__label" htmlFor="authEmail">
+            Email
+          </label>
+          <input
+            id="authEmail"
+            className="lobby__input"
+            type="email"
+            value={email}
+            required
+            autoComplete="email"
+            onChange={e => setEmail(e.target.value)}
+          />
+        </div>
+        <div className="lobby__field">
+          <label className="lobby__label" htmlFor="authPassword">
+            Password
+          </label>
+          <input
+            id="authPassword"
+            className="lobby__input"
+            type="password"
+            value={password}
+            required
+            minLength={8}
+            maxLength={128}
+            autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+            onChange={e => setPassword(e.target.value)}
+          />
+          {mode === 'signup' && <div className="auth-panel__hint">At least 8 characters.</div>}
+        </div>
+        <button className="gold-btn" type="submit" disabled={busy} style={{ width: '100%' }}>
+          {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}
+        </button>
+        {message && <div className="lobby__error" role="alert">{message}</div>}
+      </form>
+    </div>
+  );
+}
+
+/* ================= CARDS ================= */
+
+function CardsTab() {
+  return (
+    <div className="cards-lib">
+      <section className="home-panel">
+        <h2 className="home-panel__title">Card library</h2>
+        <p className="home-panel__sub">
+          Every duel uses the same 40-card deck: one copy of each of the 30 unique cards below, plus extra copies of
+          Strike, Sunder, Cleave, Flurry, Defend, Bulwark, Barricade and Hearthfire. Attacks and wards therefore show up
+          more often than asides and powers.
+        </p>
+        <div className="cards-lib__rules">
+          <span><b>Energy</b> refills to 4 each turn.</span>
+          <span><b>Wards</b> soak damage and stay on the table until destroyed.</span>
+          <span><b>Queue</b> cards on the mat, then End Turn to resolve them left to right.</span>
+          <span><b>Asides</b> tick at the start of a player’s turn for their listed rounds.</span>
+        </div>
+      </section>
+      {TYPE_ORDER.map(type => {
+        const ids = CARD_IDS.filter(id => CARDS[id].type === type);
+        return (
+          <section key={type} className="cards-lib__section">
+            <h3 className="cards-lib__heading">
+              {TYPE_LABELS[type]} <span>{ids.length}</span>
+            </h3>
+            <div className="cards-lib__grid">
+              {ids.map(id => {
+                const def = CARDS[id];
+                return (
+                  <div key={id} className="cards-lib__item">
+                    <CardView cardId={id} label={`${def.name} (${def.cost} energy): ${def.text}`} />
+                    <div className="cards-lib__meta">
+                      <span className="cards-lib__cost">{def.cost} energy</span>
+                      <span>{def.text}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ================= LEADERBOARD ================= */
+
+function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
+  const [metric, setMetric] = useState<Metric>('wins');
+  const [entries, setEntries] = useState<LeaderboardEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setEntries(null);
+    setError(null);
+    void fetch(`/api/leaderboard?metric=${metric}`)
+      .then(async res => {
+        if (!res.ok) throw new Error('Could not load leaderboard.');
+        return (await res.json()) as { entries: LeaderboardEntry[] };
+      })
+      .then(data => {
+        if (!cancelled) setEntries(data.entries);
+      })
+      .catch(() => {
+        if (!cancelled) setError('Could not load leaderboard.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [metric]);
+
+  return (
+    <section className="home-panel">
+      <h2 className="home-panel__title">Leaderboard</h2>
+      <div className="lb-metrics" role="tablist" aria-label="Leaderboard metric">
+        {(Object.keys(METRIC_LABELS) as Metric[]).map(m => (
+          <button
+            key={m}
+            type="button"
+            className={`lb-metric${metric === m ? ' lb-metric--active' : ''}`}
+            onClick={() => setMetric(m)}
+          >
+            {METRIC_LABELS[m]}
+          </button>
+        ))}
+      </div>
+      {error && <div className="lobby__error" role="alert">{error}</div>}
+      {!entries && !error && <div className="home-panel__sub">Loading…</div>}
+      {entries && entries.length === 0 && (
+        <div className="home-panel__sub">No completed games yet. Be the first to enter the arena.</div>
+      )}
+      {entries && entries.length > 0 && (
+        <div className="lb-table-wrap">
+          <table className="lb-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Player</th>
+                <th>{METRIC_LABELS[metric]}</th>
+                <th>Games</th>
+                <th>Wins</th>
+                <th>Damage dealt</th>
+                <th>Damage blocked</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map(entry => (
+                <tr key={entry.userId} className={entry.userId === currentUserId ? 'lb-row--me' : undefined}>
+                  <td className="lb-rank">{entry.rank}</td>
+                  <td>
+                    <span className="lb-player">
+                      <span className="lb-avatar">
+                        {entry.avatarUrl ? <img src={entry.avatarUrl} alt="" /> : entry.name.slice(0, 1).toUpperCase()}
+                      </span>
+                      {entry.name}
+                    </span>
+                  </td>
+                  <td className="lb-value">{entry.value}</td>
+                  <td>{entry.gamesPlayed}</td>
+                  <td>{entry.wins}</td>
+                  <td>{entry.damageDealt}</td>
+                  <td>{entry.damageBlocked}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ================= PROFILE ================= */
+
+function ProfileTab({
+  user,
+  me,
+  onMeChange,
+  onAuthChanged,
+}: {
+  user: SessionUser | null;
+  me: MeResponse | null;
+  onMeChange: (me: MeResponse | null) => void;
+  onAuthChanged: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  if (!user) {
+    return (
+      <section className="home-panel">
+        <h2 className="home-panel__title">Profile</h2>
+        <p className="home-panel__sub">Sign in to manage your profile picture and view your career stats.</p>
+        <AuthPanel onAuthChanged={onAuthChanged} />
+      </section>
+    );
+  }
+
+  const upload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || busy) return;
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) {
+      setMessage('Only PNG, JPEG, WebP or GIF images are allowed.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setMessage('Image is too large (max 5 MB).');
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/profile/avatar', {
+        method: 'POST',
+        headers: { 'content-type': file.type },
+        body: file,
+      });
+      const data = (await res.json()) as { avatarUrl?: string; error?: string };
+      if (!res.ok || !data.avatarUrl) {
+        setMessage(data.error ?? 'Upload failed.');
+      } else {
+        setMessage('Profile picture updated.');
+        const meRes = await fetch('/api/me');
+        if (meRes.ok) onMeChange((await meRes.json()) as MeResponse);
+      }
+    } catch {
+      setMessage('Upload failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stats = me?.stats ?? { gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 };
+  const winRate = stats.gamesPlayed > 0 ? Math.round((stats.wins / stats.gamesPlayed) * 100) : 0;
+
+  return (
+    <section className="home-panel profile-panel">
+      <h2 className="home-panel__title">Profile</h2>
+      <div className="profile-head">
+        <div className="profile-avatar">
+          {me?.avatarUrl ? <img src={me.avatarUrl} alt="Your profile picture" /> : user.name.slice(0, 1).toUpperCase()}
+        </div>
+        <div className="profile-info">
+          <div className="profile-name">{user.name}</div>
+          <div className="profile-email">{user.email}</div>
+          <label className="ghost-btn ghost-btn--sm profile-upload">
+            {busy ? 'Uploading…' : 'Change picture'}
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => void upload(e)} disabled={busy} />
+          </label>
+          <div className="auth-panel__hint">PNG, JPEG, WebP or GIF up to 5 MB. Automatically resized and compressed under 1 MB.</div>
+          {message && <div className="profile-message" role="status">{message}</div>}
+        </div>
+      </div>
+      <div className="profile-stats">
+        <div className="stat-card"><span>Games played</span><b>{stats.gamesPlayed}</b></div>
+        <div className="stat-card"><span>Wins</span><b>{stats.wins}</b></div>
+        <div className="stat-card"><span>Win rate</span><b>{winRate}%</b></div>
+        <div className="stat-card"><span>Damage dealt</span><b>{stats.damageDealt}</b></div>
+        <div className="stat-card"><span>Damage blocked</span><b>{stats.damageBlocked}</b></div>
+      </div>
+    </section>
+  );
+}

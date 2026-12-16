@@ -1,18 +1,47 @@
 import { createReadStream, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, normalize, resolve, sep } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+
+import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
+import { getMigrations } from 'better-auth/db/migration';
+import sharp from 'sharp';
 import { WebSocketServer } from 'ws';
+
+import { createAuth, type Auth } from './auth';
+import { openDatabase } from './db';
 import { RoomManager, type RoomManagerOptions } from './rooms';
+import {
+  avatarUrlFor,
+  getAvatar,
+  getLeaderboard,
+  getUserStats,
+  isLeaderboardMetric,
+  recordMatch,
+  saveAvatar,
+} from './stats';
 
 export interface AppServerOptions extends RoomManagerOptions {
   /** Directory containing the built client (index.html + assets). Defaults to `dist/client`. */
   staticDir?: string;
+  /** Directory for the SQLite database and auth secret. `:memory:` for ephemeral. */
+  dataDir?: string;
+  /** Override the persisted auth secret (tests). */
+  authSecret?: string;
+  /** Public origin for Better Auth (e.g. https://cardlash.example.com). */
+  baseURL?: string;
+  /** Maximum accepted avatar upload size in bytes (default 5 MB). */
+  maxAvatarUploadBytes?: number;
 }
 
 export interface CardlashServer {
   server: Server;
   rooms: RoomManager;
-  /** Stop timers, drop sockets, close the HTTP server. */
+  auth: Auth;
+  db: DatabaseSync;
+  /** Resolves once auth tables are migrated. */
+  ready: Promise<void>;
+  /** Stop timers, drop sockets, close the HTTP server and database. */
   close(): Promise<void>;
 }
 
@@ -30,6 +59,33 @@ const MIME_TYPES: Record<string, string> = {
   '.map': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
 };
+
+const MAX_AVATAR_BYTES = 1024 * 1024;
+const DEFAULT_MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const AVATAR_SIZE = 256;
+const AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const AVATAR_RATE_WINDOW_MS = 10 * 60 * 1000;
+const AVATAR_RATE_MAX = 20;
+
+function setSecurityHeaders(res: ServerResponse): void {
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('x-frame-options', 'DENY');
+  res.setHeader('referrer-policy', 'same-origin');
+  res.setHeader(
+    'content-security-policy',
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+  );
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(payload),
+    'cache-control': 'no-store',
+  });
+  res.end(payload);
+}
 
 function serveStatic(staticDir: string, req: IncomingMessage, res: ServerResponse): void {
   const method = req.method ?? 'GET';
@@ -86,17 +142,308 @@ function serveStatic(staticDir: string, req: IncomingMessage, res: ServerRespons
     .pipe(res);
 }
 
+function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
+  return new Promise((resolveBody, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+    req.on('data', (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        fail(Object.assign(new Error('Payload too large'), { status: 413 }));
+        req.resume();
+        return;
+      }
+      if (!settled) chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolveBody(Buffer.concat(chunks));
+    });
+    req.on('error', fail);
+    req.on('aborted', () => fail(new Error('Request aborted')));
+  });
+}
+
+function sameOrigin(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const forwarded = req.headers['x-forwarded-host'];
+    const host = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0].trim() || req.headers.host;
+    return !!host && parsed.host === host;
+  } catch {
+    return false;
+  }
+}
+
+function detectImageType(buf: Buffer): 'png' | 'jpeg' | 'webp' | 'gif' | null {
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return 'png';
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpeg';
+  if (buf.length >= 6) {
+    const head = buf.subarray(0, 6).toString('ascii');
+    if (head === 'GIF87a' || head === 'GIF89a') return 'gif';
+  }
+  if (buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return 'webp';
+  }
+  return null;
+}
+
+async function compressAvatar(buf: Buffer): Promise<Buffer> {
+  const input = { limitInputPixels: 4096 * 4096, animated: false, failOn: 'error' as const };
+  const meta = await sharp(buf, input).metadata();
+  if (!meta.width || !meta.height) throw new Error('Invalid image dimensions');
+
+  let quality = 82;
+  let out = await sharp(buf, input)
+    .rotate()
+    .resize(AVATAR_SIZE, AVATAR_SIZE, { fit: 'cover' })
+    .webp({ quality, effort: 4 })
+    .toBuffer();
+  while (out.length > MAX_AVATAR_BYTES && quality > 20) {
+    quality -= 10;
+    out = await sharp(buf, input)
+      .rotate()
+      .resize(AVATAR_SIZE, AVATAR_SIZE, { fit: 'cover' })
+      .webp({ quality, effort: 4 })
+      .toBuffer();
+  }
+  if (out.length > MAX_AVATAR_BYTES) {
+    out = await sharp(buf, input)
+      .rotate()
+      .resize(128, 128, { fit: 'cover' })
+      .webp({ quality: 50, effort: 4 })
+      .toBuffer();
+  }
+  if (out.length > MAX_AVATAR_BYTES) throw new Error('Image could not be compressed under 1 MB');
+  return out;
+}
+
 /** Build the HTTP + WebSocket server without binding a port (tests call listen on port 0). */
 export function createAppServer(options: AppServerOptions = {}): CardlashServer {
   const staticDir = options.staticDir ?? resolve(process.cwd(), 'dist/client');
-  const rooms = new RoomManager(options);
+  const dataDir =
+    options.dataDir ?? (process.env.NODE_ENV === 'test' ? ':memory:' : process.env.DATA_DIR ?? resolve(process.cwd(), 'data'));
+  const { db, secret } = openDatabase(dataDir, options.authSecret);
+  const auth = createAuth(db, { secret, baseURL: options.baseURL ?? process.env.BETTER_AUTH_URL });
+  const ready = (async () => {
+    const migrations = await getMigrations(auth.options);
+    await migrations.runMigrations();
+  })();
+
+  const rooms = new RoomManager({
+    ...options,
+    recordMatch: records => recordMatch(db, records),
+    avatarUrl: userId => avatarUrlFor(db, userId),
+  });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const maxUploadBytes = options.maxAvatarUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
+  const avatarUploads = new Map<string, number[]>();
+
+  const allowAvatarUpload = (userId: string): boolean => {
+    const now = Date.now();
+    const recent = (avatarUploads.get(userId) ?? []).filter(t => now - t < AVATAR_RATE_WINDOW_MS);
+    if (recent.length >= AVATAR_RATE_MAX) {
+      avatarUploads.set(userId, recent);
+      return false;
+    }
+    recent.push(now);
+    avatarUploads.set(userId, recent);
+    return true;
+  };
+
+  const handleAvatarUpload = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method not allowed' });
+      return;
+    }
+    if (!sameOrigin(req)) {
+      sendJson(res, 403, { error: 'Cross-origin request rejected' });
+      return;
+    }
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+    if (!session?.user) {
+      sendJson(res, 401, { error: 'Sign in required' });
+      return;
+    }
+    if (!allowAvatarUpload(session.user.id)) {
+      sendJson(res, 429, { error: 'Too many uploads, try again later' });
+      return;
+    }
+    const contentType = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    if (!AVATAR_TYPES.has(contentType)) {
+      sendJson(res, 415, { error: 'Only PNG, JPEG, WebP or GIF images are allowed' });
+      return;
+    }
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > maxUploadBytes) {
+      sendJson(res, 413, { error: 'Image is too large (max 5 MB)' });
+      req.resume();
+      return;
+    }
+    let body: Buffer;
+    try {
+      body = await readBody(req, maxUploadBytes);
+    } catch (err) {
+      const status = (err as { status?: number }).status ?? 400;
+      sendJson(res, status, { error: status === 413 ? 'Image is too large (max 5 MB)' : 'Could not read upload' });
+      return;
+    }
+    if (body.length === 0) {
+      sendJson(res, 400, { error: 'Empty upload' });
+      return;
+    }
+    const detected = detectImageType(body);
+    if (!detected) {
+      sendJson(res, 400, { error: 'File is not a valid image' });
+      return;
+    }
+    let compressed: Buffer;
+    try {
+      compressed = await compressAvatar(body);
+    } catch {
+      sendJson(res, 400, { error: 'File is not a valid image' });
+      return;
+    }
+    const version = saveAvatar(db, session.user.id, compressed);
+    sendJson(res, 200, {
+      avatarUrl: `/api/avatar/${encodeURIComponent(session.user.id)}?v=${version}`,
+      bytes: compressed.length,
+    });
+  };
+
+  const handleApi = async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> => {
+    const pathname = url.pathname;
+    if (!pathname.startsWith('/api/')) return false;
+    await ready;
+
+    if (pathname === '/api/me') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session?.user) {
+        sendJson(res, 401, { error: 'Not signed in' });
+        return true;
+      }
+      sendJson(res, 200, {
+        user: { id: session.user.id, name: session.user.name, email: session.user.email },
+        stats: getUserStats(db, session.user.id),
+        avatarUrl: avatarUrlFor(db, session.user.id),
+      });
+      return true;
+    }
+
+    if (pathname === '/api/leaderboard') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      const metric = url.searchParams.get('metric') ?? 'wins';
+      if (!isLeaderboardMetric(metric)) {
+        sendJson(res, 400, { error: 'Unknown leaderboard metric' });
+        return true;
+      }
+      const rows = getLeaderboard(db, metric, 50);
+      sendJson(res, 200, {
+        metric,
+        entries: rows.map((row, index) => ({
+          rank: index + 1,
+          userId: row.userId,
+          name: row.name,
+          avatarUrl: row.avatarVersion == null ? null : `/api/avatar/${encodeURIComponent(row.userId)}?v=${row.avatarVersion}`,
+          value: row.value,
+          gamesPlayed: row.gamesPlayed,
+          wins: row.wins,
+          damageDealt: row.damageDealt,
+          damageBlocked: row.damageBlocked,
+        })),
+      });
+      return true;
+    }
+
+    if (pathname === '/api/profile/avatar') {
+      await handleAvatarUpload(req, res);
+      return true;
+    }
+
+    if (pathname.startsWith('/api/avatar/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      let userId: string;
+      try {
+        userId = decodeURIComponent(pathname.slice('/api/avatar/'.length));
+      } catch {
+        sendJson(res, 400, { error: 'Bad request' });
+        return true;
+      }
+      if (!userId || userId.length > 128) {
+        sendJson(res, 404, { error: 'Not found' });
+        return true;
+      }
+      const avatar = getAvatar(db, userId);
+      if (!avatar) {
+        sendJson(res, 404, { error: 'Not found' });
+        return true;
+      }
+      const data = Buffer.from(avatar.data);
+      res.writeHead(200, {
+        'content-type': 'image/webp',
+        'content-length': data.length,
+        'cache-control': url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache',
+        'content-security-policy': "default-src 'none'; sandbox",
+        'cross-origin-resource-policy': 'same-origin',
+      });
+      if (req.method === 'HEAD') res.end();
+      else res.end(data);
+      return true;
+    }
+
+    sendJson(res, 404, { error: 'Not found' });
+    return true;
+  };
 
   const server = createServer((req, res) => {
-    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
-    if (pathname === '/healthz') {
+    setSecurityHeaders(res);
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://localhost');
+    } catch {
+      sendJson(res, 400, { error: 'Bad request' });
+      return;
+    }
+    if (url.pathname === '/healthz') {
       res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       res.end('ok');
+      return;
+    }
+    if (url.pathname === '/api/auth' || url.pathname.startsWith('/api/auth/')) {
+      void ready
+        .then(() => toNodeHandler(auth)(req, res))
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: 'Auth unavailable' });
+        });
+      return;
+    }
+    if (url.pathname.startsWith('/api/')) {
+      void handleApi(req, res, url).catch(err => {
+        console.error('API error:', err);
+        if (!res.headersSent) sendJson(res, 500, { error: 'Server error' });
+        else res.end();
+      });
       return;
     }
     serveStatic(staticDir, req, res);
@@ -114,14 +461,32 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       socket.destroy();
       return;
     }
-    wss.handleUpgrade(req, socket, head, ws => {
-      rooms.connect(ws);
-    });
+    void (async () => {
+      await ready.catch(() => undefined);
+      let user: { id: string; name: string } | null = null;
+      try {
+        const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+        if (session?.user) user = { id: session.user.id, name: session.user.name };
+      } catch {
+        // treat as guest
+      }
+      if (socket.destroyed) return;
+      try {
+        wss.handleUpgrade(req, socket, head, ws => {
+          rooms.connect(ws, user);
+        });
+      } catch {
+        socket.destroy();
+      }
+    })();
   });
 
   return {
     server,
     rooms,
+    auth,
+    db,
+    ready,
     close(): Promise<void> {
       rooms.dispose();
       for (const client of wss.clients) {
@@ -133,11 +498,23 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       }
       return new Promise(resolveClose => {
         wss.close(() => {
+          const finish = () => {
+            void ready
+              .catch(() => undefined)
+              .then(() => {
+                try {
+                  db.close();
+                } catch {
+                  // already closed
+                }
+                resolveClose();
+              });
+          };
           if (!server.listening) {
-            resolveClose();
+            finish();
             return;
           }
-          server.close(() => resolveClose());
+          server.close(() => finish());
           server.closeAllConnections();
         });
       });

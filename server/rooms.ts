@@ -5,6 +5,7 @@ import { applyAction, createMatch } from '../shared/engine';
 import { redactEventsFor, toSnapshot } from '../shared/view';
 import type { ClientMessage, ErrorCode, ServerMessage } from '../shared/protocol';
 import type { GameEvent, GameState, PlayerIndex } from '../shared/types';
+import { accumulateEvents, type MatchRecord, type MatchStats } from './stats';
 
 export interface RoomManagerOptions {
   /** Turn timer length in ms (default 30s). */
@@ -13,6 +14,10 @@ export interface RoomManagerOptions {
   graceMs?: number;
   /** Match seed generator (injectable for tests). */
   seed?: () => number;
+  /** Persist completed match stats (authenticated seats only). */
+  recordMatch?: (records: readonly MatchRecord[]) => void;
+  /** Resolve a user's avatar URL for match snapshots. */
+  avatarUrl?: (userId: string) => string | null;
 }
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -22,6 +27,8 @@ const SEAT_INDEXES: readonly PlayerIndex[] = [0, 1];
 interface Seat {
   token: string;
   name: string;
+  userId: string | null;
+  avatarUrl: string | null;
   conn: Conn | null;
   disconnectTimer: NodeJS.Timeout | null;
   graceDeadline: number | null;
@@ -32,6 +39,14 @@ interface Conn {
   ws: WebSocket;
   roomCode: string | null;
   seat: PlayerIndex | null;
+  userId: string | null;
+  userName: string | null;
+}
+
+interface QueueEntry {
+  conn: Conn;
+  userId: string;
+  name: string;
 }
 
 type RoomStatus = 'waiting' | 'playing' | 'over';
@@ -48,6 +63,9 @@ interface Room {
   deadline: number | null;
   cleanupTimer: NodeJS.Timeout | null;
   createdAt: number;
+  /** Per-seat damage totals for the current match. */
+  stats: [MatchStats, MatchStats];
+  statsRecorded: boolean;
 }
 
 /* ================= validation helpers ================= */
@@ -90,7 +108,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'unplaceCard':
       return typeof parsed.cardUid === 'string' ? { type: 'unplaceCard', cardUid: parsed.cardUid } : null;
     case 'moveQueued':
-      return typeof parsed.cardUid === 'string' && typeof parsed.toIndex === 'number'
+      return typeof parsed.cardUid === 'string' && typeof parsed.toIndex === 'number' && Number.isInteger(parsed.toIndex)
         ? { type: 'moveQueued', cardUid: parsed.cardUid, toIndex: parsed.toIndex }
         : null;
     case 'mulliganHand':
@@ -105,6 +123,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return { type: 'leaveRoom' };
     case 'rematch':
       return { type: 'rematch' };
+    case 'queueJoin':
+      return { type: 'queueJoin' };
+    case 'queueLeave':
+      return { type: 'queueLeave' };
     default:
       return null;
   }
@@ -122,20 +144,33 @@ function rawToString(data: RawData): string {
 export class RoomManager {
   private readonly rooms = new Map<string, Room>();
   private readonly conns = new Map<number, Conn>();
+  private readonly queue: QueueEntry[] = [];
   private connSeq = 0;
   private readonly turnTimeMs: number;
   private readonly graceMs: number;
   private readonly seed: () => number;
+  private readonly recordMatch: ((records: readonly MatchRecord[]) => void) | undefined;
+  private readonly avatarUrl: ((userId: string) => string | null) | undefined;
 
   constructor(options: RoomManagerOptions = {}) {
     this.turnTimeMs = options.turnTimeMs ?? TURN_TIME_MS;
     this.graceMs = options.graceMs ?? RECONNECT_GRACE_MS;
     this.seed = options.seed ?? (() => randomBytes(4).readUInt32LE(0));
+    this.recordMatch = options.recordMatch;
+    this.avatarUrl = options.avatarUrl;
   }
 
   /** Attach a freshly accepted WebSocket connection. */
-  connect(ws: WebSocket): void {
-    const conn: Conn = { id: ++this.connSeq, ws, roomCode: null, seat: null };
+  connect(ws: WebSocket, user?: { id: string; name: string } | null): void {
+    const userName = user ? cleanName(user.name) || 'Player' : null;
+    const conn: Conn = {
+      id: ++this.connSeq,
+      ws,
+      roomCode: null,
+      seat: null,
+      userId: user?.id ?? null,
+      userName,
+    };
     this.conns.set(conn.id, conn);
     ws.on('message', data => this.onRaw(conn, data));
     ws.on('close', () => this.onClose(conn));
@@ -150,6 +185,7 @@ export class RoomManager {
       this.clearTimers(room);
     }
     this.rooms.clear();
+    this.queue.length = 0;
     for (const conn of this.conns.values()) {
       conn.roomCode = null;
       conn.seat = null;
@@ -201,6 +237,12 @@ export class RoomManager {
       case 'rematch':
         this.onRematch(conn);
         return;
+      case 'queueJoin':
+        this.onQueueJoin(conn);
+        return;
+      case 'queueLeave':
+        this.onQueueLeave(conn);
+        return;
     }
   }
 
@@ -209,7 +251,8 @@ export class RoomManager {
       this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
       return;
     }
-    const name = cleanName(rawName);
+    if (this.removeFromQueue(conn)) this.broadcastQueueState();
+    const name = conn.userId ? conn.userName || 'Player' : cleanName(rawName);
     if (!name) {
       this.sendError(conn, 'INVALID_NAME', 'Enter a name before creating a duel.');
       return;
@@ -218,6 +261,8 @@ export class RoomManager {
     const seat0: Seat = {
       token: randomUUID(),
       name,
+      userId: conn.userId,
+      avatarUrl: conn.userId ? this.avatarUrl?.(conn.userId) ?? null : null,
       conn: null,
       disconnectTimer: null,
       graceDeadline: null,
@@ -233,10 +278,15 @@ export class RoomManager {
       deadline: null,
       cleanupTimer: null,
       createdAt: Date.now(),
+      stats: [
+        { damageDealt: 0, damageBlocked: 0 },
+        { damageDealt: 0, damageBlocked: 0 },
+      ],
+      statsRecorded: false,
     };
     this.rooms.set(code, room);
     this.bindSeat(room, 0, conn);
-    this.send(conn, { type: 'session', code, you: 0, token: seat0.token });
+    this.send(conn, { type: 'session', code, you: 0, token: seat0.token, name: seat0.name });
     this.send(conn, { type: 'waiting', code, you: 0 });
   }
 
@@ -245,6 +295,7 @@ export class RoomManager {
       this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
       return;
     }
+    if (this.removeFromQueue(conn)) this.broadcastQueueState();
     const code = normalizeCode(rawCode);
     const room = this.rooms.get(code);
     if (!room) {
@@ -262,7 +313,7 @@ export class RoomManager {
         const seat = room.seats[seatIndex];
         if (!seat) return;
         this.bindSeat(room, seatIndex, conn);
-        this.send(conn, { type: 'session', code: room.code, you: seatIndex, token: seat.token });
+        this.send(conn, { type: 'session', code: room.code, you: seatIndex, token: seat.token, name: seat.name });
         if (room.status === 'waiting' || !room.state) {
           this.send(conn, { type: 'waiting', code: room.code, you: seatIndex });
         } else {
@@ -279,7 +330,7 @@ export class RoomManager {
       this.sendError(conn, 'ROOM_FULL', 'That room already has two duelists.');
       return;
     }
-    const name = cleanName(rawName);
+    const name = conn.userId ? conn.userName || 'Player' : cleanName(rawName);
     if (!name) {
       this.sendError(conn, 'INVALID_NAME', 'Enter a name before joining.');
       return;
@@ -287,14 +338,129 @@ export class RoomManager {
     const seat1: Seat = {
       token: randomUUID(),
       name,
+      userId: conn.userId,
+      avatarUrl: conn.userId ? this.avatarUrl?.(conn.userId) ?? null : null,
       conn: null,
       disconnectTimer: null,
       graceDeadline: null,
     };
     room.seats[1] = seat1;
     this.bindSeat(room, 1, conn);
-    this.send(conn, { type: 'session', code: room.code, you: 1, token: seat1.token });
+    this.send(conn, { type: 'session', code: room.code, you: 1, token: seat1.token, name: seat1.name });
     this.startMatch(room);
+  }
+
+  /* ---------- matchmaking queue ---------- */
+
+  private onQueueJoin(conn: Conn): void {
+    if (!conn.userId) {
+      this.sendError(conn, 'NOT_AUTHENTICATED', 'Sign in to join the queue.');
+      return;
+    }
+    if (conn.roomCode) {
+      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
+      return;
+    }
+    if (this.userInActiveRoom(conn.userId)) {
+      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a match.');
+      return;
+    }
+    // One queue entry per account: a newer connection replaces an older tab.
+    const existingIdx = this.queue.findIndex(e => e.userId === conn.userId);
+    if (existingIdx >= 0) {
+      const [existing] = this.queue.splice(existingIdx, 1);
+      if (existing.conn !== conn) {
+        this.send(existing.conn, { type: 'queueState', inQueue: false, waiting: this.queue.length });
+      }
+    }
+    this.queue.push({ conn, userId: conn.userId, name: conn.userName || 'Player' });
+    this.tryMatchQueue();
+    this.broadcastQueueState();
+  }
+
+  private onQueueLeave(conn: Conn): void {
+    const removed = this.removeFromQueue(conn);
+    this.send(conn, { type: 'queueState', inQueue: false, waiting: this.queue.length });
+    if (removed) this.broadcastQueueState();
+  }
+
+  private removeFromQueue(conn: Conn): boolean {
+    const idx = this.queue.findIndex(e => e.conn === conn);
+    if (idx < 0) return false;
+    this.queue.splice(idx, 1);
+    return true;
+  }
+
+  /** True when the account already occupies a seat in a waiting or live room. */
+  private userInActiveRoom(userId: string): boolean {
+    for (const room of this.rooms.values()) {
+      if (room.status === 'over') continue;
+      if (room.seats.some(seat => seat?.userId === userId)) return true;
+    }
+    return false;
+  }
+
+  private tryMatchQueue(): void {
+    while (this.queue.length >= 2) {
+      const a = this.queue.shift();
+      const b = this.queue.shift();
+      if (!a || !b) break;
+      if (a.conn.ws.readyState !== WebSocket.OPEN) {
+        if (b.conn.ws.readyState === WebSocket.OPEN) this.queue.unshift(b);
+        continue;
+      }
+      if (b.conn.ws.readyState !== WebSocket.OPEN) {
+        this.queue.unshift(a);
+        continue;
+      }
+      this.startQueuedMatch(a, b);
+    }
+  }
+
+  private startQueuedMatch(a: QueueEntry, b: QueueEntry): void {
+    const code = this.makeCode();
+    const makeSeat = (entry: QueueEntry): Seat => ({
+      token: randomUUID(),
+      name: entry.name,
+      userId: entry.userId,
+      avatarUrl: this.avatarUrl?.(entry.userId) ?? null,
+      conn: null,
+      disconnectTimer: null,
+      graceDeadline: null,
+    });
+    const seat0 = makeSeat(a);
+    const seat1 = makeSeat(b);
+    const room: Room = {
+      code,
+      status: 'playing',
+      seats: [seat0, seat1],
+      rematch: [false, false],
+      state: null,
+      seq: 0,
+      turnTimer: null,
+      deadline: null,
+      cleanupTimer: null,
+      createdAt: Date.now(),
+      stats: [
+        { damageDealt: 0, damageBlocked: 0 },
+        { damageDealt: 0, damageBlocked: 0 },
+      ],
+      statsRecorded: false,
+    };
+    this.rooms.set(code, room);
+    this.bindSeat(room, 0, a.conn);
+    this.bindSeat(room, 1, b.conn);
+    this.send(a.conn, { type: 'queueState', inQueue: false, waiting: this.queue.length });
+    this.send(b.conn, { type: 'queueState', inQueue: false, waiting: this.queue.length });
+    this.send(a.conn, { type: 'session', code, you: 0, token: seat0.token, name: seat0.name });
+    this.send(b.conn, { type: 'session', code, you: 1, token: seat1.token, name: seat1.name });
+    this.startMatch(room);
+  }
+
+  private broadcastQueueState(): void {
+    for (const entry of this.queue) {
+      this.send(entry.conn, { type: 'queueState', inQueue: true, waiting: this.queue.length });
+    }
   }
 
   private onPlaceCard(conn: Conn, cardUid: string): void {
@@ -382,6 +548,7 @@ export class RoomManager {
 
   private onClose(conn: Conn): void {
     this.conns.delete(conn.id);
+    if (this.removeFromQueue(conn)) this.broadcastQueueState();
     if (!conn.roomCode || conn.seat === null) {
       conn.roomCode = null;
       conn.seat = null;
@@ -462,6 +629,11 @@ export class RoomManager {
     room.state = createMatch({ seed: this.seed() >>> 0, names: [seat0.name, seat1.name] });
     room.status = 'playing';
     room.rematch = [false, false];
+    room.stats = [
+      { damageDealt: 0, damageBlocked: 0 },
+      { damageDealt: 0, damageBlocked: 0 },
+    ];
+    room.statsRecorded = false;
     if (room.cleanupTimer) {
       clearTimeout(room.cleanupTimer);
       room.cleanupTimer = null;
@@ -506,6 +678,7 @@ export class RoomManager {
   private commit(room: Room, newState: GameState, events: GameEvent[]): void {
     const prevActive = room.state?.active;
     room.state = newState;
+    accumulateEvents(room.stats, events);
     // Keep the room lifecycle in sync with the engine state (rematch and
     // cleanup both key off room.status === 'over').
     room.status = newState.status === 'over' ? 'over' : 'playing';
@@ -513,10 +686,34 @@ export class RoomManager {
     if (newState.status !== 'playing') {
       this.clearTurnTimer(room);
       room.deadline = null;
+      this.recordMatchStats(room);
     } else if (prevActive !== newState.active) {
       this.startTurnTimer(room);
     }
     this.broadcastUpdate(room, events);
+  }
+
+  private recordMatchStats(room: Room): void {
+    if (room.statsRecorded) return;
+    room.statsRecorded = true;
+    if (!this.recordMatch) return;
+    const records: MatchRecord[] = [];
+    for (const i of SEAT_INDEXES) {
+      const seat = room.seats[i];
+      if (!seat?.userId) continue;
+      records.push({
+        userId: seat.userId,
+        won: room.state?.winner === i,
+        damageDealt: room.stats[i].damageDealt,
+        damageBlocked: room.stats[i].damageBlocked,
+      });
+    }
+    if (records.length === 0) return;
+    try {
+      this.recordMatch(records);
+    } catch (err) {
+      console.error('Failed to record match stats:', err);
+    }
   }
 
   /* ---------- sending ---------- */
@@ -547,6 +744,7 @@ export class RoomManager {
       deadline: room.deadline,
       serverNow: Date.now(),
       turnTimeMs: this.turnTimeMs,
+      avatars: [room.seats[0]?.avatarUrl ?? null, room.seats[1]?.avatarUrl ?? null],
     });
     this.send(seat.conn, {
       type: 'matchUpdate',

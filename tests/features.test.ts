@@ -1,0 +1,434 @@
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import sharp from 'sharp';
+
+import { createAppServer, type CardlashServer } from '../server/app';
+import { accumulateEvents } from '../server/stats';
+import type { ServerMessage } from '../shared/protocol';
+import type { GameEvent } from '../shared/types';
+
+const servers: CardlashServer[] = [];
+const sockets: WebSocket[] = [];
+
+afterEach(async () => {
+  for (const ws of sockets.splice(0)) {
+    try {
+      ws.terminate();
+    } catch {
+      // already closed
+    }
+  }
+  for (const app of servers.splice(0)) {
+    await app.close();
+  }
+});
+
+interface Harness {
+  app: CardlashServer;
+  httpUrl: string;
+  wsUrl: string;
+}
+
+async function startServer(seed = 12345): Promise<Harness> {
+  const app = createAppServer({
+    turnTimeMs: 5000,
+    graceMs: 5000,
+    dataDir: ':memory:',
+    authSecret: 'test-secret-'.repeat(4),
+    seed: () => seed,
+  });
+  servers.push(app);
+  await app.ready;
+  await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = app.server.address() as AddressInfo;
+  return { app, httpUrl: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}/ws` };
+}
+
+interface Account {
+  cookie: string;
+  user: { id: string; name: string; email: string };
+}
+
+async function signUp(h: Harness, email: string, name: string): Promise<Account> {
+  const res = await fetch(`${h.httpUrl}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: h.httpUrl },
+    body: JSON.stringify({ email, password: 'password123', name }),
+  });
+  expect(res.status).toBe(200);
+  const cookie = res.headers
+    .getSetCookie()
+    .map(c => c.split(';')[0])
+    .join('; ');
+  const body = (await res.json()) as { user: Account['user'] };
+  return { cookie, user: body.user };
+}
+
+class WsClient {
+  private readonly backlog: ServerMessage[] = [];
+  private readonly waiters: Array<{ predicate: (m: ServerMessage) => boolean; resolve: (m: ServerMessage) => void }> = [];
+
+  private constructor(readonly ws: WebSocket) {
+    ws.on('message', data => {
+      let msg: ServerMessage;
+      try {
+        msg = JSON.parse(data.toString()) as ServerMessage;
+      } catch {
+        return;
+      }
+      const idx = this.waiters.findIndex(w => w.predicate(msg));
+      if (idx >= 0) {
+        const [w] = this.waiters.splice(idx, 1);
+        w.resolve(msg);
+      } else {
+        this.backlog.push(msg);
+      }
+    });
+  }
+
+  static connect(url: string, cookie?: string): Promise<WsClient> {
+    return new Promise((resolve, reject) => {
+      const ws = cookie ? new WebSocket(url, { headers: { cookie } }) : new WebSocket(url);
+      sockets.push(ws);
+      ws.once('open', () => resolve(new WsClient(ws)));
+      ws.once('error', reject);
+    });
+  }
+
+  send(msg: unknown): void {
+    this.ws.send(JSON.stringify(msg));
+  }
+
+  waitFor<T extends ServerMessage>(predicate: (m: ServerMessage) => m is T, timeoutMs?: number): Promise<T>;
+  waitFor(predicate: (m: ServerMessage) => boolean, timeoutMs?: number): Promise<ServerMessage>;
+  waitFor(predicate: (m: ServerMessage) => boolean, timeoutMs = 3000): Promise<ServerMessage> {
+    const idx = this.backlog.findIndex(predicate);
+    if (idx >= 0) {
+      const [msg] = this.backlog.splice(idx, 1);
+      return Promise.resolve(msg);
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for WS message')), timeoutMs);
+      this.waiters.push({
+        predicate,
+        resolve: msg => {
+          clearTimeout(timer);
+          resolve(msg);
+        },
+      });
+    });
+  }
+}
+
+const isQueue = (m: ServerMessage): m is Extract<ServerMessage, { type: 'queueState' }> => m.type === 'queueState';
+const isSession = (m: ServerMessage): m is Extract<ServerMessage, { type: 'session' }> => m.type === 'session';
+const isUpdate = (m: ServerMessage): m is Extract<ServerMessage, { type: 'matchUpdate' }> => m.type === 'matchUpdate';
+const isError = (m: ServerMessage): m is Extract<ServerMessage, { type: 'error' }> => m.type === 'error';
+
+describe('accounts and profile', () => {
+  it('signs up, reads /api/me, and rejects unauthenticated access', async () => {
+    const h = await startServer();
+    const account = await signUp(h, 'alice@example.com', 'Alice');
+
+    const me = await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: account.cookie } });
+    expect(me.status).toBe(200);
+    const body = (await me.json()) as { user: { name: string; email: string }; stats: { gamesPlayed: number }; avatarUrl: string | null };
+    expect(body.user.name).toBe('Alice');
+    expect(body.user.email).toBe('alice@example.com');
+    expect(body.stats.gamesPlayed).toBe(0);
+    expect(body.avatarUrl).toBeNull();
+
+    const anon = await fetch(`${h.httpUrl}/api/me`);
+    expect(anon.status).toBe(401);
+  });
+
+  it('sets an httpOnly, SameSite=Lax session cookie', async () => {
+    const h = await startServer();
+    const res = await fetch(`${h.httpUrl}/api/auth/sign-up/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ email: 'cookie@example.com', password: 'password123', name: 'Cookie' }),
+    });
+    expect(res.status).toBe(200);
+    const raw = res.headers.getSetCookie().join('; ');
+    expect(raw).toMatch(/HttpOnly/i);
+    expect(raw).toMatch(/SameSite=Lax/i);
+  });
+
+  it('uploads, validates, compresses and serves avatars', async () => {
+    const h = await startServer();
+    const account = await signUp(h, 'bob@example.com', 'Bob');
+
+    const png = await sharp({ create: { width: 1200, height: 1200, channels: 3, background: '#c0392b' } })
+      .png()
+      .toBuffer();
+    const upload = await fetch(`${h.httpUrl}/api/profile/avatar`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'image/png', origin: h.httpUrl },
+      body: png,
+    });
+    expect(upload.status).toBe(200);
+    const uploaded = (await upload.json()) as { avatarUrl: string; bytes: number };
+    expect(uploaded.avatarUrl).toMatch(/^\/api\/avatar\/.+\?v=1$/);
+    expect(uploaded.bytes).toBeLessThanOrEqual(1024 * 1024);
+
+    const served = await fetch(`${h.httpUrl}${uploaded.avatarUrl}`);
+    expect(served.status).toBe(200);
+    expect(served.headers.get('content-type')).toBe('image/webp');
+    expect(served.headers.get('x-content-type-options')).toBe('nosniff');
+    const bytes = Buffer.from(await served.arrayBuffer());
+    expect(bytes.length).toBeLessThanOrEqual(1024 * 1024);
+    expect(bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(bytes.subarray(8, 12).toString('ascii')).toBe('WEBP');
+
+    const me = await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: account.cookie } });
+    const meBody = (await me.json()) as { avatarUrl: string | null };
+    expect(meBody.avatarUrl).toBe(uploaded.avatarUrl);
+
+    // Wrong content type.
+    const wrongType = await fetch(`${h.httpUrl}/api/profile/avatar`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'text/plain', origin: h.httpUrl },
+      body: png,
+    });
+    expect(wrongType.status).toBe(415);
+
+    // Magic bytes claim PNG but the payload is not decodable.
+    const fake = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('not an image')]);
+    const fakeRes = await fetch(`${h.httpUrl}/api/profile/avatar`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'image/png', origin: h.httpUrl },
+      body: fake,
+    });
+    expect(fakeRes.status).toBe(400);
+
+    // Cross-origin POST is rejected.
+    const cross = await fetch(`${h.httpUrl}/api/profile/avatar`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'image/png', origin: 'http://evil.example' },
+      body: png,
+    });
+    expect(cross.status).toBe(403);
+
+    // Unauthenticated upload is rejected.
+    const anon = await fetch(`${h.httpUrl}/api/profile/avatar`, {
+      method: 'POST',
+      headers: { 'content-type': 'image/png', origin: h.httpUrl },
+      body: png,
+    });
+    expect(anon.status).toBe(401);
+
+    // Oversized upload is rejected before decoding.
+    const huge = Buffer.alloc(6 * 1024 * 1024);
+    huge.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const tooBig = await fetch(`${h.httpUrl}/api/profile/avatar`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'image/png', origin: h.httpUrl },
+      body: huge,
+    });
+    expect(tooBig.status).toBe(413);
+  });
+});
+
+describe('matchmaking queue', () => {
+  it('requires authentication', async () => {
+    const h = await startServer();
+    const guest = await WsClient.connect(h.wsUrl);
+    guest.send({ type: 'queueJoin' });
+    const err = await guest.waitFor(isError);
+    expect(err.code).toBe('NOT_AUTHENTICATED');
+  });
+
+  it('pairs two queued accounts into a live match', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'alice@example.com', 'Alice');
+    const bob = await signUp(h, 'bob@example.com', 'Bob');
+
+    const a = await WsClient.connect(h.wsUrl, alice.cookie);
+    const b = await WsClient.connect(h.wsUrl, bob.cookie);
+
+    a.send({ type: 'queueJoin' });
+    const waiting = await a.waitFor(isQueue);
+    expect(waiting).toMatchObject({ inQueue: true, waiting: 1 });
+
+    b.send({ type: 'queueJoin' });
+    const aSession = await a.waitFor(isSession);
+    const bSession = await b.waitFor(isSession);
+    expect(aSession.you).toBe(0);
+    expect(bSession.you).toBe(1);
+    expect(aSession.name).toBe('Alice');
+    expect(bSession.name).toBe('Bob');
+    expect(aSession.code).toBe(bSession.code);
+
+    const aUpdate = await a.waitFor(isUpdate);
+    const bUpdate = await b.waitFor(isUpdate);
+    expect(aUpdate.initial).toBe(true);
+    expect(bUpdate.initial).toBe(true);
+    expect(aUpdate.snapshot.players[0].name).toBe('Alice');
+    expect(aUpdate.snapshot.players[1].name).toBe('Bob');
+  });
+
+  it('rejects queueing while the account is already in an active match', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'alice@example.com', 'Alice');
+    const bob = await signUp(h, 'bob@example.com', 'Bob');
+    const a = await WsClient.connect(h.wsUrl, alice.cookie);
+    const b = await WsClient.connect(h.wsUrl, bob.cookie);
+    a.send({ type: 'queueJoin' });
+    await a.waitFor(isQueue);
+    b.send({ type: 'queueJoin' });
+    await a.waitFor(isSession);
+    await b.waitFor(isSession);
+
+    const aSecondTab = await WsClient.connect(h.wsUrl, alice.cookie);
+    aSecondTab.send({ type: 'queueJoin' });
+    const err = await aSecondTab.waitFor(isError);
+    expect(err.code).toBe('INVALID_MESSAGE');
+  });
+
+  it('cancels a queue entry and replaces a duplicate tab for the same account', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'alice@example.com', 'Alice');
+    const a1 = await WsClient.connect(h.wsUrl, alice.cookie);
+    const a2 = await WsClient.connect(h.wsUrl, alice.cookie);
+
+    a1.send({ type: 'queueJoin' });
+    expect(await a1.waitFor(isQueue)).toMatchObject({ inQueue: true, waiting: 1 });
+
+    a2.send({ type: 'queueJoin' });
+    expect(await a1.waitFor(isQueue)).toMatchObject({ inQueue: false });
+    expect(await a2.waitFor(isQueue)).toMatchObject({ inQueue: true, waiting: 1 });
+
+    a2.send({ type: 'queueLeave' });
+    expect(await a2.waitFor(isQueue)).toMatchObject({ inQueue: false, waiting: 0 });
+  });
+});
+
+describe('stats and leaderboards', () => {
+  it('records wins and games when a queued match ends, and exposes leaderboards', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'alice@example.com', 'Alice');
+    const bob = await signUp(h, 'bob@example.com', 'Bob');
+    const a = await WsClient.connect(h.wsUrl, alice.cookie);
+    const b = await WsClient.connect(h.wsUrl, bob.cookie);
+
+    a.send({ type: 'queueJoin' });
+    await a.waitFor(isQueue);
+    b.send({ type: 'queueJoin' });
+    const aSession = await a.waitFor(isSession);
+    await b.waitFor(isSession);
+    await a.waitFor(isUpdate);
+    await b.waitFor(isUpdate);
+
+    // Seat 0 surrenders; seat 1 wins.
+    const winner = aSession.you === 0 ? b : a;
+    const loser = aSession.you === 0 ? a : b;
+    loser.send({ type: 'surrender' });
+    const over = await winner.waitFor(m => m.type === 'matchUpdate' && m.snapshot.status === 'over');
+    expect(over.type).toBe('matchUpdate');
+
+    const lb = await fetch(`${h.httpUrl}/api/leaderboard?metric=wins`);
+    expect(lb.status).toBe(200);
+    const board = (await lb.json()) as { entries: Array<{ name: string; value: number; gamesPlayed: number; wins: number }> };
+    expect(board.entries[0]).toMatchObject({ name: 'Bob', value: 1, gamesPlayed: 1, wins: 1 });
+    expect(board.entries[1]).toMatchObject({ name: 'Alice', value: 0, gamesPlayed: 1, wins: 0 });
+
+    const bad = await fetch(`${h.httpUrl}/api/leaderboard?metric=drop_table`);
+    expect(bad.status).toBe(400);
+  });
+
+  it('records damage dealt and blocked from a real match', async () => {
+    const h = await startServer(12345);
+    const alice = await signUp(h, 'alice@example.com', 'Alice');
+    const bob = await signUp(h, 'bob@example.com', 'Bob');
+    const a = await WsClient.connect(h.wsUrl, alice.cookie);
+    const b = await WsClient.connect(h.wsUrl, bob.cookie);
+
+    a.send({ type: 'queueJoin' });
+    await a.waitFor(isQueue);
+    b.send({ type: 'queueJoin' });
+    const aSession = await a.waitFor(isSession);
+    await b.waitFor(isSession);
+    const aInitial = await a.waitFor(isUpdate);
+    const bInitial = await b.waitFor(isUpdate);
+
+    const seat0 = aSession.you === 0 ? a : b;
+    const seat1 = aSession.you === 0 ? b : a;
+    let seat0Snap = aSession.you === 0 ? aInitial.snapshot : bInitial.snapshot;
+
+    const act = async (actor: WsClient, other: WsClient, msg: unknown) => {
+      actor.send(msg);
+      const [mine, theirs] = await Promise.all([actor.waitFor(isUpdate), other.waitFor(isUpdate)]);
+      return { mine: mine.snapshot, theirs: theirs.snapshot };
+    };
+
+    const uidOf = (snap: typeof seat0Snap, cardId: string): string => {
+      const card = snap.players[snap.you].hand.find(c => c.cardId === cardId);
+      if (!card) throw new Error(`Missing ${cardId} in hand`);
+      return card.uid;
+    };
+
+    // Seat 0: Strike (6 damage, no ward) + Bulwark, end turn.
+    await act(seat0, seat1, { type: 'placeCard', cardUid: uidOf(seat0Snap, 'strike') });
+    await act(seat0, seat1, { type: 'placeCard', cardUid: uidOf(seat0Snap, 'bulwark') });
+    const afterTurn0 = await act(seat0, seat1, { type: 'endTurn' });
+    let seat1Snap = afterTurn0.theirs;
+
+    // Seat 1: Hearthfire (4 Block ward), end turn.
+    await act(seat1, seat0, { type: 'placeCard', cardUid: uidOf(seat1Snap, 'hearthfire') });
+    const afterTurn1 = await act(seat1, seat0, { type: 'endTurn' });
+    seat0Snap = afterTurn1.theirs;
+
+    // Seat 0: Sunder (8 damage into the 4 Block ward), end turn.
+    await act(seat0, seat1, { type: 'placeCard', cardUid: uidOf(seat0Snap, 'sunder') });
+    const afterTurn2 = await act(seat0, seat1, { type: 'endTurn' });
+    seat1Snap = afterTurn2.theirs;
+
+    // Seat 1 surrenders; seat 0 wins.
+    seat1.send({ type: 'surrender' });
+    const over = await seat0.waitFor(m => m.type === 'matchUpdate' && m.snapshot.status === 'over');
+    expect(over.type).toBe('matchUpdate');
+
+    const meA = (await (await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: alice.cookie } })).json()) as {
+      stats: { gamesPlayed: number; wins: number; damageDealt: number; damageBlocked: number };
+    };
+    const meB = (await (await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: bob.cookie } })).json()) as {
+      stats: { gamesPlayed: number; wins: number; damageDealt: number; damageBlocked: number };
+    };
+    expect(meA.stats).toEqual({ gamesPlayed: 1, wins: 1, damageDealt: 14, damageBlocked: 0 });
+    expect(meB.stats).toEqual({ gamesPlayed: 1, wins: 0, damageDealt: 0, damageBlocked: 4 });
+
+    const lb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=damageDealt`)).json()) as {
+      entries: Array<{ name: string; value: number }>;
+    };
+    expect(lb.entries[0]).toMatchObject({ name: 'Alice', value: 14 });
+  });
+
+  it('accumulates damage dealt and blocked from authoritative events', () => {
+    const stats: [{ damageDealt: number; damageBlocked: number }, { damageDealt: number; damageBlocked: number }] = [
+      { damageDealt: 0, damageBlocked: 0 },
+      { damageDealt: 0, damageBlocked: 0 },
+    ];
+    const events: GameEvent[] = [
+      { type: 'wardHit', target: 1, wardUid: 'w', cardId: 'defend', hpBefore: 5, hpAfter: 0, absorbed: 5, destroyed: true },
+      { type: 'hpLost', source: 0, target: 1, amount: 6, absorbed: 5, hpAfter: 74, lethal: false },
+      { type: 'poisonTicked', player: 1, amount: 2, roundsLeft: 1, hpAfter: 72, lethal: false },
+      { type: 'asideTicked', player: 1, kind: 'curseTarget', amount: 3, roundsLeft: 1, hpAfter: 69, lethal: false },
+      { type: 'asideTicked', player: 0, kind: 'curseSelf', amount: 2, roundsLeft: 1, hpAfter: 78, lethal: false },
+    ];
+    accumulateEvents(stats, events);
+    expect(stats[0]).toEqual({ damageDealt: 16, damageBlocked: 0 });
+    expect(stats[1]).toEqual({ damageDealt: 0, damageBlocked: 5 });
+  });
+});
+
+describe('security headers', () => {
+  it('sets hardening headers on responses', async () => {
+    const h = await startServer();
+    const res = await fetch(`${h.httpUrl}/healthz`);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+    expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+  });
+});

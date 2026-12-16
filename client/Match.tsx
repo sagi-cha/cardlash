@@ -85,23 +85,27 @@ function PlayerHudBlock({
         <div className="avatar-placeholder">
           <div className={`avatar-placeholder-inner ${side === 'foe' ? 'opp' : 'ally'}`}>
             <div className="avatar-placeholder-ring" />
-            <svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-              <circle
-                cx="24"
-                cy="17"
-                r="8"
-                fill={side === 'foe' ? 'rgba(225, 160, 168, 0.24)' : 'rgba(145, 210, 255, 0.24)'}
-                stroke={side === 'foe' ? 'rgba(255, 190, 195, 0.45)' : 'rgba(180, 230, 255, 0.45)'}
-                strokeWidth="1.8"
-              />
-              <path
-                d="M9 40c1.8-7.5 7.5-11 15-11s13.2 3.5 15 11"
-                fill="none"
-                stroke={side === 'foe' ? 'rgba(225, 160, 168, 0.18)' : 'rgba(145, 210, 255, 0.18)'}
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-            </svg>
+            {view.avatarUrl ? (
+              <img className="avatar-img" src={view.avatarUrl} alt="" />
+            ) : (
+              <svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                <circle
+                  cx="24"
+                  cy="17"
+                  r="8"
+                  fill={side === 'foe' ? 'rgba(225, 160, 168, 0.24)' : 'rgba(145, 210, 255, 0.24)'}
+                  stroke={side === 'foe' ? 'rgba(255, 190, 195, 0.45)' : 'rgba(180, 230, 255, 0.45)'}
+                  strokeWidth="1.8"
+                />
+                <path
+                  d="M9 40c1.8-7.5 7.5-11 15-11s13.2 3.5 15 11"
+                  fill="none"
+                  stroke={side === 'foe' ? 'rgba(225, 160, 168, 0.18)' : 'rgba(145, 210, 255, 0.18)'}
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
           </div>
         </div>
         <div className="hud-stats">

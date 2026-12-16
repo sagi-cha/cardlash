@@ -5,6 +5,8 @@ const port = Number(process.env.PORT ?? 8080);
 const staticDir = process.env.STATIC_DIR ?? resolve(process.cwd(), 'dist/client');
 const app = createAppServer({ staticDir });
 
+await app.ready;
+
 app.server.listen(port, () => {
   const address = app.server.address();
   const shown = typeof address === 'object' && address ? address.port : port;

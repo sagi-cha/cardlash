@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+
 import { ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ClientMessage, ServerMessage } from '../shared/protocol';
 import type { GameEvent, GameSnapshot } from '../shared/types';
 import { createArenaDom, type ArenaDom } from './arenaDom';
+import { authClient } from './auth';
 import { buildDemoSnapshot, wantsDemo } from './demoSnapshot';
 import { playAdopted, playEvents } from './effects';
-import { Lobby, WaitingRoom } from './Lobby';
+import { Home, type SessionUser } from './Home';
+import { WaitingRoom } from './Lobby';
 import { Match } from './Match';
 import { GameSocket, type ConnectionStatus } from './net';
 import { clearSession, loadName, loadSession, saveName, saveSession, type StoredSession } from './storage';
@@ -30,6 +33,12 @@ function initialRoomCode(): string {
 }
 
 export function App() {
+  const { data: authSession, isPending: authPending, refetch: refetchAuth } = authClient.useSession();
+  const user: SessionUser | null = authSession?.user
+    ? { id: authSession.user.id, name: authSession.user.name, email: authSession.user.email }
+    : null;
+  const authUserId = user?.id ?? null;
+
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [name, setNameState] = useState<string>(() => loadName());
   const [code, setCode] = useState<string>(() => initialRoomCode());
@@ -39,20 +48,25 @@ export function App() {
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [presence, setPresence] = useState<PresenceState | null>(null);
   const [rematch, setRematch] = useState<{ offered: boolean; accepted: boolean }>({ offered: false, accepted: false });
+  const [queue, setQueue] = useState<{ inQueue: boolean; waiting: number }>({ inQueue: false, waiting: 0 });
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const domRef = useRef<ArenaDom>(createArenaDom());
   const socketRef = useRef<GameSocket | null>(null);
   const nameRef = useRef(name);
+  const userRef = useRef<SessionUser | null>(user);
   const sessionRef = useRef<StoredSession | null>(session);
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const queueRef = useRef<QueuedUpdate[]>([]);
   const processingRef = useRef(false);
   const pendingRef = useRef(false);
   const busyRef = useRef(false);
+  const queuedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
   const handleMessageRef = useRef<(msg: ServerMessage) => void>(() => undefined);
+
+  userRef.current = user;
 
   const setBusyBoth = (value: boolean) => {
     busyRef.current = value;
@@ -102,17 +116,23 @@ export function App() {
           code: msg.code,
           you: msg.you,
           token: msg.token,
-          name: sessionRef.current?.name ?? nameRef.current.trim(),
+          name: msg.name,
         };
         sessionRef.current = stored;
         saveSession(stored);
         setSession(stored);
         setWaitingCode(msg.code);
         setError(null);
+        queuedRef.current = false;
+        setQueue({ inQueue: false, waiting: 0 });
         break;
       }
       case 'waiting':
         setWaitingCode(msg.code);
+        break;
+      case 'queueState':
+        queuedRef.current = msg.inQueue;
+        setQueue({ inQueue: msg.inQueue, waiting: msg.waiting });
         break;
       case 'matchUpdate': {
         if (msg.initial) setRematch({ offered: false, accepted: false });
@@ -129,6 +149,7 @@ export function App() {
         break;
       case 'error': {
         setError(msg.message);
+        if (msg.code === 'NOT_AUTHENTICATED') showToast(msg.message);
         if (msg.code === 'ROOM_NOT_FOUND' && !snapshotRef.current) {
           clearSession();
           sessionRef.current = null;
@@ -156,6 +177,8 @@ export function App() {
           setSession(stored);
           setWaitingCode(stored.code);
           socketRef.current?.send({ type: 'joinRoom', code: stored.code, name: stored.name, token: stored.token });
+        } else if (queuedRef.current) {
+          socketRef.current?.send({ type: 'queueJoin' });
         }
       },
       onStatus: setStatus,
@@ -168,8 +191,10 @@ export function App() {
       queueRef.current = [];
       processingRef.current = false;
       pendingRef.current = false;
+      queuedRef.current = false;
+      setQueue({ inQueue: false, waiting: 0 });
     };
-  }, []);
+  }, [authUserId]);
 
   const send = (msg: ClientMessage): boolean => {
     const ok = socketRef.current?.send(msg) ?? false;
@@ -184,19 +209,19 @@ export function App() {
 
   const handleCreate = () => {
     const trimmed = name.trim();
-    if (!trimmed) {
+    if (!userRef.current && !trimmed) {
       setError('Enter a name before creating a duel.');
       return;
     }
-    saveName(trimmed);
+    if (trimmed) saveName(trimmed);
     setError(null);
-    send({ type: 'createRoom', name: trimmed });
+    send({ type: 'createRoom', name: trimmed || userRef.current?.name || '' });
   };
 
   const handleJoin = () => {
     const trimmed = name.trim();
     const normalized = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, ROOM_CODE_LENGTH);
-    if (!trimmed) {
+    if (!userRef.current && !trimmed) {
       setError('Enter a name before joining.');
       return;
     }
@@ -204,9 +229,22 @@ export function App() {
       setError('Enter the 5-character room code.');
       return;
     }
-    saveName(trimmed);
+    if (trimmed) saveName(trimmed);
     setError(null);
-    send({ type: 'joinRoom', code: normalized, name: trimmed });
+    send({ type: 'joinRoom', code: normalized, name: trimmed || userRef.current?.name || '' });
+  };
+
+  const handleQueueJoin = () => {
+    if (!userRef.current) {
+      setError('Sign in to join the queue.');
+      return;
+    }
+    setError(null);
+    send({ type: 'queueJoin' });
+  };
+
+  const handleQueueLeave = () => {
+    send({ type: 'queueLeave' });
   };
 
   const handlePlace = (uid: string): boolean => {
@@ -293,6 +331,10 @@ export function App() {
     setRematch(prev => ({ ...prev, offered: true }));
   };
 
+  const handleAuthChanged = () => {
+    void refetchAuth();
+  };
+
   // ?demo=1 wins over any live socket snapshot so QA captures are stable.
   const demoSnap = wantsDemo() ? buildDemoSnapshot() : null;
   if (snapshot || demoSnap) {
@@ -338,15 +380,21 @@ export function App() {
 
   return (
     <>
-      <Lobby
+      <Home
+        user={user}
+        authPending={authPending}
         name={name}
         code={code}
         error={error}
         status={status}
+        queue={queue}
         onNameChange={setName}
         onCodeChange={setCode}
         onCreate={handleCreate}
         onJoin={handleJoin}
+        onQueueJoin={handleQueueJoin}
+        onQueueLeave={handleQueueLeave}
+        onAuthChanged={handleAuthChanged}
       />
       {toast && (
         <div className="toast" role="alert">

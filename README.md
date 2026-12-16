@@ -17,6 +17,15 @@ against exactly one HP + ward pool.
 - **Target preview:** cards that steal/duplicate/shatter wards or copy an aside highlight the exact target on hover/focus/drag.
 - Rooms are invite-only by 5-character code; disconnects get a 60s reconnect grace period,
   then a forfeit.
+- **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Guests can
+  still play private room-code duels; accounts unlock matchmaking, stats and avatars.
+- **Lobby hub** with a full card library (all 30 cards and their effects), quick-match queue,
+  leaderboards and profile.
+- **Quick-match queue** pairs authenticated players automatically into a live match.
+- **Leaderboards** track wins, damage dealt, damage blocked and games played (server-recorded
+  from authoritative match events).
+- **Profile pictures**: PNG/JPEG/WebP/GIF uploads are validated, resized to 256×256 WebP and
+  compressed under 1 MB per player.
 - Server-authoritative: the client renders personalized snapshots and replays server events
   as animations; it never computes damage, block, or draw order.
 - No image assets — all card art is inline CSS/SVG in the Arena style.
@@ -28,7 +37,7 @@ against exactly one HP + ward pool.
 Prebuilt multi-arch image (linux/amd64 + linux/arm64) on GitHub Container Registry:
 
 ```sh
-docker run -p 8080:8080 ghcr.io/sagi-cha/cardlash:latest
+docker run -p 8080:8080 -v cardlash-data:/app/data ghcr.io/sagi-cha/cardlash:latest
 ```
 
 Or with Compose (see `docker-compose.yml`):
@@ -41,11 +50,21 @@ Build locally instead:
 
 ```sh
 docker build -t cardlash .
-docker run -p 8080:8080 cardlash
+docker run -p 8080:8080 -v cardlash-data:/app/data cardlash
 ```
 
-Open http://localhost:8080 — one player creates a duel and shares the room
-code / invite link (`?room=CODE`); the other joins and the match starts.
+Open http://localhost:8080 — sign in (or play a private room as a guest), join the quick-match
+queue, browse the card library, check leaderboards and upload a profile picture.
+
+### Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | HTTP + WebSocket port. |
+| `STATIC_DIR` | `dist/client` | Built client directory. |
+| `DATA_DIR` | `./data` | SQLite database (`cardlash.db`) and generated auth secret. Mount a volume here in Docker. |
+| `BETTER_AUTH_URL` | inferred from request | Public origin, e.g. `https://cardlash.example.com`. Set it in production; `https://` also marks auth cookies `Secure`. |
+| `BETTER_AUTH_SECRET` | generated in `DATA_DIR/auth-secret` | Optional 32+ character secret override. |
 
 ### Local development
 
@@ -72,8 +91,8 @@ npm test           # rules engine + server integration suites
 
 ```
 shared/    pure deterministic rules engine, card data, types, protocol
-server/    ws transport, rooms, authoritative turn loop, timers, static serving
-client/    React UI (lobby, waiting room, Arena match screen + animations)
+server/    ws transport, rooms, queue, auth/API, stats, avatars, static serving
+client/    React UI (lobby hub, card library, leaderboard, profile, waiting room, Arena match)
 mockups/   standalone style explorations — not shipped
 ```
 

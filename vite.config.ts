@@ -6,6 +6,9 @@ export default defineConfig({
   build: { outDir: 'dist/client', emptyOutDir: true },
   server: {
     port: 5173,
-    proxy: { '/ws': { target: 'ws://localhost:8080', ws: true } },
+    proxy: {
+      '/ws': { target: 'ws://localhost:8080', ws: true },
+      '/api': { target: 'http://localhost:8080' },
+    },
   },
 });
