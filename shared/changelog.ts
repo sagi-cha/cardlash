@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.4.1',
+    date: '2026-12-16',
+    changes: [
+      'Redesigned the admin survey dashboard with KPI overview, rating distribution charts, by-question/by-respondent views, filters and search.',
+    ],
+  },
+  {
     version: '0.4.0',
     date: '2026-12-16',
     changes: [
