@@ -270,17 +270,17 @@ describe('cards', () => {
     expect(state.log.find(e => e.kind === 'attack')).toEqual({ kind: 'attack', actor: 0, cardId: 'strike', damage: 6, vuln: null, weak: null });
   });
 
-  it('Defend leaves a 6 HP ward on the table holding its card instance when resolved', () => {
+  it('Defend leaves a 5 HP ward on the table holding its card instance when resolved', () => {
     const s = craft({ p0: ['defend'] });
     const card = s.players[0].hand[0];
     const placed = place(s, 0, card);
     expect(placed.state.players[0].wards).toHaveLength(0);
     const { state, events } = endTurn(placed.state, 0);
-    expect(state.players[0].wards).toEqual([{ uid: card.uid, cardId: 'defend', hp: 6, maxHp: 6 }]);
+    expect(state.players[0].wards).toEqual([{ uid: card.uid, cardId: 'defend', hp: 5, maxHp: 5 }]);
     expect(state.players[0].discard).toHaveLength(0);
     const playedIdx = events.findIndex(e => e.type === 'cardPlayed');
     expect(events[playedIdx + 1]).toMatchObject({ type: 'wardPlaced', player: 0 });
-    expect(state.log.find(e => e.kind === 'skill')).toEqual({ kind: 'skill', actor: 0, cardId: 'defend', ward: 6 });
+    expect(state.log.find(e => e.kind === 'skill')).toEqual({ kind: 'skill', actor: 0, cardId: 'defend', ward: 5 });
   });
 
   it('Sunder deals 8 damage then applies 2 Vulnerable', () => {
@@ -393,7 +393,7 @@ describe('wards (block)', () => {
     out = endTurn(s, 1);
     s = out.state;
     expect(s.active).toBe(0);
-    expect(s.players[0].wards).toEqual([{ uid: card.uid, cardId: 'defend', hp: 6, maxHp: 6 }]);
+    expect(s.players[0].wards).toEqual([{ uid: card.uid, cardId: 'defend', hp: 5, maxHp: 5 }]);
     const allCards = zoneCards(s.players[0]);
     expect(allCards.filter(c => c.uid === card.uid)).toHaveLength(1);
     expect(s.players[0].hand).toHaveLength(HAND_SIZE);
@@ -401,7 +401,7 @@ describe('wards (block)', () => {
     s = endTurn(s, 0).state;
     s = endTurn(s, 1).state;
     s = endTurn(s, 0).state;
-    expect(s.players[0].wards).toEqual([{ uid: card.uid, cardId: 'defend', hp: 6, maxHp: 6 }]);
+    expect(s.players[0].wards).toEqual([{ uid: card.uid, cardId: 'defend', hp: 5, maxHp: 5 }]);
   });
 
   it('also keeps a damaged ward at the owner’s turn start (only damage destroys it)', () => {

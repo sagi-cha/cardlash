@@ -10,7 +10,7 @@ against exactly one HP + ward pool.
   back) and only resolve, left-to-right, when you press End Turn. Your opponent sees card
   backs until then, and your foe's HP bar forecasts the damage your queue would deal.
 - **Defend** cards stay on the table as physical wards with their own Block HP; they soak
-  hits oldest-first and stay until destroyed (they never expire). Wards were buffed slightly (Defend 6, Bulwark 4, Barricade 11, Hearthfire 5, Rally 4).
+  hits oldest-first and stay until destroyed (they never expire).
 - **Aside cards:** Venom poisons the enemy (2 damage at their turn start for 2 rounds,
   bypassing wards); Regrowth sits beside you healing 2 HP per turn for 3 rounds. Echo repeats your last aside effect on its original target.
 - **Hand discards:** each player has 2 match-long discards; select any number of cards in hand, discard them, and redraw that many.
