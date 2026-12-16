@@ -491,6 +491,7 @@ export function App() {
           {toast}
         </div>
       )}
+      <div className="disclaimer">Proof of concept. All assets temporary</div>
     </>
   );
 }

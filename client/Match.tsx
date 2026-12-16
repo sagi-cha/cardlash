@@ -508,7 +508,10 @@ export function Match({
     const stage = dom.stage;
     if (!stage) return;
     const rescale = () => {
-      const s = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+      const parent = stage.parentElement;
+      const width = parent?.clientWidth ?? window.innerWidth;
+      const height = parent?.clientHeight ?? window.innerHeight;
+      const s = Math.min(width / 1600, height / 900);
       stage.style.transform = `translate(-50%, -50%) scale(${s})`;
     };
     rescale();
