@@ -52,6 +52,10 @@ export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb
       q9 TEXT,
       updated_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS user_admin (
+      user_id TEXT PRIMARY KEY,
+      created_at INTEGER NOT NULL
+    );
   `);
 
   return { db, secret: providedSecret ?? loadOrCreateSecret(dataDir, memory) };

@@ -92,6 +92,7 @@ export function deleteAccount(db: DatabaseSync, userId: string): boolean {
     db.prepare('DELETE FROM user_stats WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_avatar WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_survey WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_admin WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user WHERE id = ?').run(userId);
     db.exec('COMMIT');
     return true;

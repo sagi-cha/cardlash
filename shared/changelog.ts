@@ -6,6 +6,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.4.0',
+    date: '2026-12-16',
+    changes: [
+      'First registered account becomes admin automatically.',
+      'Added an admin panel with survey statistics, answers grouped by question, user management, avatar clearing and account deletion.',
+    ],
+  },
+  {
     version: '0.3.0',
     date: '2026-12-16',
     changes: [

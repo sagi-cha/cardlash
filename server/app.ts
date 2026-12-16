@@ -10,7 +10,8 @@ import { WebSocketServer } from 'ws';
 
 import { createAuth, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
-import { ensureBotUser } from './bot';
+import { clearAvatar, ensureAdmin, getAdminOverview, isAdmin } from './admin';
+import { BOT_USER_ID, ensureBotUser } from './bot';
 import { openDatabase } from './db';
 import { getLegalConfig } from './legal';
 import { getMeta } from './meta';
@@ -246,6 +247,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     const migrations = await getMigrations(auth.options);
     await migrations.runMigrations();
     ensureBotUser(db);
+    ensureAdmin(db);
   })();
 
   const rooms = new RoomManager({
@@ -361,6 +363,87 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       return true;
     }
 
+    if (pathname === '/api/admin/overview' || pathname.startsWith('/api/admin/users/')) {
+      ensureAdmin(db);
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session?.user) {
+        sendJson(res, 401, { error: 'Not signed in' });
+        return true;
+      }
+      if (!isAdmin(db, session.user.id)) {
+        sendJson(res, 403, { error: 'Admin access required' });
+        return true;
+      }
+      if (pathname === '/api/admin/overview') {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        sendJson(res, 200, getAdminOverview(db));
+        return true;
+      }
+
+      const rest = pathname.slice('/api/admin/users/'.length);
+      const clearMatch = rest.match(/^([^/]+)\/clear-avatar$/);
+      const deleteMatch = rest.match(/^([^/]+)$/);
+      if (clearMatch) {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        let userId: string;
+        try {
+          userId = decodeURIComponent(clearMatch[1]!);
+        } catch {
+          sendJson(res, 400, { error: 'Bad request' });
+          return true;
+        }
+        if (userId === BOT_USER_ID) {
+          sendJson(res, 404, { error: 'User not found' });
+          return true;
+        }
+        sendJson(res, 200, { ok: true, cleared: clearAvatar(db, userId) });
+        return true;
+      }
+      if (deleteMatch) {
+        if (req.method !== 'DELETE') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        let userId: string;
+        try {
+          userId = decodeURIComponent(deleteMatch[1]!);
+        } catch {
+          sendJson(res, 400, { error: 'Bad request' });
+          return true;
+        }
+        if (userId === BOT_USER_ID) {
+          sendJson(res, 400, { error: 'Cannot delete the bot.' });
+          return true;
+        }
+        if (userId === session.user.id) {
+          sendJson(res, 400, { error: 'You cannot delete your own admin account here.' });
+          return true;
+        }
+        if (!deleteAccount(db, userId)) {
+          sendJson(res, 404, { error: 'User not found' });
+          return true;
+        }
+        sendJson(res, 200, { ok: true });
+        return true;
+      }
+      sendJson(res, 404, { error: 'Not found' });
+      return true;
+    }
+
     if (pathname === '/api/me') {
       if (req.method !== 'GET') {
         sendJson(res, 405, { error: 'Method not allowed' });
@@ -371,10 +454,12 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 401, { error: 'Not signed in' });
         return true;
       }
+      ensureAdmin(db);
       sendJson(res, 200, {
         user: { id: session.user.id, name: session.user.name, email: session.user.email },
         stats: getUserStats(db, session.user.id),
         avatarUrl: avatarUrlFor(db, session.user.id),
+        isAdmin: isAdmin(db, session.user.id),
       });
       return true;
     }
