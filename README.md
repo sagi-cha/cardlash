@@ -26,6 +26,9 @@ against exactly one HP + ward pool.
   from authoritative match events).
 - **Profile pictures**: PNG/JPEG/WebP/GIF uploads are validated, resized to 256×256 WebP and
   compressed under 1 MB per player.
+- **Player survey**: pops up after a player's 2nd completed game (skippable). If skipped, it
+  returns after their 4th game and requires questions 1 and 7; all freehand answers stay optional.
+  Responses are stored in `user_survey` and can be exported with `npm run survey:export`.
 - Server-authoritative: the client renders personalized snapshots and replays server events
   as animations; it never computes damage, block, or draw order.
 - No image assets — all card art is inline CSS/SVG in the Arena style.
@@ -65,6 +68,16 @@ queue, browse the card library, check leaderboards and upload a profile picture.
 | `DATA_DIR` | `./data` | SQLite database (`cardlash.db`) and generated auth secret. Mount a volume here in Docker. |
 | `BETTER_AUTH_URL` | inferred from request | Public origin, e.g. `https://cardlash.example.com`. Set it in production; `https://` also marks auth cookies `Secure`. |
 | `BETTER_AUTH_SECRET` | generated in `DATA_DIR/auth-secret` | Optional 32+ character secret override. |
+
+### Survey responses
+
+```sh
+npm run survey:export
+# or, inside the container:
+docker compose exec cardlash node scripts/export-survey.mjs
+```
+
+Prints all stored survey responses as JSON (including user name/email and question answers).
 
 ### Local development
 

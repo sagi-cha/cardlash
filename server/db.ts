@@ -37,6 +37,21 @@ export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb
       version INTEGER NOT NULL DEFAULT 1,
       updated_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS user_survey (
+      user_id TEXT PRIMARY KEY,
+      skipped INTEGER NOT NULL DEFAULT 0,
+      completed_at INTEGER,
+      q1 INTEGER,
+      q2 INTEGER,
+      q3 TEXT,
+      q4 TEXT,
+      q5 TEXT,
+      q6 TEXT,
+      q7 INTEGER,
+      q8 TEXT,
+      q9 TEXT,
+      updated_at INTEGER NOT NULL
+    );
   `);
 
   return { db, secret: providedSecret ?? loadOrCreateSecret(dataDir, memory) };

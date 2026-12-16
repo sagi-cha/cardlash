@@ -20,6 +20,7 @@ import {
   recordMatch,
   saveAvatar,
 } from './stats';
+import { getSurveyStatus, parseSurveyAnswers, skipSurvey, submitSurvey } from './survey';
 
 export interface AppServerOptions extends RoomManagerOptions {
   /** Directory containing the built client (index.html + assets). Defaults to `dist/client`. */
@@ -370,6 +371,65 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           damageBlocked: row.damageBlocked,
         })),
       });
+      return true;
+    }
+
+    if (pathname === '/api/survey/status') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session?.user) {
+        sendJson(res, 401, { error: 'Not signed in' });
+        return true;
+      }
+      sendJson(res, 200, getSurveyStatus(db, session.user.id));
+      return true;
+    }
+
+    if (pathname === '/api/survey/skip' || pathname === '/api/survey/response') {
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      if (!sameOrigin(req)) {
+        sendJson(res, 403, { error: 'Cross-origin request rejected' });
+        return true;
+      }
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session?.user) {
+        sendJson(res, 401, { error: 'Not signed in' });
+        return true;
+      }
+      if (pathname === '/api/survey/skip') {
+        const result = skipSurvey(db, session.user.id);
+        if (!result.ok) {
+          sendJson(res, 400, { error: result.error });
+          return true;
+        }
+        sendJson(res, 200, { ok: true });
+        return true;
+      }
+      let raw: unknown;
+      try {
+        const body = await readBody(req, 64 * 1024);
+        raw = JSON.parse(body.toString('utf8')) as unknown;
+      } catch {
+        sendJson(res, 400, { error: 'Invalid survey payload.' });
+        return true;
+      }
+      const parsed = parseSurveyAnswers(raw);
+      if (!parsed.ok) {
+        sendJson(res, 400, { error: parsed.error });
+        return true;
+      }
+      const result = submitSurvey(db, session.user.id, parsed.answers);
+      if (!result.ok) {
+        sendJson(res, 400, { error: result.error });
+        return true;
+      }
+      sendJson(res, 200, { ok: true });
       return true;
     }
 

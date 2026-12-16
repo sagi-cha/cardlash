@@ -23,6 +23,7 @@ resolves against exactly one HP + block pool.
 | Matchmaking   | Authenticated quick-match queue pairs players FIFO into a normal room; one queue entry per account; queueing while already in an active room is rejected. |
 | Stats         | Server records wins, games played, damage dealt and damage blocked from authoritative engine events when a match ends (authenticated seats only). Leaderboards read from `user_stats`. |
 | Avatars       | Authenticated uploads only: PNG/JPEG/WebP/GIF magic-byte + sharp decode validation, 5 MB upload cap, 256×256 WebP re-encode with metadata stripped, stored under 1 MB per player, served with `nosniff` and immutable versioned URLs. |
+| Survey        | Authenticated players are prompted after their 2nd completed game (skippable). If skipped, the survey returns after their 4th game and requires questions 1 and 7; all freehand answers stay optional. Responses live in `user_survey`; `npm run survey:export` prints them as JSON. |
 | Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered wards vanish). No "clash" zone. |
 
 ## Layout
@@ -86,5 +87,5 @@ None yet.
 ## Scope log
 
 - v1: room-code matches only. No deckbuilding, no meta-progression, no matchmaking queue, no bots.
-- v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures.
+- v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey.
 - v2 candidates: deckbuilding, ranked, emotes, replays from the seed.

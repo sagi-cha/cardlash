@@ -830,3 +830,25 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   .home-panel{padding:18px}
   .cards-lib__grid{--card-w:132px; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr))}
 }
+
+/* ================= SURVEY MODAL ================= */
+.survey-overlay{position:fixed; inset:0; z-index:2000; background:rgba(5,7,16,.8); backdrop-filter:blur(4px); display:grid; place-items:center; padding:24px 16px; overflow-y:auto}
+.survey-card{width:min(760px, 96vw); max-height:92vh; overflow-y:auto; background:linear-gradient(180deg,#1e2240 0%,#12142a 100%); border:2px solid #d8b460; border-radius:18px; padding:28px 30px; box-shadow:0 30px 80px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.08); text-align:left}
+.survey-head h2{font-size:24px; font-weight:900; letter-spacing:1px; color:#ffe294; margin-bottom:8px}
+.survey-head p{font-size:14px; font-weight:600; color:#b4bce0; line-height:1.5}
+.survey-body{display:flex; flex-direction:column; gap:20px; margin:20px 0}
+.survey-q__label{display:block; font-size:14px; font-weight:800; color:#f4f6fc; line-height:1.45; margin-bottom:8px}
+.survey-req{margin-left:8px; font-size:10px; font-weight:900; letter-spacing:.8px; text-transform:uppercase; color:#211604; background:#ffe294; border-radius:999px; padding:2px 7px; vertical-align:middle}
+.survey-scale{display:flex; flex-wrap:wrap; gap:6px}
+.survey-scale__btn{width:38px; height:38px; border-radius:9px; border:1.5px solid #3b426b; background:rgba(10,12,24,.6); color:#b4bce0; font-size:14px; font-weight:800; cursor:pointer; transition:all .12s ease}
+.survey-scale__btn:hover{border-color:#7984bf; color:#fff}
+.survey-scale__btn--active{background:linear-gradient(180deg,#f8d46c 0%,#d9a235 100%); color:#211604; border-color:#ffe79e}
+.survey-scale__ends{display:flex; justify-content:space-between; margin-top:6px; font-size:11px; font-weight:700; color:#98a2c7}
+.survey-textarea{display:block; width:100%; margin-top:8px; padding:10px 12px; border-radius:10px; background:rgba(10,12,24,.72); border:1.5px solid #444b78; color:#f4f6fc; font-family:inherit; font-size:14px; font-weight:600; line-height:1.45; resize:vertical; outline:none}
+.survey-textarea:focus{border-color:#d8b460}
+.survey-actions{display:flex; gap:12px; justify-content:flex-end; margin-top:18px; flex-wrap:wrap}
+.survey-card .lobby__error{margin-top:12px}
+@media (max-width: 640px){
+  .survey-card{padding:20px 18px}
+  .survey-scale__btn{width:32px; height:32px; font-size:13px}
+}

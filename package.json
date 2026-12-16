@@ -13,6 +13,7 @@
     "build": "vite build && npm run build:server",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/server.js",
     "start": "node dist/server.js",
+    "survey:export": "node scripts/export-survey.mjs",
     "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.server.json",
     "test": "vitest run"
   },

@@ -12,6 +12,7 @@ import { WaitingRoom } from './Lobby';
 import { Match } from './Match';
 import { GameSocket, type ConnectionStatus } from './net';
 import { clearSession, loadName, loadSession, saveName, saveSession, type StoredSession } from './storage';
+import { SurveyModal } from './SurveyModal';
 
 interface QueuedUpdate {
   snapshot: GameSnapshot;
@@ -49,6 +50,7 @@ export function App() {
   const [presence, setPresence] = useState<PresenceState | null>(null);
   const [rematch, setRematch] = useState<{ offered: boolean; accepted: boolean }>({ offered: false, accepted: false });
   const [queue, setQueue] = useState<{ inQueue: boolean; waiting: number }>({ inQueue: false, waiting: 0 });
+  const [surveyPrompt, setSurveyPrompt] = useState<{ mandatory: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -195,6 +197,31 @@ export function App() {
       setQueue({ inQueue: false, waiting: 0 });
     };
   }, [authUserId]);
+
+  const checkSurvey = () => {
+    if (!userRef.current) return;
+    const userId = userRef.current.id;
+    void fetch('/api/survey/status')
+      .then(res => (res.ok ? (res.json() as Promise<{ shouldPrompt: boolean; mandatory: boolean }>) : null))
+      .then(data => {
+        if (!data || userRef.current?.id !== userId) return;
+        if (data.shouldPrompt) setSurveyPrompt({ mandatory: data.mandatory });
+      })
+      .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    if (!user) {
+      setSurveyPrompt(null);
+      return;
+    }
+    if (snapshot) {
+      if (snapshot.status === 'over') checkSurvey();
+      else setSurveyPrompt(null);
+      return;
+    }
+    if (!session && !waitingCode) checkSurvey();
+  }, [user?.id, snapshot?.status, session, waitingCode]);
 
   const send = (msg: ClientMessage): boolean => {
     const ok = socketRef.current?.send(msg) ?? false;
@@ -356,6 +383,7 @@ export function App() {
           onSurrender={handleSurrender}
           onLeave={handleLeave}
         />
+        {surveyPrompt && <SurveyModal mandatory={surveyPrompt.mandatory} onClose={() => setSurveyPrompt(null)} />}
         {toast && (
           <div className="toast" role="alert">
             {toast}
@@ -369,6 +397,7 @@ export function App() {
     return (
       <>
         <WaitingRoom code={waitingCode ?? session?.code ?? ''} status={status} onCancel={handleLeave} />
+        {surveyPrompt && <SurveyModal mandatory={surveyPrompt.mandatory} onClose={() => setSurveyPrompt(null)} />}
         {toast && (
           <div className="toast" role="alert">
             {toast}
@@ -396,6 +425,7 @@ export function App() {
         onQueueLeave={handleQueueLeave}
         onAuthChanged={handleAuthChanged}
       />
+      {surveyPrompt && <SurveyModal mandatory={surveyPrompt.mandatory} onClose={() => setSurveyPrompt(null)} />}
       {toast && (
         <div className="toast" role="alert">
           {toast}
