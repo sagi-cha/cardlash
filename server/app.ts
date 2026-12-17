@@ -377,7 +377,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 405, { error: 'Method not allowed' });
         return true;
       }
-      sendJson(res, 200, { online: rooms.onlineCount(), registered: getUserCount(db) });
+      sendJson(res, 200, { online: rooms.onlineCount(), registered: getUserCount(db), queue: rooms.queueCount() });
       return true;
     }
 
