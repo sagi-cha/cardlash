@@ -19,19 +19,20 @@ resolves against exactly one HP + block pool.
 | Deck          | Fixed 40-card deck: one of each unique card (30-card pool) plus duplicates of key attacks/wards. Deckbuilding is v2. |
 | Art           | Card art is CSS/SVG only (no image assets); profile pictures are user-uploaded WebP avatars.    |
 | Auth          | Better Auth (email + password) with SQLite (`node:sqlite`), httpOnly session cookies, rate limiting and CSRF/origin checks. Guests can still play private room-code duels. Emails are used only for sign-in; you see and can change your own in the profile, but emails are never shown to other players, in admin views or in survey exports. |
-| Persistence   | SQLite in `DATA_DIR` (`cardlash.db`): Better Auth tables plus `user_stats` and `user_avatar`. Auth secret is generated into `DATA_DIR/auth-secret` unless `BETTER_AUTH_SECRET` is set. |
+| Persistence   | SQLite in `DATA_DIR` (`cardlash.db`): Better Auth tables plus `user_stats`, `user_avatar`, `user_survey`, `user_admin`, `app_meta`, `card_ideas`, `card_idea_votes` and `bug_reports`. Auth secret is generated into `DATA_DIR/auth-secret` unless `BETTER_AUTH_SECRET` is set. |
 | Matchmaking   | Authenticated quick-match queue pairs players FIFO into a normal room; one queue entry per account; queueing while already in an active room is rejected. |
 | Stats         | Server records wins, games played, damage dealt and damage blocked from authoritative engine events when a match ends (authenticated seats only). Leaderboards read from `user_stats`. |
 | Avatars       | Authenticated uploads only: PNG/JPEG/WebP/GIF magic-byte + sharp decode validation, 5 MB upload cap, 256×256 WebP re-encode with metadata stripped, stored under 1 MB per player, served with `nosniff` and immutable versioned URLs. |
 | Survey        | Authenticated players are prompted after their 2nd completed game (skippable). If skipped, the survey returns after their 4th game and requires questions 1 and 7; all freehand answers stay optional. Responses live in `user_survey`; `npm run survey:export` prints them as JSON. |
 | Card ideas    | Ideas tab: community gallery with up/down voting (signed-in only). Signed-in players submit an idea (required functionality ≤150 chars; optional name, type, cost 0–9, description, drawn icon). Stored in `card_ideas` + `card_idea_votes`; admins can copy idea JSON and set status `added`/`rejected`. Admins and the submitting player can delete an idea (`DELETE /api/card-ideas/:id`), which also deletes its votes. Account export/delete includes ideas and votes. |
-| Legal / GDPR  | In-app Terms of Service, Privacy Policy and Cookie Policy (operator details supplied at runtime via `LEGAL_*` env vars and `GET /api/legal`), essential-cookies notice, and self-service account export (`GET /api/account/export`) and permanent deletion (`DELETE /api/account`). Only strictly necessary cookies/storage are used. |
+| Bug reports   | Always-present bug-report button (modal; guests see a sign-in prompt). Signed-in players submit body-only reports (trimmed, non-empty, ≤2000 chars) stored in `bug_reports` with statuses `open`/`in_progress`/`planned`/`resolved`/`rejected`, and see their own reports with status badges. Admins triage reports in Admin → Reports (author name only, never email). Reports are included in GDPR account export/delete. |
+| Legal / GDPR  | In-app Terms of Service, Privacy Policy and Cookie Policy (operator details supplied at runtime via `LEGAL_*` env vars and `GET /api/legal`), essential-cookies notice, and self-service account export (`GET /api/account/export`, including stats, survey, avatar, card ideas/votes and bug reports) and permanent deletion (`DELETE /api/account`, removing all of it). Only strictly necessary cookies/storage are used. |
 | Instant cards | Cards whose text includes “Draw a card” are type `instant` and resolve immediately on placement; the drawn card is usable that turn. |
 | First round   | Round 1 is simultaneous: both players select/lock in, then queued cards resolve one at a time alternating seats starting with seat 0. Normal turn 2 then starts with seat 0. |
 | Energy bonus  | Energy gained by queued cards is banked and added at the start of that player's next turn, above the 4-energy cap. Ember Curse grants its bonus on every tick including its final one. |
 | Meta/stats    | `GET /api/meta` serves the package version and changelog; `GET /api/instance-stats` serves live online, registered and matchmaking-queue counts for this instance. |
-| Bot           | Signed-in players can choose “Play vs bot”. The bot is seat 1, uses a greedy one-step simulation scoring HP/wards/energy/status effects, and is a real `user` row (`bot-cardlash`) with stats so it appears on leaderboards. It is excluded from the registered-player count. |
-| Admin         | `user_admin` table. If no admin exists, the earliest registered non-bot account is promoted automatically (checked at startup, `/api/me` and admin endpoints). Admin tab shows survey stats, answers grouped by question, users, avatar clearing and account deletion. Admin APIs require an admin session; self-delete is blocked in the admin panel. |
+| Bot           | Signed-in players can choose “Play easy bot” or “Play hard bot”. The bot is seat 1. Hard (`bot-cardlash`, “Cardlash Bot”) uses a greedy one-step simulation scoring HP/wards/energy/status effects; easy (`bot-cardlash-easy`, “Cardlash Easy Bot”) uses a deterministic seeded-random affordable card order with no scoring/lookahead. Both are real `user` rows with stats so they appear on leaderboards, and both are excluded from the registered-player count, auto-admin promotion and admin user lists. Bot matches can be paused/resumed (timers and bot frozen, actions rejected while paused). |
+| Admin         | `user_admin` table. If no admin exists, the earliest registered non-bot account is promoted automatically (checked at startup, `/api/me` and admin endpoints). Admin tab has Survey / Users / Reports sub-tabs: survey stats and answers, user management (avatar clearing, account deletion), and bug-report triage with status controls. Admin APIs require an admin session; self-delete is blocked in the admin panel; emails are never shown in admin views. |
 | Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered wards vanish). No "clash" zone. |
 
 ## Layout
@@ -85,7 +86,8 @@ None yet.
 
 ## Important files
 
-- `.opencode/plan.md` — current plan and progress (v1 steps 0–7 complete).
+- `.opencode/plan.md` — current v2 change plan and progress (all steps complete).
+- `.opencode/map/` — section maps of shared/, server/, client/ and tests/.
 - `README.md` — how to run (Docker / dev / production) and verify.
 - `Dockerfile` (+ `.dockerignore`) — single-container image: serves the built client and the WS game loop on `PORT` (8080).
 - `mockups/arena.html` (+ `arena.css`, `arena.js`) — current interactive Arena prototype (chosen style; solo vs AI).
@@ -95,5 +97,5 @@ None yet.
 ## Scope log
 
 - v1: room-code matches only. No deckbuilding, no meta-progression, no matchmaking queue, no bots.
-- v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey, card ideas gallery, EU legal pages, GDPR account export/delete, instant cards, simultaneous first round, live instance stats, version/changelog, greedy bot matches, admin panel.
+- v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey, card ideas gallery, bug reports, EU legal pages, GDPR account export/delete, instant cards, simultaneous first round, live instance stats, version/changelog, easy/hard bot matches with pause/resume, admin panel (Survey / Users / Reports), profile editing and private emails.
 - v2 candidates: deckbuilding, ranked, emotes, replays from the seed.

@@ -40,8 +40,9 @@ against exactly one HP + ward pool.
 - **Simultaneous first round**: both players select cards at the same time, lock in, then cards resolve alternating starting with seat 0.
 - **Live instance stats**: lobby shows online players and registered accounts for this instance.
 - **Version + changelog**: footer shows the current version and opens the on-site changelog.
-- **Bot matches**: signed-in players can choose “Play vs bot” for a greedy server-side bot. Bot matches count for leaderboards and the bot appears on them.
-- **Admin panel**: the first registered account becomes admin automatically. Admins get an Admin tab with KPI overview, rating distribution charts, survey answers by question or respondent (with filters/search), registered users, avatar clearing and account deletion.
+- **Bot matches**: signed-in players can choose “Play easy bot” (deterministic random card order, no lookahead) or “Play hard bot” (greedy one-step scoring). Each bot is its own leaderboard identity, and bot matches can be paused/resumed.
+- **Bug reports**: an always-present bug button opens a report modal for signed-in players to submit reports and track their statuses. Admins triage reports in the Reports tab.
+- **Admin panel**: the first registered account becomes admin automatically. Admins get an Admin tab split into Survey (KPI overview, rating distribution charts, survey answers by question or respondent), Users (registered accounts, avatar clearing, account deletion) and Reports (bug report triage with status controls).
 - Server-authoritative: the client renders personalized snapshots and replays server events
   as animations; it never computes damage, block, or draw order.
 - No image assets — all card art is inline CSS/SVG in the Arena style.
@@ -106,8 +107,8 @@ Cookie Policy pages fetch them at runtime from `GET /api/legal`.
 
 GDPR endpoints (authenticated, same-origin for state changes):
 
-- `GET /api/account/export` — JSON download of account, stats, survey response, avatar, card ideas and votes.
-- `DELETE /api/account` — permanently deletes the account, sessions, stats, avatar, survey response, card ideas and votes.
+- `GET /api/account/export` — JSON download of account, stats, survey response, avatar, card ideas and votes, and bug reports.
+- `DELETE /api/account` — permanently deletes the account, sessions, stats, avatar, survey response, card ideas and votes, and bug reports.
 
 ### Local development
 
