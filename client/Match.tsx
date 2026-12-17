@@ -234,6 +234,21 @@ export function Match({
     }
   });
   const [enlargedUid, setEnlargedUid] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    } else {
+      void document.documentElement.requestFullscreen().catch(() => undefined);
+    }
+  };
   const [targetPreviewUid, setTargetPreviewUid] = useState<string | null>(null);
   const [discardMode, setDiscardMode] = useState(false);
   const [selectedDiscardUids, setSelectedDiscardUids] = useState<string[]>([]);
@@ -737,6 +752,32 @@ export function Match({
                 </>
               )}
               <div className="sys-btns">
+                <button
+                  className="sys-btn sys-btn--fullscreen"
+                  type="button"
+                  title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                  aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                  aria-pressed={isFullscreen}
+                  onClick={toggleFullscreen}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {isFullscreen ? (
+                      <>
+                        <path d="M9 4v5H4" />
+                        <path d="M15 4v5h5" />
+                        <path d="M9 20v-5H4" />
+                        <path d="M15 20v-5h5" />
+                      </>
+                    ) : (
+                      <>
+                        <path d="M4 9V4h5" />
+                        <path d="M20 9V4h-5" />
+                        <path d="M4 15v5h5" />
+                        <path d="M20 15v5h-5" />
+                      </>
+                    )}
+                  </svg>
+                </button>
                 <button
                   className="sys-btn sys-btn--surrender"
                   type="button"
