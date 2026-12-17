@@ -12,7 +12,7 @@ import { createAuth, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
 import { clearAvatar, ensureAdmin, getAdminOverview, isAdmin } from './admin';
 import { BOT_USER_ID, ensureBotUser } from './bot';
-import { migrateExistingUsersToVerified, openDatabase } from './db';
+import { openDatabase } from './db';
 import { isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
 import { getLegalConfig } from './legal';
 import { getMeta } from './meta';
@@ -265,7 +265,6 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     await migrations.runMigrations();
     ensureBotUser(db);
     ensureAdmin(db);
-    migrateExistingUsersToVerified(db);
   })();
 
   const rooms = new RoomManager({

@@ -6,6 +6,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.1',
+    date: '2026-12-17',
+    changes: [
+      'Disabled email verification: new accounts are signed in immediately after sign-up; no mail/SMTP setup is needed.',
+      'Privacy Policy updated: email is used only to sign in and identify your account.',
+    ],
+  },
+  {
     version: '0.5.0',
     date: '2026-12-17',
     changes: [

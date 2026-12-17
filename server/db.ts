@@ -90,24 +90,6 @@ export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb
   return { db, secret: providedSecret ?? loadOrCreateSecret(dataDir, memory) };
 }
 
-/**
- * Accounts created before email verification was enforced are marked verified once,
- * so existing players are not locked out when the requirement is switched on.
- */
-export function migrateExistingUsersToVerified(db: DatabaseSync): void {
-  const done = db.prepare("SELECT 1 AS ok FROM app_meta WHERE key = 'email_verification_v1'").get();
-  if (done) return;
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    db.prepare('UPDATE user SET emailVerified = 1 WHERE emailVerified = 0').run();
-    db.prepare("INSERT INTO app_meta (key, value) VALUES ('email_verification_v1', '1')").run();
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
-}
-
 function loadOrCreateSecret(dataDir: string, memory: boolean): string {
   const env = process.env.BETTER_AUTH_SECRET;
   if (env && env.length >= 32) return env;

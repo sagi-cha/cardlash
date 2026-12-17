@@ -134,6 +134,10 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li><b>Card idea data:</b> optional name, type, cost and description, the required functionality text and an optional drawn icon you submit, plus the up/down votes you cast on ideas. Submitted ideas and icons are shown publicly in the community gallery.</li>
         <li><b>Technical data:</b> standard server logs needed to operate and secure the service.</li>
       </ul>
+      <p>
+        Your email address is used to sign in and identify your account. We do not send verification,
+        notification or marketing emails.
+      </p>
 
       <h3>3. Why we use it and legal bases</h3>
       <ul>
