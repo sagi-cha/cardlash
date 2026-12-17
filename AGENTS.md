@@ -61,12 +61,14 @@ mockups/   standalone style explorations — not shipped
 - **Queued resolution (phase 2):** during your turn you place cards onto the mat queue (energy paid at placement;
   tap/drag to place, tap or drag back to hand to unplace for a refund, drag sideways to reorder). Pressing End Turn resolves the queue
   left-to-right in placement order, then the hand is discarded and the turn passes. The opponent sees queued
-  cards as backs (count only, identities redacted) until they resolve.
+  cards as backs (count only, identities redacted) until they resolve. All queued cards, including wards and
+  asides, stay in the middle queue row until End Turn; only then do wards move to the ward row and asides to
+  their side columns.
 - **Aside cards:** Regrowth resolves into a persistent aside beside its owner (heals 2 at the owner's turn start
   for 3 rounds, then returns to discard). Venom resolves into a persistent aside beside its *victim* (2 damage,
   bypassing wards, at the victim's turn start for 2 rounds, then returns to its owner's discard) — poison kills
-  before that turn's regrowth can heal. Aside cards are placed directly onto the side columns at the mat edges
-  during the placement phase (face-up to their owner, a back to the opponent) and activate on End Turn; they lay there until they expire.
+  before that turn's regrowth can heal. Aside cards wait in the middle queue row (face-up to their owner, a back to
+  the opponent) and move to the side columns when they activate on End Turn; they lay there until they expire.
 - Turn timer: 120s per turn, started when the turn begins and **not** reset by placing/playing cards; on expiry
   the server auto-ends the turn (resolving any queued cards).
 - Reconnect grace period: 60s after a disconnect during a live match, then forfeit. Resuming requires the seat token
