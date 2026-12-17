@@ -842,14 +842,7 @@ async function signUpAndGetCookie(harness: Harness): Promise<string> {
     body: JSON.stringify({ email, password: 'password123', name: 'Idea Tester' }),
   });
   if (signUpRes.status !== 200) throw new Error(`sign-up failed: ${signUpRes.status}`);
-  harness.app.db.prepare('UPDATE user SET emailVerified = 1 WHERE email = ?').run(email);
-  const signIn = await fetch(`${harness.httpUrl}/api/auth/sign-in/email`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password: 'password123' }),
-  });
-  if (signIn.status !== 200) throw new Error(`sign-in failed: ${signIn.status}`);
-  return signIn.headers
+  return signUpRes.headers
     .getSetCookie()
     .map(c => c.split(';')[0])
     .join('; ');

@@ -12,7 +12,6 @@ services:
       NODE_ENV: production
       # Set these in your deployment environment:
       # BETTER_AUTH_URL, BETTER_AUTH_SECRET, FORCE_HTTPS, TRUSTED_PROXIES
-      # SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM
       # LEGAL_ENTITY, LEGAL_CONTACT_EMAIL, LEGAL_ADDRESS, LEGAL_JURISDICTION, LEGAL_LAST_UPDATED
     volumes:
       - cardlash-data:/app/data

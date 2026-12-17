@@ -1,8 +1,6 @@
 import { betterAuth } from 'better-auth';
 import type { DatabaseSync } from 'node:sqlite';
 
-import { sendVerificationEmail } from './mail';
-
 export interface AuthOptions {
   secret: string;
   baseURL?: string;
@@ -21,15 +19,7 @@ export function createAuth(db: DatabaseSync, options: AuthOptions) {
       enabled: true,
       minPasswordLength: 8,
       maxPasswordLength: 128,
-      requireEmailVerification: true,
-    },
-    emailVerification: {
-      sendVerificationEmail: async ({ user, url }) => {
-        await sendVerificationEmail(user.email, url);
-      },
-      sendOnSignUp: true,
-      sendOnSignIn: true,
-      autoSignInAfterVerification: true,
+      requireEmailVerification: false,
     },
     session: {
       expiresIn: 60 * 60 * 24 * 7,
