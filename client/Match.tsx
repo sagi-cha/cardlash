@@ -7,7 +7,18 @@ import { buildCardEl } from './cardDom';
 import { CardView, SvgDefs } from './cards';
 import { forecastQueue, forecastStateFromSnapshot } from './forecast';
 import { previewQueueResolution } from '../shared/engine';
-import { ASIDE_W, QUEUE_W, denyCard, handFan, pointInRect, pointerToStage, rectInStage } from './fx';
+import {
+  ASIDE_MAT_FOE,
+  ASIDE_MAT_SELF,
+  ASIDE_STEP,
+  ASIDE_W,
+  QUEUE_W,
+  denyCard,
+  handFan,
+  pointInRect,
+  pointerToStage,
+  rectInStage,
+} from './fx';
 import { formatLog, LogIcon } from './log';
 import type { ConnectionStatus } from './net';
 
@@ -314,6 +325,12 @@ export function Match({
   const myQueuedAsides = myView.queued
     .map((c, index) => ({ c, index }))
     .filter(({ c }) => CARDS[c.cardId].type === 'aside');
+  // Own queued defense cards show immediately as pending ward cards in the ward row.
+  const myQueuedDefense = myView.queued.filter(c => CARDS[c.cardId].type === 'skill');
+  const isQueueRowCard = (cardId: CardId) => {
+    const type = CARDS[cardId].type;
+    return type !== 'aside' && type !== 'skill';
+  };
   const foeSideItems: SideItem[] = [
     ...foeView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: false })),
     ...myQueuedAsides
@@ -331,13 +348,8 @@ export function Match({
       if (on) return prev === uid ? prev : uid;
       return prev === uid ? null : prev;
     });
-  // Base mat-plane homographies (see arena.css). Extra cards step along
+  // Base mat-plane homographies (see fx.ts). Extra cards step along
   // the mat depth axis: foe steps down (+Y card space), self steps up.
-  const ASIDE_MAT_FOE =
-    'matrix3d(0.750095, 0, 0, 0, -0.129061, 0.738812, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)';
-  const ASIDE_MAT_SELF =
-    'matrix3d(0.865385, 0, 0, 0, 0.148985, 0.852869, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)';
-  const ASIDE_STEP = 56;
   const renderSideItems = (items: SideItem[], side: 'foe' | 'self') =>
     items.map((item, i) => (
       <div
@@ -501,7 +513,7 @@ export function Match({
 
   /** Balatro-style pointer dragging: hand -> mat places, queue -> hand unplaces, queue sideways reorders. */
   const beginPointerDrag =
-    (kind: 'hand' | 'queue' | 'aside', uid: string, cardId: CardId) =>
+    (kind: 'hand' | 'queue' | 'aside' | 'pendingWard', uid: string, cardId: CardId) =>
     (event: ReactPointerEvent<HTMLDivElement>): void => {
       const stage = dom.stage;
       const fly = dom.fly;
@@ -548,7 +560,7 @@ export function Match({
           onUnplace(uid);
           return;
         }
-        if (kind === 'aside') return; // aside cards only unplace back to hand; no reordering
+        if (kind === 'aside' || kind === 'pendingWard') return; // only unplace back to hand; no reordering
         if (dom.queueRow) {
           const others = [...dom.queueRow.children].filter(el => el !== sourceEl);
           let idx = 0;
@@ -556,8 +568,23 @@ export function Match({
             const r = rectInStage(stage, child);
             if (pt.x > r.x + r.w / 2) idx += 1;
           }
-          const currentIdx = myView.queued.findIndex(c => c.uid === uid);
-          if (idx !== currentIdx) onMoveQueued(uid, idx);
+          const visible = myView.queued.filter(c => isQueueRowCard(c.cardId));
+          const currentIdx = visible.findIndex(c => c.uid === uid);
+          if (idx === currentIdx) return;
+          // Translate the visible-row index into the full queue index (asides and skills
+          // are hidden from the queue row but still occupy queue positions).
+          let toIndex = myView.queued.length;
+          let seen = 0;
+          for (let i = 0; i < myView.queued.length; i++) {
+            const c = myView.queued[i]!;
+            if (!isQueueRowCard(c.cardId)) continue;
+            if (seen === idx) {
+              toIndex = i;
+              break;
+            }
+            seen += 1;
+          }
+          onMoveQueued(uid, toIndex);
         }
       };
 
@@ -935,7 +962,7 @@ export function Match({
                       </span>
                       <div className="queue-row-cards" ref={setRef<'selfRow'>('selfRow')}>
                         {myView.queued
-                          .filter(c => CARDS[c.cardId].type !== 'aside')
+                          .filter(c => isQueueRowCard(c.cardId))
                           .map(c => (
                             <CardView
                               key={c.uid}
@@ -962,7 +989,7 @@ export function Match({
                   <div className="queue-row" ref={setRef<'queueRow'>('queueRow')}>
                     {myView.queued.length > 0 && myTurn
                       ? myView.queued
-                          .filter(c => CARDS[c.cardId].type !== 'aside')
+                          .filter(c => isQueueRowCard(c.cardId))
                           .map((c, i) => (
                           <CardView
                             key={c.uid}
@@ -1017,6 +1044,24 @@ export function Match({
                       cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
                       label={`${CARDS[w.cardId].name} ward, ${w.hp} block — click to enlarge`}
                       onClick={() => toggleEnlarged(w.uid)}
+                    />
+                  ))}
+                  {myQueuedDefense.map(c => (
+                    <CardView
+                      key={`pending-${c.uid}`}
+                      cardId={c.cardId}
+                      className={`ward-card is-queued${targetPreviewUid === c.uid ? ' is-target-source' : ''}`}
+                      uid={c.uid}
+                      label={`${CARDS[c.cardId].name} placed — pending ward; tap or drag back to hand to take back`}
+                      onPointerDown={beginPointerDrag('pendingWard', c.uid, c.cardId)}
+                      {...handTargetProps(c.uid)}
+                      onClick={() => {
+                        if (suppressClickRef.current) {
+                          suppressClickRef.current = false;
+                          return;
+                        }
+                        if (canAct) onUnplace(c.uid);
+                      }}
                     />
                   ))}
                 </div>

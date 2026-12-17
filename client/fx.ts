@@ -411,6 +411,12 @@ export function createBackClone(fly: HTMLElement, destW: number, target: Point):
 export const QUEUE_W = 104;
 export const QUEUE_GAP = 10;
 export const ASIDE_W = 104;
+export const ASIDE_STEP = 56;
+/** Mat-plane homographies (card rect 104x146 -> quad inside the mat's gold border). */
+export const ASIDE_MAT_FOE =
+  'matrix3d(0.750095, 0, 0, 0, -0.129061, 0.738812, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)';
+export const ASIDE_MAT_SELF =
+  'matrix3d(0.865385, 0, 0, 0, 0.148985, 0.852869, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)';
 
 /** Center of the i-th slot of a centered queue row holding `count` cards. */
 export function queueSlotCenter(rowCenter: Point, index: number, count: number): Point {
