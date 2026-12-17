@@ -6,6 +6,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.0',
+    date: '2026-12-17',
+    changes: [
+      'Added two new game modes with separate matchmaking and leaderboards: Quick play and Drafts. The original mode is now called Duels.',
+      'Quick play: each game uses a random 32-card deck balanced across card types, with a 90-second turn timer.',
+      'Drafts: both players draft 4 cards from 9 offers over 7 rounds (28 cards) within 5 minutes, then play a match with their drafted deck.',
+      'The lobby now shows a card per mode with its description, queue button, live queue count and a bot button (Easy/Hard).',
+      'Each mode has its own wins leaderboard; other leaderboard metrics were removed.',
+      'Drafts cards are now uniform in size with shortened descriptions, matching the cards in hand during gameplay.',
+    ],
+  },
+  {
     version: '0.6.2',
     date: '2026-12-17',
     changes: [

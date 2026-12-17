@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type RefCallback } from 'react';
 import { CARDS, wardTotal } from '../shared/cards';
+import { MODE_INFO } from '../shared/modes';
 import { asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat, queuedAsideSourceCardId } from '../shared/view';
 import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
@@ -594,7 +595,13 @@ export function Match({
   const asideTargetClass = (side: 'self' | 'foe') =>
     activeTargetPreview?.kind === 'aside' && activeTargetPreview.side === side ? ' is-target-side' : '';
 
-  /** Balatro-style pointer dragging: hand -> mat places, queue -> hand unplaces, queue sideways reorders. */
+  /**
+   * Balatro-style pointer dragging: hand -> mat places, queue -> hand unplaces, queue sideways reorders.
+   * The drag is driven by the DOM (a floating clone in `dom.fly`) and must survive React re-renders
+   * caused by other players' actions (e.g. an opponent placing a card in round 1), so it never relies
+   * on React state staying the same — the source element is captured on pointerdown and the listeners
+   * are bound to `window`.
+   */
   const beginPointerDrag =
     (kind: 'hand' | 'queue', uid: string, cardId: CardId) =>
     (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -826,6 +833,9 @@ export function Match({
               </svg>
               <div>
                 <div className="turn-main">{planning ? 'ROUND 1' : `TURN ${snapshot.turn}`}</div>
+                <span className={`mode-badge mode-badge--${snapshot.mode}`} title={`Game mode: ${MODE_INFO[snapshot.mode].name}`}>
+                  {MODE_INFO[snapshot.mode].name}
+                </span>
                 <div className="turn-sub">
                   {over
                     ? 'DUEL OVER'
@@ -839,7 +849,7 @@ export function Match({
                         ? 'YOUR TURN'
                         : "OPPONENT'S TURN"}
                   <span className="timer-sep">·</span>
-                  <span className="timer-wrap" ref={setRef<'timerWrap'>('timerWrap')} title="Turn timer (120s)" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span className="timer-wrap" ref={setRef<'timerWrap'>('timerWrap')} title={`Turn timer (${Math.round(snapshot.turnTimeMs / 1000)}s)`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <svg className="hourglass-anim" width="12" height="15" viewBox="0 0 28 34" fill="none" aria-hidden="true">
                       <path d="M4 3h20M4 31h20" stroke="#e2bc67" strokeWidth="2.6" strokeLinecap="round" />
                       <path

@@ -14,6 +14,7 @@ export type CardId =
   | 'wellspring' | 'lingeringfog' | 'huntersmark' | 'rampartrite' | 'sharedpyre' | 'timebomb'
   | 'adrenaline' | 'flashward' | 'taunt' | 'focus';
 export type CardType = 'attack' | 'skill' | 'power' | 'aside' | 'instant';
+export type GameMode = 'quicks' | 'duels' | 'drafts';
 export type GameStatus = 'playing' | 'over';
 export type MatchEndReason = 'hp' | 'surrender' | 'forfeit';
 
@@ -107,6 +108,18 @@ export interface GameState {
   /** Seed the match was created with. Kept for replay; never sent while a match is live. */
   seed: number;
   rngState: number;
+  /** Game mode this match belongs to (affects deck rules only). */
+  mode: GameMode;
+  /** The 32-card Quick play deck shared by both seats (absent in other modes). */
+  quickDeck?: readonly CardId[];
+  /** Drafts match info: per-round offer seeds and deck size (set by the server after drafting). */
+  draft?: {
+    round: number;
+    totalRounds: number;
+    offer: CardId[];
+    seeds: number[];
+    deckSize: number;
+  };
   nextUid: number;
   /** Duel round: 1 on the first player's turn, increments when that player's turn comes around again. */
   turn: number;
@@ -262,6 +275,8 @@ export interface PlayerView {
 export interface GameSnapshot {
   seq: number;
   you: PlayerIndex;
+  /** Game mode of this match. */
+  mode: GameMode;
   turn: number;
   active: PlayerIndex;
   planning: boolean;

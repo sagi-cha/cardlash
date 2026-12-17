@@ -2,8 +2,9 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 
 import { CARDS, CARD_IDS, DECK_SIZE, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ChangelogEntry } from '../shared/changelog';
-import type { BotDifficulty } from '../shared/protocol';
-import type { CardType } from '../shared/types';
+import { GAME_MODES, MODE_INFO } from '../shared/modes';
+import type { BotDifficulty, QueueCounts } from '../shared/protocol';
+import type { CardType, GameMode } from '../shared/types';
 import { AdminPanel } from './AdminPanel';
 import { authClient } from './auth';
 import { CardView } from './cards';
@@ -28,6 +29,7 @@ interface PlayerStats {
 interface MeResponse {
   user: SessionUser;
   stats: PlayerStats;
+  modeStats?: Record<GameMode, PlayerStats>;
   avatarUrl: string | null;
   isAdmin: boolean;
 }
@@ -45,14 +47,8 @@ interface LeaderboardEntry {
 }
 
 type Tab = 'play' | 'cards' | 'ideas' | 'leaderboard' | 'profile' | 'admin';
-type Metric = 'wins' | 'damageDealt' | 'damageBlocked' | 'gamesPlayed';
 
-const METRIC_LABELS: Record<Metric, string> = {
-  wins: 'Wins',
-  damageDealt: 'Damage dealt',
-  damageBlocked: 'Damage blocked',
-  gamesPlayed: 'Games played',
-};
+const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0 };
 
 const TYPE_LABELS: Record<CardType, string> = {
   attack: 'Attacks',
@@ -64,6 +60,19 @@ const TYPE_LABELS: Record<CardType, string> = {
 
 const TYPE_ORDER: CardType[] = ['attack', 'skill', 'power', 'aside', 'instant'];
 
+interface QueueState {
+  inQueue: boolean;
+  mode: GameMode | null;
+  queues: QueueCounts;
+}
+
+interface InstanceStats {
+  online: number;
+  registered: number;
+  queue: number;
+  queues?: QueueCounts;
+}
+
 interface HomeProps {
   user: SessionUser | null;
   authPending: boolean;
@@ -71,14 +80,14 @@ interface HomeProps {
   code: string;
   error: string | null;
   status: ConnectionStatus;
-  queue: { inQueue: boolean; waiting: number };
+  queue: QueueState;
   onNameChange: (value: string) => void;
   onCodeChange: (value: string) => void;
   onCreate: () => void;
   onJoin: () => void;
-  onQueueJoin: () => void;
+  onQueueJoin: (mode: GameMode) => void;
   onQueueLeave: () => void;
-  onPlayBot: (difficulty: BotDifficulty) => void;
+  onPlayBot: (difficulty: BotDifficulty, mode: GameMode) => void;
   onAuthChanged: () => void;
   onOpenLegal: (page: LegalPageId) => void;
   onOpenCookieSettings: () => void;
@@ -108,7 +117,7 @@ export function Home({
   const [tab, setTab] = useState<Tab>('play');
   const [me, setMe] = useState<MeResponse | null>(null);
   const [meta, setMeta] = useState<{ version: string; changelog: ChangelogEntry[] } | null>(null);
-  const [instanceStats, setInstanceStats] = useState<{ online: number; registered: number; queue: number } | null>(null);
+  const [instanceStats, setInstanceStats] = useState<InstanceStats | null>(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const connected = status === 'open';
   const userId = user?.id ?? null;
@@ -130,7 +139,7 @@ export function Home({
     let cancelled = false;
     const load = () => {
       void fetch('/api/instance-stats')
-        .then(res => (res.ok ? (res.json() as Promise<{ online: number; registered: number; queue: number }>) : null))
+        .then(res => (res.ok ? (res.json() as Promise<InstanceStats>) : null))
         .then(data => {
           if (!cancelled && data) setInstanceStats(data);
         })
@@ -238,7 +247,7 @@ export function Home({
               error={error}
               status={status}
               queue={queue}
-              queueSize={instanceStats?.queue ?? 0}
+              instanceQueues={instanceStats?.queues ?? null}
               connected={connected}
               onNameChange={onNameChange}
               onCodeChange={onCodeChange}
@@ -301,17 +310,31 @@ interface PlayTabProps {
   code: string;
   error: string | null;
   status: ConnectionStatus;
-  queue: { inQueue: boolean; waiting: number };
-  queueSize: number;
+  queue: QueueState;
+  instanceQueues: QueueCounts | null;
   connected: boolean;
   onNameChange: (value: string) => void;
   onCodeChange: (value: string) => void;
   onCreate: () => void;
   onJoin: () => void;
-  onQueueJoin: () => void;
+  onQueueJoin: (mode: GameMode) => void;
   onQueueLeave: () => void;
-  onPlayBot: (difficulty: BotDifficulty) => void;
+  onPlayBot: (difficulty: BotDifficulty, mode: GameMode) => void;
   onAuthChanged: () => void;
+}
+
+function BotIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      <rect x="4" y="8" width="16" height="11" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M12 8V4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="12" cy="3.5" r="1.5" fill="currentColor" />
+      <circle cx="9" cy="13" r="1.4" fill="currentColor" />
+      <circle cx="15" cy="13" r="1.4" fill="currentColor" />
+      <path d="M9 16.5h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M2.5 12.5v2.5M21.5 12.5v2.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 function PlayTab({
@@ -321,7 +344,7 @@ function PlayTab({
   error,
   status,
   queue,
-  queueSize,
+  instanceQueues,
   connected,
   onNameChange,
   onCodeChange,
@@ -332,8 +355,10 @@ function PlayTab({
   onPlayBot,
   onAuthChanged,
 }: PlayTabProps) {
+  const [botModal, setBotModal] = useState<GameMode | null>(null);
   const nameValid = user != null || name.trim().length > 0;
   const codeValid = code.trim().length === ROOM_CODE_LENGTH;
+  const queueCounts: QueueCounts = queue.queues ?? instanceQueues ?? EMPTY_QUEUES;
 
   const submitCreate = (e: FormEvent) => {
     e.preventDefault();
@@ -344,53 +369,94 @@ function PlayTab({
     if (connected && nameValid && codeValid) onJoin();
   };
 
+  const chooseBot = (difficulty: BotDifficulty) => {
+    if (!botModal) return;
+    onPlayBot(difficulty, botModal);
+    setBotModal(null);
+  };
+
   return (
     <div className="home-grid">
-      <section className="home-panel home-panel--accent">
-        <h2 className="home-panel__title">Quick match</h2>
-        <p className="home-panel__sub">
-          Get paired with the next player in the queue. Both duelists are matched automatically and seat 0 moves first.
-        </p>
-        {!queue.inQueue && (
-          <div className="queue-count" aria-live="polite">
-            {queueSize} {queueSize === 1 ? 'player' : 'players'} in queue
-          </div>
-        )}
-        {user ? (
-          queue.inQueue ? (
-            <div className="queue-box">
-              <div className="queue-box__status">
-                <span className="queue-dot" /> Searching for an opponent… {queue.waiting} in queue
+      <div className="mode-stack">
+        {GAME_MODES.map(mode => {
+          const info = MODE_INFO[mode];
+          const inThisQueue = queue.inQueue && queue.mode === mode;
+          const count = queueCounts[mode] ?? 0;
+          return (
+            <section key={mode} className={`mode-card${inThisQueue ? ' mode-card--queued' : ''}`} data-mode={mode}>
+              <div className="mode-card__head">
+                <h2 className="mode-card__name">{info.name}</h2>
+                <p className="mode-card__desc">{info.description}</p>
               </div>
-              <button className="ghost-btn" type="button" onClick={onQueueLeave}>
-                Cancel queue
-              </button>
-            </div>
-          ) : (
-            <div className="queue-actions">
-              <button className="gold-btn" type="button" disabled={!connected} onClick={onQueueJoin}>
-                Find match
-              </button>
-              <button className="ghost-btn" type="button" disabled={!connected} onClick={() => onPlayBot('easy')}>
-                Play easy bot
-              </button>
-              <button className="ghost-btn" type="button" disabled={!connected} onClick={() => onPlayBot('hard')}>
-                Play hard bot
-              </button>
-            </div>
-          )
-        ) : (
+              {user ? (
+                <div className="mode-card__controls">
+                  {inThisQueue ? (
+                    <div className="mode-queue mode-queue--active">
+                      <button className="gold-btn mode-queue__btn" type="button" onClick={onQueueLeave}>
+                        <span className="queue-dot" /> Cancel queue
+                      </button>
+                      <span className="mode-queue__count" aria-live="polite">
+                        {queue.queues[mode] ?? count} In queue
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="mode-queue">
+                      <button
+                        className="gold-btn mode-queue__btn"
+                        type="button"
+                        disabled={!connected || queue.inQueue}
+                        onClick={() => onQueueJoin(mode)}
+                      >
+                        Queue
+                      </button>
+                      <span className="mode-queue__count" aria-live="polite">
+                        {count} In queue
+                      </span>
+                    </div>
+                  )}
+                  <button
+                    className="mode-card__bot"
+                    type="button"
+                    disabled={!connected}
+                    aria-label={`Play a bot in ${info.name}`}
+                    title={`Play a bot in ${info.name}`}
+                    onClick={() => setBotModal(mode)}
+                  >
+                    <BotIcon />
+                  </button>
+                </div>
+              ) : (
+                <div className="mode-card__guest">
+                  <div className="mode-card__controls">
+                    <div className="mode-queue">
+                      <button className="gold-btn mode-queue__btn" type="button" disabled>
+                        Queue
+                      </button>
+                      <span className="mode-queue__count">{count} In queue</span>
+                    </div>
+                    <button className="mode-card__bot" type="button" disabled aria-label="Sign in to play a bot">
+                      <BotIcon />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })}
+        {!user && (
           <div className="queue-signin">
-            <p className="home-panel__sub">Sign in to join the queue and record your stats on the leaderboards.</p>
+            <p className="home-panel__sub">Sign in to join a queue, challenge a bot and record wins on the leaderboards.</p>
             <AuthPanel onAuthChanged={onAuthChanged} />
           </div>
         )}
         {status !== 'open' && <div className="connection-note">Connecting to the arena…</div>}
-      </section>
+      </div>
 
       <section className="home-panel">
         <h2 className="home-panel__title">Private duel</h2>
-        <p className="home-panel__sub">Create a room and share the 5-character code, or join a friend’s room.</p>
+        <p className="home-panel__sub">
+          Duels rules with the full 73-card deck. Create a room and share the 5-character code, or join a friend’s room.
+        </p>
 
         {!user && (
           <div className="lobby__field">
@@ -441,6 +507,43 @@ function PlayTab({
 
         {error && <div className="lobby__error" role="alert">{error}</div>}
       </section>
+
+      {botModal && (
+        <div className="bot-overlay" role="presentation" onClick={() => setBotModal(null)}>
+          <div
+            className="bot-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bot-modal-title"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="bot-modal__head">
+              <div className="bot-modal__icon">
+                <BotIcon />
+              </div>
+              <div>
+                <h2 id="bot-modal-title">Play a bot in {MODE_INFO[botModal].name}</h2>
+                <p className="bot-modal__sub">Choose the difficulty. The bot takes the second seat and plays on its own.</p>
+              </div>
+              <button className="ghost-btn ghost-btn--sm" type="button" onClick={() => setBotModal(null)}>
+                Close
+              </button>
+            </div>
+            <div className="bot-modal__options">
+              <button className="bot-option" type="button" onClick={() => chooseBot('easy')}>
+                <span className="bot-option__name">Easy bot</span>
+                <span className="bot-option__desc">Plays affordable cards in a random order. No lookahead.</span>
+                <span className="bot-option__tag">Cardlash Easy Bot</span>
+              </button>
+              <button className="bot-option bot-option--hard" type="button" onClick={() => chooseBot('hard')}>
+                <span className="bot-option__name">Hard bot</span>
+                <span className="bot-option__desc">Greedy one-step lookahead that scores every play.</span>
+                <span className="bot-option__tag">Cardlash Bot</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -612,7 +715,7 @@ function CardsTab() {
 /* ================= LEADERBOARD ================= */
 
 function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
-  const [metric, setMetric] = useState<Metric>('wins');
+  const [mode, setMode] = useState<GameMode>('quicks');
   const [entries, setEntries] = useState<LeaderboardEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -620,7 +723,7 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
     let cancelled = false;
     setEntries(null);
     setError(null);
-    void fetch(`/api/leaderboard?metric=${metric}`)
+    void fetch(`/api/leaderboard?metric=wins&mode=${mode}`)
       .then(async res => {
         if (!res.ok) throw new Error('Could not load leaderboard.');
         return (await res.json()) as { entries: LeaderboardEntry[] };
@@ -634,27 +737,28 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
     return () => {
       cancelled = true;
     };
-  }, [metric]);
+  }, [mode]);
 
   return (
     <section className="home-panel">
       <h2 className="home-panel__title">Leaderboard</h2>
-      <div className="lb-metrics" role="tablist" aria-label="Leaderboard metric">
-        {(Object.keys(METRIC_LABELS) as Metric[]).map(m => (
+      <p className="home-panel__sub">Wins only, one board per game mode. Each mode has its own matchmaking queue and ranking.</p>
+      <div className="lb-metrics" role="tablist" aria-label="Leaderboard game mode">
+        {GAME_MODES.map(m => (
           <button
             key={m}
             type="button"
-            className={`lb-metric${metric === m ? ' lb-metric--active' : ''}`}
-            onClick={() => setMetric(m)}
+            className={`lb-metric${mode === m ? ' lb-metric--active' : ''}`}
+            onClick={() => setMode(m)}
           >
-            {METRIC_LABELS[m]}
+            {MODE_INFO[m].name}
           </button>
         ))}
       </div>
       {error && <div className="lobby__error" role="alert">{error}</div>}
       {!entries && !error && <div className="home-panel__sub">Loading…</div>}
       {entries && entries.length === 0 && (
-        <div className="home-panel__sub">No completed games yet. Be the first to enter the arena.</div>
+        <div className="home-panel__sub">No completed {MODE_INFO[mode].name} games yet. Be the first to enter the arena.</div>
       )}
       {entries && entries.length > 0 && (
         <div className="lb-table-wrap">
@@ -663,11 +767,8 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
               <tr>
                 <th>#</th>
                 <th>Player</th>
-                <th>{METRIC_LABELS[metric]}</th>
-                <th>Games</th>
                 <th>Wins</th>
-                <th>Damage dealt</th>
-                <th>Damage blocked</th>
+                <th>Games</th>
               </tr>
             </thead>
             <tbody>
@@ -682,11 +783,8 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
                       {entry.name}
                     </span>
                   </td>
-                  <td className="lb-value">{entry.value}</td>
+                  <td className="lb-value">{entry.wins}</td>
                   <td>{entry.gamesPlayed}</td>
-                  <td>{entry.wins}</td>
-                  <td>{entry.damageDealt}</td>
-                  <td>{entry.damageBlocked}</td>
                 </tr>
               ))}
             </tbody>
@@ -929,6 +1027,20 @@ function ProfileTab({
         <div className="stat-card"><span>Damage dealt</span><b>{stats.damageDealt}</b></div>
         <div className="stat-card"><span>Damage blocked</span><b>{stats.damageBlocked}</b></div>
       </div>
+      {me?.modeStats && (
+        <div className="profile-modes">
+          {GAME_MODES.map(mode => {
+            const m = me.modeStats![mode];
+            return (
+              <div key={mode} className="stat-card stat-card--mode">
+                <span>{MODE_INFO[mode].name}</span>
+                <b>{m.wins} wins</b>
+                <small>{m.gamesPlayed} {m.gamesPlayed === 1 ? 'game' : 'games'}</small>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <div className="profile-account">
         <h3 className="profile-account__title">Account settings</h3>

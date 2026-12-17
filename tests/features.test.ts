@@ -33,14 +33,25 @@ interface Harness {
   wsUrl: string;
 }
 
-async function startServer(seed = 12345, botDelayMs?: number): Promise<Harness> {
+interface StartOptions {
+  seed?: number;
+  botDelayMs?: number;
+  /** Omit the 5s test override so each mode's real timer (90s Quicks / 120s Duels) is used. */
+  realTimers?: boolean;
+  draftTimeMs?: number;
+}
+
+async function startServer(seedOrOptions: number | StartOptions = 12345, botDelayMs?: number): Promise<Harness> {
+  const opts: StartOptions = typeof seedOrOptions === 'number' ? { seed: seedOrOptions, botDelayMs } : seedOrOptions;
+  const seed = opts.seed ?? 12345;
   const app = createAppServer({
-    turnTimeMs: 5000,
     graceMs: 5000,
     dataDir: ':memory:',
     authSecret: 'test-secret-'.repeat(4),
     seed: () => seed,
-    ...(botDelayMs != null ? { botDelayMs } : {}),
+    ...(opts.realTimers ? {} : { turnTimeMs: 5000 }),
+    ...(opts.botDelayMs != null ? { botDelayMs: opts.botDelayMs } : {}),
+    ...(opts.draftTimeMs != null ? { draftTimeMs: opts.draftTimeMs } : {}),
   });
   servers.push(app);
   await app.ready;
@@ -48,6 +59,8 @@ async function startServer(seed = 12345, botDelayMs?: number): Promise<Harness> 
   const { port } = app.server.address() as AddressInfo;
   return { app, httpUrl: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}/ws` };
 }
+
+
 
 interface Account {
   cookie: string;
@@ -491,10 +504,22 @@ describe('stats and leaderboards', () => {
     expect(meA.stats).toEqual({ gamesPlayed: 1, wins: 1, damageDealt: 14, damageBlocked: 0 });
     expect(meB.stats).toEqual({ gamesPlayed: 1, wins: 0, damageDealt: 0, damageBlocked: 4 });
 
-    const lb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=damageDealt`)).json()) as {
+    // Only wins leaderboards exist now; damage is no longer a ranked metric.
+    const damageLb = await fetch(`${h.httpUrl}/api/leaderboard?metric=damageDealt`);
+    expect(damageLb.status).toBe(400);
+    expect((await fetch(`${h.httpUrl}/api/leaderboard?metric=damageBlocked`)).status).toBe(400);
+    expect((await fetch(`${h.httpUrl}/api/leaderboard?metric=gamesPlayed`)).status).toBe(400);
+
+    // Per-mode stats: the match above was a Duels match, so it only counts on the Duels board.
+    const winsLb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=duels`)).json()) as {
       entries: Array<{ name: string; value: number }>;
     };
-    expect(lb.entries[0]).toMatchObject({ name: 'Alice', value: 14 });
+    expect(winsLb.entries[0]).toMatchObject({ name: 'Alice', value: 1 });
+    const quicksLb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=quicks`)).json()) as {
+      entries: unknown[];
+    };
+    expect(quicksLb.entries).toEqual([]);
+    expect((await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=unknown`)).status).toBe(400);
   });
 
   it('accumulates damage dealt and blocked from authoritative events', () => {
@@ -518,7 +543,7 @@ describe('stats and leaderboards', () => {
 describe('player survey', () => {
   const recordGames = (h: Harness, userId: string, count: number) => {
     for (let i = 0; i < count; i++) {
-      recordMatch(h.app.db, [{ userId, won: false, damageDealt: 0, damageBlocked: 0 }]);
+      recordMatch(h.app.db, [{ userId, mode: 'duels', won: false, damageDealt: 0, damageBlocked: 0 }]);
     }
   };
 
@@ -650,8 +675,8 @@ describe('account data rights', () => {
     const h = await startServer();
     const account = await signUp(h, 'gdpr@example.com', 'GDPR User');
 
-    recordMatch(h.app.db, [{ userId: account.user.id, won: true, damageDealt: 12, damageBlocked: 4 }]);
-    recordMatch(h.app.db, [{ userId: account.user.id, won: false, damageDealt: 0, damageBlocked: 0 }]);
+    recordMatch(h.app.db, [{ userId: account.user.id, mode: 'duels', won: true, damageDealt: 12, damageBlocked: 4 }]);
+    recordMatch(h.app.db, [{ userId: account.user.id, mode: 'duels', won: false, damageDealt: 0, damageBlocked: 0 }]);
     await fetch(`${h.httpUrl}/api/survey/response`, {
       method: 'POST',
       headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
@@ -947,7 +972,7 @@ describe('instance meta and counts', () => {
       online: number;
       registered: number;
     };
-    expect(before).toEqual({ online: 0, registered: 0, queue: 0 });
+    expect(before).toEqual({ online: 0, registered: 0, queue: 0, queues: { total: 0, quicks: 0, duels: 0, drafts: 0 } });
 
     await signUp(h, 'count@example.com', 'Count');
     const guest = await WsClient.connect(h.wsUrl);
@@ -955,7 +980,7 @@ describe('instance meta and counts', () => {
       online: number;
       registered: number;
     };
-    expect(after).toEqual({ online: 1, registered: 1, queue: 0 });
+    expect(after).toEqual({ online: 1, registered: 1, queue: 0, queues: { total: 0, quicks: 0, duels: 0, drafts: 0 } });
     guest.ws.close();
   });
 });
@@ -1181,10 +1206,10 @@ describe('admin panel', () => {
     expect(forbidden.status).toBe(403);
 
     // Give both users stats and survey answers.
-    recordMatch(h.app.db, [{ userId: first.user.id, won: true, damageDealt: 10, damageBlocked: 2 }]);
-    recordMatch(h.app.db, [{ userId: first.user.id, won: false, damageDealt: 4, damageBlocked: 1 }]);
-    recordMatch(h.app.db, [{ userId: second.user.id, won: false, damageDealt: 3, damageBlocked: 0 }]);
-    recordMatch(h.app.db, [{ userId: second.user.id, won: true, damageDealt: 8, damageBlocked: 2 }]);
+    recordMatch(h.app.db, [{ userId: first.user.id, mode: 'duels', won: true, damageDealt: 10, damageBlocked: 2 }]);
+    recordMatch(h.app.db, [{ userId: first.user.id, mode: 'duels', won: false, damageDealt: 4, damageBlocked: 1 }]);
+    recordMatch(h.app.db, [{ userId: second.user.id, mode: 'duels', won: false, damageDealt: 3, damageBlocked: 0 }]);
+    recordMatch(h.app.db, [{ userId: second.user.id, mode: 'duels', won: true, damageDealt: 8, damageBlocked: 2 }]);
     await fetch(`${h.httpUrl}/api/survey/response`, {
       method: 'POST',
       headers: { cookie: first.cookie, 'content-type': 'application/json', origin: h.httpUrl },
@@ -1280,5 +1305,290 @@ describe('security headers', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('x-frame-options')).toBe('DENY');
     expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+  });
+});
+
+describe('game modes: queues and timers', () => {
+  it('matches players only within the same mode queue and reports per-mode counts', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'alice@example.com', 'Alice');
+    const bob = await signUp(h, 'bob@example.com', 'Bob');
+    const a = await WsClient.connect(h.wsUrl, alice.cookie);
+    const b = await WsClient.connect(h.wsUrl, bob.cookie);
+
+    a.send({ type: 'queueJoin', mode: 'quicks' });
+    const aWaiting = await a.waitFor(isQueue);
+    expect(aWaiting).toMatchObject({ inQueue: true, mode: 'quicks', waiting: 1 });
+    expect(aWaiting.queues).toEqual({ total: 1, quicks: 1, duels: 0, drafts: 0 });
+
+    // Bob joins Duels: the two must NOT be paired together.
+    b.send({ type: 'queueJoin', mode: 'duels' });
+    const bWaiting = await b.waitFor(isQueue);
+    expect(bWaiting).toMatchObject({ inQueue: true, mode: 'duels', waiting: 1 });
+    expect(bWaiting.queues).toEqual({ total: 2, quicks: 1, duels: 1, drafts: 0 });
+    // Alice sees the updated per-mode counts too (broadcast to everyone in a queue).
+    const aCounts = await a.waitFor(m => m.type === 'queueState' && m.queues.total === 2);
+    expect(aCounts.type === 'queueState' && aCounts.queues).toEqual({ total: 2, quicks: 1, duels: 1, drafts: 0 });
+
+    const stats = (await (await fetch(`${h.httpUrl}/api/instance-stats`)).json()) as {
+      queue: number;
+      queues: { total: number; quicks: number; duels: number; drafts: number };
+    };
+    expect(stats.queue).toBe(2);
+    expect(stats.queues).toEqual({ total: 2, quicks: 1, duels: 1, drafts: 0 });
+
+    // A third player joins Quicks -> only Alice and Carol are paired, in a Quicks match.
+    const carol = await signUp(h, 'carol@example.com', 'Carol');
+    const c = await WsClient.connect(h.wsUrl, carol.cookie);
+    c.send({ type: 'queueJoin', mode: 'quicks' });
+    const session = await a.waitFor(isSession);
+    await c.waitFor(isSession);
+    const update = await a.waitFor(isUpdate);
+    expect(update.initial).toBe(true);
+    expect(update.snapshot.mode).toBe('quicks');
+    expect(session.you).toBe(0);
+
+    // Bob is still waiting alone in Duels.
+    const stats2 = (await (await fetch(`${h.httpUrl}/api/instance-stats`)).json()) as {
+      queue: number;
+      queues: { total: number; quicks: number; duels: number; drafts: number };
+    };
+    expect(stats2.queues).toEqual({ total: 1, quicks: 0, duels: 1, drafts: 0 });
+  });
+
+  it('runs Quick play with a 32-card deck and a 90-second turn timer', async () => {
+    // realTimers: the server uses each mode's own timer (Quick play 90s, Duels 120s).
+    const h = await startServer({ seed: 12345, realTimers: true });
+    const alice = await signUp(h, 'alice@example.com', 'Alice');
+    const bob = await signUp(h, 'bob@example.com', 'Bob');
+    const a = await WsClient.connect(h.wsUrl, alice.cookie);
+    const b = await WsClient.connect(h.wsUrl, bob.cookie);
+
+    a.send({ type: 'queueJoin', mode: 'quicks' });
+    await a.waitFor(isQueue);
+    b.send({ type: 'queueJoin', mode: 'quicks' });
+    await a.waitFor(isSession);
+    await b.waitFor(isSession);
+    const aUpdate = await a.waitFor(isUpdate);
+    await b.waitFor(isUpdate);
+
+    expect(aUpdate.snapshot.mode).toBe('quicks');
+    expect(aUpdate.snapshot.turnTimeMs).toBe(90_000);
+    const me = aUpdate.snapshot.players[aUpdate.snapshot.you];
+    const totalCards = me.hand.length + me.drawCount + me.discardCount;
+    expect(totalCards).toBe(32);
+    // Deadline is ~90s away.
+    const remaining = (aUpdate.snapshot.deadline ?? 0) - aUpdate.snapshot.serverNow;
+    expect(remaining).toBeGreaterThan(85_000);
+    expect(remaining).toBeLessThanOrEqual(90_000);
+
+    // Bot in Quick play also gets the 90s timer.
+    a.send({ type: 'surrender' });
+    await a.waitFor(isUpdateWhere(s => s.status === 'over'));
+  });
+
+  it('runs a Drafts bot match: 7 rounds of 4-of-9 picks, then a 28-card match', async () => {
+    const h = await startServer({ seed: 12345, botDelayMs: 5, realTimers: true });
+    const account = await signUp(h, 'drafter@example.com', 'Drafter');
+    const client = await WsClient.connect(h.wsUrl, account.cookie);
+    client.send({ type: 'playBot', mode: 'drafts' });
+    await client.waitFor(isSession);
+
+    const isDraft = (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> => m.type === 'draftState';
+    let draft = (await client.waitFor(isDraft)).draft;
+    expect(draft.round).toBe(1);
+    expect(draft.totalRounds).toBe(7);
+    expect(draft.offer).toHaveLength(9);
+    expect(draft.picksPerRound).toBe(4);
+    expect(draft.deck).toEqual([]);
+    expect(draft.deckSize).toBe(28);
+    const totalDraftTime = (draft.deadline ?? 0) - draft.serverNow;
+    expect(totalDraftTime).toBeGreaterThan(4 * 60_000);
+    expect(totalDraftTime).toBeLessThanOrEqual(5 * 60_000);
+
+    // Reject an invalid pick (wrong count).
+    client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 3) });
+    const rejected = await client.waitFor(m => m.type === 'actionRejected');
+    expect(rejected.type).toBe('actionRejected');
+
+    for (let round = 1; round <= 7; round++) {
+      expect(draft.round).toBe(round);
+      expect(draft.offer).toHaveLength(9);
+      // The bot picks on its own a few ms after the offer and locks in; that can happen before or
+      // after we pick, so just keep the latest state and pick whenever the current round is open.
+      for (;;) {
+        if (draft.round === round && draft.foePicked && !draft.waiting) {
+          client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 4) });
+          break;
+        }
+        draft = (await client.waitFor(isDraft)).draft;
+      }
+      if (round < 7) {
+        // Both are done, so the server skips the "waiting" state and sends the next round directly.
+        draft = (await client.waitFor(isDraft)).draft;
+        expect(draft.round).toBe(round + 1);
+        expect(draft.deck).toHaveLength(round * 4);
+        expect(draft.waiting).toBe(false);
+        expect(draft.foePicked).toBe(false);
+        expect(draft.picked).toEqual([]);
+      }
+    }
+
+    // After the 7th round, the match starts with a 28-card deck.
+    const initial = await client.waitFor(isUpdate);
+    expect(initial.snapshot.mode).toBe('drafts');
+    expect(initial.snapshot.planning).toBe(true);
+    const me = initial.snapshot.players[0];
+    expect(me.hand.length + me.drawCount + me.discardCount).toBe(28);
+    expect(initial.snapshot.turnTimeMs).toBe(120_000);
+
+    // Round 1 is simultaneous: wait for the bot to lock in, then lock in ourselves.
+    let latest = initial.snapshot;
+    if (!latest.ready[1]) latest = (await client.waitFor(isUpdateWhere(s => s.ready[1]))).snapshot;
+    expect(latest.ready[1]).toBe(true);
+    client.send({ type: 'endTurn' });
+    await client.waitFor(isUpdateWhere(s => !s.planning && s.turn === 2));
+
+    // Surrendering ends the match and records it for the winner (the bot).
+    client.send({ type: 'surrender' });
+    const over = await client.waitFor(isUpdateWhere(s => s.status === 'over'));
+    expect(over.snapshot.winner).toBe(1);
+
+    // The match counts on the Drafts leaderboard only.
+    const draftsLb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=drafts`)).json()) as {
+      entries: Array<{ name: string; wins: number; gamesPlayed: number }>;
+    };
+    expect(draftsLb.entries.find(e => e.name === BOT_NAME)).toMatchObject({ name: BOT_NAME, wins: 1, gamesPlayed: 1 });
+    expect(draftsLb.entries.find(e => e.name === 'Drafter')).toMatchObject({ name: 'Drafter', wins: 0, gamesPlayed: 1 });
+    const duelsLb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=duels`)).json()) as { entries: unknown[] };
+    expect(duelsLb.entries).toEqual([]);
+  });
+
+  it('rejects draft picks during a live match and game actions during a draft', async () => {
+    const h = await startServer({ seed: 12345, botDelayMs: 5, realTimers: true });
+    const account = await signUp(h, 'wrongphase@example.com', 'Wrong Phase');
+    const client = await WsClient.connect(h.wsUrl, account.cookie);
+    client.send({ type: 'playBot', mode: 'drafts' });
+    await client.waitFor(isSession);
+    const isDraft = (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> => m.type === 'draftState';
+    const draft = (await client.waitFor(isDraft)).draft;
+
+    // Game actions are rejected while drafting.
+    client.send({ type: 'endTurn' });
+    const rejected = await client.waitFor(m => m.type === 'actionRejected');
+    expect(rejected.type).toBe('actionRejected');
+
+    // Draft picks outside the 9 offered cards are rejected.
+    const offer = new Set(draft.offer);
+    const outside = (['strike', 'defend', 'sunder', 'cleave', 'flurry', 'ruin'] as const)
+      .filter(id => !offer.has(id))
+      .slice(0, 4);
+    expect(outside).toHaveLength(4);
+    client.send({ type: 'draftPick', cardIds: outside });
+    const bad = await client.waitFor(m => m.type === 'actionRejected');
+    expect(bad.type).toBe('actionRejected');
+
+    // Complete the draft, then a draft pick is rejected because the match is live.
+    // Send a pick whenever a fresh unfinished round (waiting: false, round N) arrives;
+    // the echo of our own pick is waiting: true and is skipped.
+    let nextRound = 1;
+    let latest = draft;
+    for (;;) {
+      if (latest.round >= nextRound && !latest.waiting) {
+        client.send({ type: 'draftPick', cardIds: latest.offer.slice(0, 4) });
+        nextRound = latest.round + 1;
+      }
+      const msg = await client.waitFor(m => m.type === 'draftState' || m.type === 'matchUpdate');
+      if (msg.type === 'matchUpdate') break;
+      latest = msg.draft;
+    }
+    client.send({ type: 'draftPick', cardIds: ['strike', 'strike', 'strike', 'strike'] });
+    const late = await client.waitFor(m => m.type === 'actionRejected');
+    expect(late.type).toBe('actionRejected');
+  });
+
+  it('keeps separate wins leaderboards per mode across real matches', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'alice@example.com', 'Alice');
+    const bob = await signUp(h, 'bob@example.com', 'Bob');
+
+    // Quick play match: the seat-0 player (Alice) surrenders; seat 1 (Bob) wins.
+    const a1 = await WsClient.connect(h.wsUrl, alice.cookie);
+    const b1 = await WsClient.connect(h.wsUrl, bob.cookie);
+    a1.send({ type: 'queueJoin', mode: 'quicks' });
+    await a1.waitFor(isQueue);
+    b1.send({ type: 'queueJoin', mode: 'quicks' });
+    const aSession = await a1.waitFor(isSession);
+    await b1.waitFor(isSession);
+    await a1.waitFor(isUpdate);
+    await b1.waitFor(isUpdate);
+    expect(aSession.name).toBe('Alice');
+    expect(aSession.you).toBe(0);
+    a1.send({ type: 'surrender' });
+    await b1.waitFor(isUpdateWhere(s => s.status === 'over'));
+
+    // Duels bot match: Bob surrenders to the hard bot.
+    const bobDuel = await WsClient.connect(h.wsUrl, bob.cookie);
+    bobDuel.send({ type: 'playBot', mode: 'duels', difficulty: 'hard' });
+    await bobDuel.waitFor(isSession);
+    await bobDuel.waitFor(isUpdate);
+    bobDuel.send({ type: 'surrender' });
+    await bobDuel.waitFor(isUpdateWhere(s => s.status === 'over'));
+
+    const quickBoard = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=quicks`)).json()) as {
+      mode: string;
+      entries: Array<{ name: string; wins: number; gamesPlayed: number }>;
+    };
+    expect(quickBoard.mode).toBe('quicks');
+    expect(quickBoard.entries.map(e => [e.name, e.wins, e.gamesPlayed])).toEqual([
+      ['Bob', 1, 1],
+      ['Alice', 0, 1],
+    ]);
+
+    const duelBoard = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=duels`)).json()) as {
+      entries: Array<{ name: string; wins: number }>;
+    };
+    expect(duelBoard.entries.some(e => e.name === 'Alice')).toBe(false);
+    expect(duelBoard.entries.find(e => e.name === BOT_NAME)?.wins).toBe(1);
+    expect(duelBoard.entries.find(e => e.name === 'Bob')?.wins).toBe(0);
+
+    const draftBoard = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=drafts`)).json()) as {
+      entries: unknown[];
+    };
+    expect(draftBoard.entries).toEqual([]);
+
+    // /api/me exposes the per-mode breakdown.
+    const me = (await (await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: alice.cookie } })).json()) as {
+      stats: { gamesPlayed: number; wins: number };
+      modeStats: Record<string, { gamesPlayed: number; wins: number }>;
+    };
+    expect(me.modeStats.quicks).toEqual({ gamesPlayed: 1, wins: 0, damageDealt: 0, damageBlocked: 0 });
+    expect(me.modeStats.duels).toEqual({ gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 });
+    expect(me.modeStats.drafts).toEqual({ gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 });
+  });
+
+  it('auto-fills the draft with random picks when the draft clock runs out', async () => {
+    const app = createAppServer({
+      graceMs: 5000,
+      dataDir: ':memory:',
+      authSecret: 'test-secret-'.repeat(4),
+      seed: () => 12345,
+      botDelayMs: 5,
+      draftTimeMs: 120,
+    });
+    servers.push(app);
+    await app.ready;
+    await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', () => resolve()));
+    const { port } = app.server.address() as AddressInfo;
+    const h: Harness = { app, httpUrl: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}/ws` };
+    const account = await signUp(h, 'timeout@example.com', 'Timeout');
+    const client = await WsClient.connect(h.wsUrl, account.cookie);
+    client.send({ type: 'playBot', mode: 'drafts', difficulty: 'easy' });
+    await client.waitFor(isSession);
+    // Never pick: after ~120ms the server fills the rest and starts the match.
+    const initial = await client.waitFor(isUpdate, 3000);
+    expect(initial.snapshot.mode).toBe('drafts');
+    const me = initial.snapshot.players[0];
+    expect(me.hand.length + me.drawCount + me.discardCount).toBe(28);
   });
 });
