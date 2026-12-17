@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.1',
+    date: '2026-12-17',
+    changes: [
+      'Queued wards and asides now stay in the middle queue row until End Turn, so every card can be reordered.',
+      'Fixed drag reordering in the first simultaneous round.',
+      'Fixed a drag side effect where the next card click could be ignored.',
+    ],
+  },
+  {
     version: '0.6.0',
     date: '2026-12-17',
     changes: [
