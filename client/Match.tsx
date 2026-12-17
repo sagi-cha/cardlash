@@ -1065,7 +1065,7 @@ export function Match({
             <div className="bottom-right">
               {myTurn && !over && (
                 <div className="discard-actions" aria-label="Hand discard">
-                  {!discardMode ? (
+                  {!discardMode && (
                     <button
                       className="discard-btn"
                       type="button"
@@ -1075,16 +1075,6 @@ export function Match({
                     >
                       DISCARD ({myView.mulligansLeft} LEFT)
                     </button>
-                  ) : (
-                    <div className="discard-confirm">
-                      <span className="discard-hint">Select cards, then confirm ({discardSelected.length} selected)</span>
-                      <button className="discard-btn discard-btn--confirm" type="button" disabled={!canAct || discardSelected.length === 0} onClick={confirmDiscard}>
-                        DISCARD {discardSelected.length || ''} &amp; DRAW
-                      </button>
-                      <button className="discard-btn discard-btn--cancel" type="button" disabled={!canAct} onClick={cancelDiscard}>
-                        CANCEL
-                      </button>
-                    </div>
                   )}
                 </div>
               )}
@@ -1112,6 +1102,25 @@ export function Match({
               </div>
             </div>
           </footer>
+
+          {myTurn && !over && discardMode && (
+            <div className="discard-confirm" role="group" aria-label="Confirm hand discard">
+              <span className="discard-hint">Select cards, then confirm ({discardSelected.length} selected)</span>
+              <div className="discard-confirm__actions">
+                <button
+                  className="discard-btn discard-btn--confirm"
+                  type="button"
+                  disabled={!canAct || discardSelected.length === 0}
+                  onClick={confirmDiscard}
+                >
+                  DISCARD {discardSelected.length || ''} &amp; DRAW
+                </button>
+                <button className="discard-btn discard-btn--cancel" type="button" disabled={!canAct} onClick={cancelDiscard}>
+                  CANCEL
+                </button>
+              </div>
+            </div>
+          )}
 
           {connection !== 'open' && (
             <div className="match-banner match-banner--warn" role="status">
