@@ -1021,6 +1021,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .stat-card{display:flex; flex-direction:column; gap:6px; padding:16px; border-radius:12px; background:rgba(10,12,24,.5); border:1.5px solid #3b426b}
 .stat-card span{font-size:11px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:#98a2c7}
 .stat-card b{font-size:26px; font-weight:900; color:#ffe294}
+.stat-card--mode{margin-top:12px}
 
 @media (max-width: 640px){
   .home-title{font-size:28px}

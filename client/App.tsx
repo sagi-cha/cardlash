@@ -10,6 +10,8 @@ import { BugReportLauncher } from './BugReport';
 import { CookieBanner } from './CookieBanner';
 import { buildDemoSnapshot, wantsDemo } from './demoSnapshot';
 import { Draft } from './Draft';
+
+import { SvgDefs } from './cards';
 import { playAdopted, playEvents } from './effects';
 import { Home, type SessionUser } from './Home';
 import { LegalPage, type LegalPageId } from './Legal';
@@ -161,6 +163,8 @@ export function App() {
         break;
       case 'draftState':
         setDraft(msg.draft);
+        pendingRef.current = false;
+        setBusyBoth(false);
         break;
       case 'matchUpdate': {
         if (msg.initial) {
@@ -526,6 +530,7 @@ export function App() {
 
   return (
     <>
+      <SvgDefs />
       {content}
       {surveyPrompt && <SurveyModal mandatory={surveyPrompt.mandatory} onClose={() => setSurveyPrompt(null)} />}
       {legalPage && (

@@ -10,3 +10,5 @@ dist/
 .env
 .DS_Store
 data/
+.opencode/
+.deepai/

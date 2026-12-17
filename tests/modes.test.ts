@@ -85,6 +85,22 @@ describe('game modes', () => {
     expect([...dealDraftOffer([previous], 8)].sort()).toEqual([...next].sort());
   });
 
+  it('never offers a card more often than it appears in the full deck', () => {
+    const seeds = Array.from({ length: DRAFT_ROUNDS }, (_, i) => 1000 + i);
+    const offered = new Map<string, number>();
+    for (let round = 0; round < DRAFT_ROUNDS; round++) {
+      const offer = dealDraftOffer(seeds.slice(0, round), seeds[round]!);
+      expect(offer).toHaveLength(DRAFT_OFFER_SIZE);
+      expect(new Set(offer).size).toBe(DRAFT_OFFER_SIZE);
+      for (const id of offer) offered.set(id, (offered.get(id) ?? 0) + 1);
+    }
+    const deckCounts = new Map<string, number>();
+    for (const id of STARTER_DECK) deckCounts.set(id, (deckCounts.get(id) ?? 0) + 1);
+    for (const [id, count] of offered) {
+      expect(count).toBeLessThanOrEqual(deckCounts.get(id) ?? 0);
+    }
+  });
+
   it('creates a 28-card draft match from the drafted decks', () => {
     const deck: string[] = [];
     for (let round = 0; round < DRAFT_ROUNDS; round++) {
