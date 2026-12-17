@@ -1065,6 +1065,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .ideas-votes{display:flex; align-items:center; gap:8px}
 .ideas-vote{width:32px; height:30px; border-radius:8px; border:1.5px solid #3b426b; background:rgba(10,12,24,.6); color:#98a2c7; font-size:12px; font-weight:900; cursor:pointer; transition:all .12s ease}
 .ideas-vote:hover{border-color:#7984bf; color:#fff}
+.ideas-vote:disabled{opacity:.4; cursor:default; pointer-events:none}
 .ideas-vote--up{color:#9fe870; border-color:#63d68f; background:rgba(99,214,143,.14)}
 .ideas-vote--down{color:#ff9d8f; border-color:#e07a6a; background:rgba(224,122,106,.14)}
 .ideas-score{min-width:26px; text-align:center; font-size:15px; font-weight:900; color:#ffe294}

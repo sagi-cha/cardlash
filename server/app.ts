@@ -571,16 +571,11 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     }
 
     if (pathname === '/api/card-ideas' || pathname.startsWith('/api/card-ideas/')) {
-      const voterKeyFor = async (voter: unknown): Promise<string> => {
-        const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
-        if (session?.user) return `user:${session.user.id}`;
-        const token = typeof voter === 'string' ? voter.trim() : '';
-        return /^[A-Za-z0-9-]{8,64}$/.test(token) ? `guest:${token}` : 'guest:anonymous';
-      };
 
       if (pathname === '/api/card-ideas') {
         if (req.method === 'GET') {
-          const voterKey = await voterKeyFor(url.searchParams.get('voter'));
+          const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+          const voterKey = session?.user ? `user:${session.user.id}` : 'guest';
           sendJson(res, 200, { ideas: listCardIdeas(db, voterKey) });
           return true;
         }
@@ -625,6 +620,11 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 403, { error: 'Cross-origin request rejected' });
           return true;
         }
+        const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+        if (!session?.user) {
+          sendJson(res, 401, { error: 'Sign in to vote.' });
+          return true;
+        }
         let raw: unknown;
         try {
           const body = await readBody(req, 16 * 1024);
@@ -639,8 +639,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 400, { error: 'Invalid vote.' });
           return true;
         }
-        const voterKey = await voterKeyFor(payload.voter);
-        const result = voteCardIdea(db, Number(voteMatch[1]), voterKey, value);
+        const result = voteCardIdea(db, Number(voteMatch[1]), `user:${session.user.id}`, value);
         if (!result.ok) {
           sendJson(res, 404, { error: result.error });
           return true;
