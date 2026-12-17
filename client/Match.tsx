@@ -238,7 +238,11 @@ export function Match({
   useEffect(() => {
     const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      // Leaving the duel exits fullscreen automatically.
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    };
   }, []);
 
   const toggleFullscreen = () => {
@@ -248,6 +252,38 @@ export function Match({
       void document.documentElement.requestFullscreen().catch(() => undefined);
     }
   };
+
+  // Keep the screen awake while a match is open; re-acquire when the tab becomes visible again.
+  useEffect(() => {
+    type Sentinel = { release: () => Promise<void> };
+    const wakeLock = (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<Sentinel> } })
+      .wakeLock;
+    if (!wakeLock) return;
+    let sentinel: Sentinel | null = null;
+    let cancelled = false;
+    const acquire = () => {
+      wakeLock
+        .request('screen')
+        .then(lock => {
+          if (cancelled) {
+            void lock.release().catch(() => undefined);
+            return;
+          }
+          sentinel = lock;
+        })
+        .catch(() => undefined);
+    };
+    acquire();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && !sentinel) acquire();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      if (sentinel) void sentinel.release().catch(() => undefined);
+    };
+  }, []);
   const [targetPreviewUid, setTargetPreviewUid] = useState<string | null>(null);
   const [discardMode, setDiscardMode] = useState(false);
   const [selectedDiscardUids, setSelectedDiscardUids] = useState<string[]>([]);
