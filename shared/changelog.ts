@@ -6,6 +6,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-17',
+    changes: [
+      'Added the Ideas tab: a community gallery of player-submitted card ideas with up/down voting.',
+      'Signed-in players can submit ideas with optional name, type, cost and description plus a drawable icon (pen, eraser, colors, undo/redo); functionality is required (max 150 characters).',
+      'Gallery cards use the full card layout and auto-scale body text to fit.',
+      'Admins can copy idea JSON and mark ideas as added or rejected from the gallery.',
+      'Voting and idea submissions require a signed-in account.',
+      'Account export and deletion now include card ideas and votes; Terms and Privacy Policy updated.',
+    ],
+  },
+  {
     version: '0.4.2',
     date: '2026-12-16',
     changes: [
