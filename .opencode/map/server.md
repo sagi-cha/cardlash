@@ -11,7 +11,7 @@ Node HTTP + WebSocket server. `server/index.ts` boots `createAppServer` from `se
 - `server/account.ts` — GDPR `exportAccount` (account, stats, survey, avatar, card ideas/votes, bug reports) and transactional `deleteAccount` (removes all user rows including bug reports).
 - `server/stats.ts` — authoritative event accumulation, `recordMatch`, stats/leaderboard queries, avatar version/URL, `getUserCount` (excludes both bots), wins rank.
 - `server/ideas.ts` — card idea parsing, validation, storage, listing, voting, status updates, author/admin deletion.
-- `server/reports.ts` — bug report constants/types, `parseBugReport` (trimmed non-empty ≤2000 chars), create/list own, admin list with author name (no email), status validation/update (`open`, `in_progress`, `planned`, `resolved`, `rejected`).
+- `server/reports.ts` — bug report constants/types, `parseBugReport` (trimmed non-empty ≤2000 chars), create/list own, admin list with author name and email, status validation/update (`open`, `in_progress`, `planned`, `resolved`, `rejected`), admin delete.
 - `server/survey.ts` — survey prompt status, answer validation, skip/submit.
 - `server/legal.ts` — runtime `LEGAL_*` env config.
 - `server/meta.ts` — package version + changelog response.

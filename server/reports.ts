@@ -15,6 +15,7 @@ export interface BugReportView {
 export interface AdminBugReportView extends BugReportView {
   authorId: string;
   authorName: string;
+  authorEmail: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -60,7 +61,7 @@ export function listUserBugReports(db: DatabaseSync, userId: string): BugReportV
 export function listAllBugReports(db: DatabaseSync): AdminBugReportView[] {
   return db
     .prepare(
-      `SELECT r.id, r.user_id AS authorId, u.name AS authorName, r.body, r.status,
+      `SELECT r.id, r.user_id AS authorId, u.name AS authorName, u.email AS authorEmail, r.body, r.status,
               r.created_at AS createdAt, r.updated_at AS updatedAt
        FROM bug_reports r
        JOIN user u ON u.id = r.user_id
@@ -69,6 +70,12 @@ export function listAllBugReports(db: DatabaseSync): AdminBugReportView[] {
          r.created_at DESC, r.id DESC`,
     )
     .all() as unknown as AdminBugReportView[];
+}
+
+export function deleteBugReport(db: DatabaseSync, reportId: number): boolean {
+  if (!Number.isInteger(reportId) || reportId <= 0) return false;
+  const result = db.prepare('DELETE FROM bug_reports WHERE id = ?').run(reportId);
+  return Number(result.changes) > 0;
 }
 
 export function updateBugReportStatus(

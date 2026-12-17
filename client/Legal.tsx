@@ -138,7 +138,8 @@ function Privacy({ config }: { config: LegalConfig }) {
       </ul>
       <p>
         Your email address is used to sign in and identify your account. It is not displayed to other
-        players or in admin views, and we do not send verification, notification or marketing emails.
+        players, but admins can see it to manage accounts and bug reports. We do not send verification,
+        notification or marketing emails.
       </p>
 
       <h3>3. Why we use it and legal bases</h3>
