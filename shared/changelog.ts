@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.3',
+    date: '2026-12-17',
+    changes: [
+      'The Quick match card now shows how many players are waiting in the queue.',
+    ],
+  },
+  {
     version: '0.5.2',
     date: '2026-12-17',
     changes: [

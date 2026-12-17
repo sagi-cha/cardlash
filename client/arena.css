@@ -831,6 +831,8 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 
 .queue-box{display:flex; flex-direction:column; gap:14px; align-items:flex-start}
 .queue-actions{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+.queue-count{align-self:flex-start; display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:#c7cff0; background:rgba(10,12,24,.5); border:1px solid #2c3358; border-radius:999px; padding:5px 12px}
+.queue-count::before{content:""; width:8px; height:8px; border-radius:50%; background:#7fe0a0; box-shadow:0 0 8px rgba(127,224,160,.7)}
 .queue-box__status{display:flex; align-items:center; gap:10px; font-size:15px; font-weight:800; color:#ffe294}
 .queue-dot{width:10px; height:10px; border-radius:50%; background:#7fe0a0; box-shadow:0 0 10px rgba(127,224,160,.8); animation:queuePulse 1.2s ease-in-out infinite}
 @keyframes queuePulse{0%,100%{opacity:.45; transform:scale(.85)}50%{opacity:1; transform:scale(1.15)}}

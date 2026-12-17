@@ -107,7 +107,7 @@ export function Home({
   const [tab, setTab] = useState<Tab>('play');
   const [me, setMe] = useState<MeResponse | null>(null);
   const [meta, setMeta] = useState<{ version: string; changelog: ChangelogEntry[] } | null>(null);
-  const [instanceStats, setInstanceStats] = useState<{ online: number; registered: number } | null>(null);
+  const [instanceStats, setInstanceStats] = useState<{ online: number; registered: number; queue: number } | null>(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const connected = status === 'open';
   const userId = user?.id ?? null;
@@ -129,7 +129,7 @@ export function Home({
     let cancelled = false;
     const load = () => {
       void fetch('/api/instance-stats')
-        .then(res => (res.ok ? (res.json() as Promise<{ online: number; registered: number }>) : null))
+        .then(res => (res.ok ? (res.json() as Promise<{ online: number; registered: number; queue: number }>) : null))
         .then(data => {
           if (!cancelled && data) setInstanceStats(data);
         })
@@ -237,6 +237,7 @@ export function Home({
               error={error}
               status={status}
               queue={queue}
+              queueSize={instanceStats?.queue ?? 0}
               connected={connected}
               onNameChange={onNameChange}
               onCodeChange={onCodeChange}
@@ -300,6 +301,7 @@ interface PlayTabProps {
   error: string | null;
   status: ConnectionStatus;
   queue: { inQueue: boolean; waiting: number };
+  queueSize: number;
   connected: boolean;
   onNameChange: (value: string) => void;
   onCodeChange: (value: string) => void;
@@ -318,6 +320,7 @@ function PlayTab({
   error,
   status,
   queue,
+  queueSize,
   connected,
   onNameChange,
   onCodeChange,
@@ -347,6 +350,11 @@ function PlayTab({
         <p className="home-panel__sub">
           Get paired with the next player in the queue. Both duelists are matched automatically and seat 0 moves first.
         </p>
+        {!queue.inQueue && (
+          <div className="queue-count" aria-live="polite">
+            {queueSize} {queueSize === 1 ? 'player' : 'players'} in queue
+          </div>
+        )}
         {user ? (
           queue.inQueue ? (
             <div className="queue-box">

@@ -231,6 +231,11 @@ export class RoomManager {
     return users.size + guests;
   }
 
+  /** Number of players currently waiting in the matchmaking queue. */
+  queueCount(): number {
+    return this.queue.length;
+  }
+
   /* ---------- incoming messages ---------- */
 
   private onRaw(conn: Conn, data: RawData): void {

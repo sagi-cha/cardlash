@@ -743,7 +743,7 @@ describe('instance meta and counts', () => {
       online: number;
       registered: number;
     };
-    expect(before).toEqual({ online: 0, registered: 0 });
+    expect(before).toEqual({ online: 0, registered: 0, queue: 0 });
 
     await signUp(h, 'count@example.com', 'Count');
     const guest = await WsClient.connect(h.wsUrl);
@@ -751,7 +751,7 @@ describe('instance meta and counts', () => {
       online: number;
       registered: number;
     };
-    expect(after).toEqual({ online: 1, registered: 1 });
+    expect(after).toEqual({ online: 1, registered: 1, queue: 0 });
     guest.ws.close();
   });
 });
