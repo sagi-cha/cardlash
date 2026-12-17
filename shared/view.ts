@@ -12,6 +12,12 @@ export interface SnapshotMeta {
   wins?: [number, number];
   /** Optional wins-leaderboard placements per seat. */
   winsRank?: [number | null, number | null];
+  /** Optional bot-seat flags per seat. */
+  isBot?: [boolean, boolean];
+  /** Whether a bot match is paused. */
+  paused?: boolean;
+  /** Turn time left when paused. */
+  pausedRemainingMs?: number | null;
 }
 
 function toPlayerView(
@@ -20,9 +26,11 @@ function toPlayerView(
   avatarUrl: string | null,
   wins: number,
   winsRank: number | null,
+  isBot: boolean,
 ): PlayerView {
   return {
     name: p.name,
+    isBot,
     avatarUrl,
     wins,
     winsRank,
@@ -59,9 +67,10 @@ export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: Snapshot
   const avatars = meta.avatars ?? [null, null];
   const wins = meta.wins ?? [0, 0];
   const winsRank = meta.winsRank ?? [null, null];
+  const isBot = meta.isBot ?? [false, false];
   const players: [PlayerView, PlayerView] = [
-    toPlayerView(state.players[0], viewer === 0, avatars[0], wins[0], winsRank[0]),
-    toPlayerView(state.players[1], viewer === 1, avatars[1], wins[1], winsRank[1]),
+    toPlayerView(state.players[0], viewer === 0, avatars[0], wins[0], winsRank[0], isBot[0]),
+    toPlayerView(state.players[1], viewer === 1, avatars[1], wins[1], winsRank[1], isBot[1]),
   ];
   return {
     seq: meta.seq,
@@ -75,6 +84,8 @@ export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: Snapshot
     reason: state.reason,
     players,
     deadline: meta.deadline,
+    paused: meta.paused ?? false,
+    pausedRemainingMs: meta.pausedRemainingMs ?? null,
     serverNow: meta.serverNow,
     turnTimeMs: meta.turnTimeMs,
     log: state.log.map(entry => ({ ...entry })),

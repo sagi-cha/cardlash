@@ -38,6 +38,8 @@ interface MatchProps {
   onEndTurn: () => void;
   onSurrender: () => void;
   onLeave: () => void;
+  onPauseBot?: () => void;
+  onResumeBot?: () => void;
 }
 
 function ManaRow({ view, side, register }: { view: PlayerView; side: 'self' | 'foe'; register: RefCallback<HTMLDivElement> }) {
@@ -200,6 +202,8 @@ export function Match({
   onEndTurn,
   onSurrender,
   onLeave,
+  onPauseBot,
+  onResumeBot,
 }: MatchProps) {
   const me: PlayerIndex = snapshot.you;
   const foeSeat: PlayerIndex = me === 0 ? 1 : 0;
@@ -210,8 +214,10 @@ export function Match({
   const planning = snapshot.planning;
   const myReady = planning && snapshot.ready[me];
   const foeReady = planning && snapshot.ready[foeSeat];
+  const paused = snapshot.paused && !over;
+  const isBotMatch = foeView.isBot || myView.isBot;
   const myTurn = !over && (planning ? !myReady : snapshot.active === me);
-  const canAct = myTurn && !busy;
+  const canAct = myTurn && !busy && !paused;
   const [showIntro, setShowIntro] = useState(() => snapshot.planning && snapshot.turn === 1);
   const introDismissedRef = useRef(false);
 
@@ -640,20 +646,22 @@ export function Match({
       const textEl = dom.timerText;
       if (!textEl) return;
       let remaining = snapshot.turnTimeMs;
-      if (snapshot.deadline != null && !over) {
+      if (paused) {
+        remaining = snapshot.pausedRemainingMs ?? remaining;
+      } else if (snapshot.deadline != null && !over) {
         const elapsed = Date.now() - snapshotReceivedAtRef.current;
         remaining = Math.max(0, snapshot.deadline - snapshot.serverNow - elapsed);
       }
       const seconds = Math.max(0, Math.ceil(remaining / 1000));
       textEl.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-      const timerActive = planning || snapshot.active === me;
-      dom.timerWrap?.classList.toggle('is-low', !over && remaining <= 15000 && timerActive);
-      dom.timerWrap?.style.setProperty('opacity', over ? '0.55' : timerActive ? '1' : '0.55');
+      const timerActive = !paused && (planning || snapshot.active === me);
+      dom.timerWrap?.classList.toggle('is-low', !over && !paused && remaining <= 15000 && timerActive);
+      dom.timerWrap?.style.setProperty('opacity', over || paused ? '0.55' : timerActive ? '1' : '0.55');
     };
     tick();
     const id = window.setInterval(tick, 150);
     return () => window.clearInterval(id);
-  }, [dom, snapshot, over, me, planning]);
+  }, [dom, snapshot, over, me, planning, paused]);
 
   useEffect(() => {
     if (!myTurn) {
@@ -814,6 +822,21 @@ export function Match({
                 </>
               )}
               <div className="sys-btns">
+                {isBotMatch && !over && (
+                  <button
+                    className="sys-btn sys-btn--pause"
+                    type="button"
+                    title="Pause duel"
+                    aria-label="Pause duel"
+                    disabled={paused}
+                    onClick={() => onPauseBot?.()}
+                  >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <rect x="6" y="4" width="4.2" height="16" rx="1.2" />
+                      <rect x="13.8" y="4" width="4.2" height="16" rx="1.2" />
+                    </svg>
+                  </button>
+                )}
                 <button
                   className="sys-btn sys-btn--fullscreen"
                   type="button"
@@ -1294,6 +1317,29 @@ export function Match({
               </button>
               <button className="ghost-btn" type="button" onClick={() => setConfirmSurrender(false)} autoFocus>
                 Keep fighting
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {paused && (
+        <div className="overlay overlay--paused" role="dialog" aria-modal="true" aria-label="Duel paused">
+          <div className="overlay__card overlay__card--paused">
+            <div className="pause-emblem" aria-hidden="true">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="4" width="4.2" height="16" rx="1.2" />
+                <rect x="13.8" y="4" width="4.2" height="16" rx="1.2" />
+              </svg>
+            </div>
+            <h2>PAUSED</h2>
+            <p>The duel is frozen — the turn timer and {foeView.name} are waiting for you.</p>
+            <div className="modal-actions">
+              <button className="overlay__btn" type="button" onClick={() => onResumeBot?.()} autoFocus>
+                RESUME
+              </button>
+              <button className="overlay__btn overlay__btn--ghost overlay__btn--danger" type="button" onClick={onSurrender}>
+                LEAVE (SURRENDER)
               </button>
             </div>
           </div>

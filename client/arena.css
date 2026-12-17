@@ -603,6 +603,20 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   border:1.5px solid #8a3a34; box-shadow:0 10px 30px rgba(0,0,0,.6);
 }
 .sys-btn--surrender:hover{border-color:#e07a6a; color:#ffb3ab}
+.sys-btn--pause:hover{border-color:#8fc6ff; color:#dff0ff}
+.sys-btn--pause:disabled{opacity:.55; cursor:default; transform:none}
+.overlay--paused{background:rgba(6,7,18,.82)}
+.overlay__card--paused{border-color:#8fc6ff; box-shadow:0 30px 70px rgba(0,0,0,.7), 0 0 44px rgba(143,198,255,.16), inset 0 1px 0 rgba(255,255,255,.08)}
+.overlay__card--paused h2{color:#dff4ff; text-shadow:0 2px 14px rgba(143,198,255,.35)}
+.pause-emblem{
+  width:62px; height:62px; margin:0 auto 14px; border-radius:50%;
+  display:grid; place-items:center; color:#cfeaff;
+  background:radial-gradient(circle at 50% 35%, rgba(143,198,255,.24), rgba(20,28,56,.9) 72%);
+  border:2px solid rgba(143,198,255,.75);
+  box-shadow:0 0 22px rgba(143,198,255,.22), inset 0 1px 0 rgba(255,255,255,.16);
+}
+.overlay__btn--danger{border-color:#8a4b44; color:#ffb3ab}
+.overlay__btn--danger:hover{background:rgba(224,122,106,.12); border-color:#e07a6a}
 .timer-wrap.is-low{color:#ff9d8f}
 .timer-wrap.is-low #timerText{color:#ff6a55}
 

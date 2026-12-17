@@ -18,6 +18,7 @@ import type { CardId } from '../shared/types';
 function view(partial: Partial<PlayerView>): PlayerView {
   return {
     name: '?',
+    isBot: false,
     avatarUrl: null,
     wins: 0,
     winsRank: null,
@@ -59,6 +60,8 @@ function snap(partial: Partial<GameSnapshot>, players: [PlayerView, PlayerView])
     winner: null,
     reason: null,
     deadline: now + 120_000,
+    paused: false,
+    pausedRemainingMs: null,
     serverNow: now,
     turnTimeMs: 120_000,
     log: [],
