@@ -28,7 +28,7 @@ Tasks (approved 2026-12-17):
 - [x] Step 2 — discard button/confirm popover
 - [x] Step 3 — first-round regression test
 - [x] Step 4 — instant HP updates
-- [ ] Step 5 — persistent ward/aside visibility
+- [x] Step 5 — persistent ward/aside visibility
 - [ ] Step 6 — bot pause
 - [ ] Step 7 — easy bot
 - [ ] Step 8 — bug reports
