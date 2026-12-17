@@ -1097,5 +1097,6 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .ideas-admin-btn svg{width:12px; height:12px; display:block}
 .ideas-admin-btn--added:hover{color:#9fe870; border-color:#63d68f}
 .ideas-admin-btn--rejected:hover{color:#ff9d8f; border-color:#e07a6a}
+.ideas-admin-btn--danger:hover{color:#ff9d8f; border-color:#e07a6a; background:rgba(224,122,106,.18)}
 .ideas-admin-btn--added.ideas-admin-btn--active{color:#9fe870; border-color:#63d68f; background:rgba(99,214,143,.18)}
 .ideas-admin-btn--rejected.ideas-admin-btn--active{color:#ff9d8f; border-color:#e07a6a; background:rgba(224,122,106,.18)}

@@ -1001,6 +1001,53 @@ describe('HTTP server', () => {
     expect(status.status).toBe(401);
   });
 
+  it('lets the author and admins delete an idea, but not other users', async () => {
+    const harness = await startServer();
+    const adminCookie = await signUpAndGetCookie(harness); // first account becomes admin
+    const authorCookie = await signUpAndGetCookie(harness);
+    const otherCookie = await signUpAndGetCookie(harness);
+
+    const create = async (cookie: string, functionality: string) => {
+      const res = await fetch(`${harness.httpUrl}/api/card-ideas`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify({ functionality }),
+      });
+      return (await res.json()) as { id: number };
+    };
+    const del = (id: number, cookie?: string) =>
+      fetch(`${harness.httpUrl}/api/card-ideas/${id}`, {
+        method: 'DELETE',
+        ...(cookie ? { headers: { cookie } } : {}),
+      });
+    const listedIds = async () => {
+      const res = await fetch(`${harness.httpUrl}/api/card-ideas`);
+      const data = (await res.json()) as { ideas: Array<{ id: number }> };
+      return data.ideas.map(i => i.id);
+    };
+
+    const idea = await create(authorCookie, 'Deal 1 damage.');
+
+    // Anonymous requests are rejected.
+    expect((await del(idea.id)).status).toBe(401);
+
+    // A different signed-in user cannot delete someone else's idea.
+    expect((await del(idea.id, otherCookie)).status).toBe(403);
+    expect(await listedIds()).toContain(idea.id);
+
+    // The author can delete their own idea, and its votes go with it.
+    expect((await del(idea.id, authorCookie)).status).toBe(200);
+    expect(await listedIds()).not.toContain(idea.id);
+
+    // An admin can delete anyone's idea.
+    const adminTarget = await create(authorCookie, 'Deal 2 damage.');
+    expect((await del(adminTarget.id, adminCookie)).status).toBe(200);
+    expect(await listedIds()).not.toContain(adminTarget.id);
+
+    // Deleting an idea that is already gone returns 404.
+    expect((await del(adminTarget.id, adminCookie)).status).toBe(404);
+  });
+
   it('redirects when the proxy reports a plain HTTP request', async () => {
     const harness = await startServer();
     const host = new URL(harness.httpUrl).host;

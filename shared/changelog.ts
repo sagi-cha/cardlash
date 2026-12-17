@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.2',
+    date: '2026-12-17',
+    changes: [
+      'Added a delete button to the Ideas gallery: admins and the player who submitted an idea can remove it (votes are removed too).',
+    ],
+  },
+  {
     version: '0.5.1',
     date: '2026-12-17',
     changes: [

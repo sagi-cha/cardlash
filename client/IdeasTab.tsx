@@ -38,6 +38,7 @@ interface Idea {
   score: number;
   myVote: number;
   createdAt: number;
+  authorId: string | null;
   authorName: string | null;
 }
 
@@ -481,7 +482,18 @@ function IconX() {
   );
 }
 
-export function IdeasTab({ isAdmin, signedIn }: { isAdmin: boolean; signedIn: boolean }) {
+function IconTrash() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 7h16" />
+      <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+      <path d="M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" />
+      <path d="M10 11v6M14 11v6" />
+    </svg>
+  );
+}
+
+export function IdeasTab({ isAdmin, signedIn, userId }: { isAdmin: boolean; signedIn: boolean; userId: string | null }) {
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -559,6 +571,17 @@ export function IdeasTab({ isAdmin, signedIn }: { isAdmin: boolean; signedIn: bo
     }
   };
 
+  const removeIdea = async (idea: Idea) => {
+    if (!window.confirm('Delete this card idea permanently? This cannot be undone.')) return;
+    try {
+      const res = await fetch(`/api/card-ideas/${idea.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('delete failed');
+      setIdeas(prev => (prev ? prev.filter(item => item.id !== idea.id) : prev));
+    } catch {
+      setError('Could not delete the idea.');
+    }
+  };
+
   return (
     <div className="ideas-gallery-wrap">
       <SvgDefs />
@@ -630,36 +653,49 @@ export function IdeasTab({ isAdmin, signedIn }: { isAdmin: boolean; signedIn: bo
               {idea.status !== 'pending' && (
                 <span className={`ideas-status ideas-status--${idea.status}`}>{idea.status}</span>
               )}
-              {isAdmin && (
+              {(isAdmin || (userId != null && idea.authorId === userId)) && (
                 <div className="ideas-admin-actions">
+                  {isAdmin && (
+                    <>
+                      <button
+                        className="ideas-admin-btn"
+                        type="button"
+                        title={copiedId === idea.id ? 'Copied!' : 'Copy JSON'}
+                        aria-label="Copy card JSON"
+                        onClick={() => void copyJson(idea)}
+                      >
+                        {copiedId === idea.id ? <IconCheck /> : <IconCopy />}
+                      </button>
+                      <button
+                        className={`ideas-admin-btn ideas-admin-btn--added${idea.status === 'added' ? ' ideas-admin-btn--active' : ''}`}
+                        type="button"
+                        title="Mark as added"
+                        aria-label="Mark as added"
+                        aria-pressed={idea.status === 'added'}
+                        onClick={() => void setStatus(idea, 'added')}
+                      >
+                        <IconCheck />
+                      </button>
+                      <button
+                        className={`ideas-admin-btn ideas-admin-btn--rejected${idea.status === 'rejected' ? ' ideas-admin-btn--active' : ''}`}
+                        type="button"
+                        title="Mark as rejected"
+                        aria-label="Mark as rejected"
+                        aria-pressed={idea.status === 'rejected'}
+                        onClick={() => void setStatus(idea, 'rejected')}
+                      >
+                        <IconX />
+                      </button>
+                    </>
+                  )}
                   <button
-                    className="ideas-admin-btn"
+                    className="ideas-admin-btn ideas-admin-btn--danger"
                     type="button"
-                    title={copiedId === idea.id ? 'Copied!' : 'Copy JSON'}
-                    aria-label="Copy card JSON"
-                    onClick={() => void copyJson(idea)}
+                    title="Delete idea"
+                    aria-label="Delete idea"
+                    onClick={() => void removeIdea(idea)}
                   >
-                    {copiedId === idea.id ? <IconCheck /> : <IconCopy />}
-                  </button>
-                  <button
-                    className={`ideas-admin-btn ideas-admin-btn--added${idea.status === 'added' ? ' ideas-admin-btn--active' : ''}`}
-                    type="button"
-                    title="Mark as added"
-                    aria-label="Mark as added"
-                    aria-pressed={idea.status === 'added'}
-                    onClick={() => void setStatus(idea, 'added')}
-                  >
-                    <IconCheck />
-                  </button>
-                  <button
-                    className={`ideas-admin-btn ideas-admin-btn--rejected${idea.status === 'rejected' ? ' ideas-admin-btn--active' : ''}`}
-                    type="button"
-                    title="Mark as rejected"
-                    aria-label="Mark as rejected"
-                    aria-pressed={idea.status === 'rejected'}
-                    onClick={() => void setStatus(idea, 'rejected')}
-                  >
-                    <IconX />
+                    <IconTrash />
                   </button>
                 </div>
               )}

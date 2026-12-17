@@ -249,7 +249,7 @@ export function Home({
             />
           )}
           {tab === 'cards' && <CardsTab />}
-          {tab === 'ideas' && <IdeasTab isAdmin={me?.isAdmin ?? false} signedIn={user != null} />}
+          {tab === 'ideas' && <IdeasTab isAdmin={me?.isAdmin ?? false} signedIn={user != null} userId={user?.id ?? null} />}
           {tab === 'leaderboard' && <LeaderboardTab currentUserId={user?.id ?? null} />}
           {tab === 'profile' && (
             <ProfileTab
