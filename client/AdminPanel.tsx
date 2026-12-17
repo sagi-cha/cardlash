@@ -46,6 +46,35 @@ interface Respondent {
   answers: Record<string, number | string>;
 }
 
+type AdminSection = 'survey' | 'users' | 'reports';
+type BugReportStatus = 'open' | 'in_progress' | 'planned' | 'resolved' | 'rejected';
+
+interface AdminBugReport {
+  id: number;
+  authorId: string;
+  authorName: string;
+  body: string;
+  status: BugReportStatus;
+  createdAt: number;
+  updatedAt: number;
+}
+
+const BUG_STATUS_OPTIONS: Array<{ value: BugReportStatus; label: string }> = [
+  { value: 'open', label: 'Open' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'planned', label: 'Planned' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'rejected', label: 'Rejected' },
+];
+
+const BUG_STATUS_LABELS: Record<BugReportStatus, string> = {
+  open: 'Open',
+  in_progress: 'In progress',
+  planned: 'Planned',
+  resolved: 'Resolved',
+  rejected: 'Rejected',
+};
+
 const RATING_COLORS: Record<string, string> = {
   q1: '#ffe294',
   q2: '#8fc6ff',
@@ -103,6 +132,10 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
   const [hideEmpty, setHideEmpty] = useState(false);
   const [textOnly, setTextOnly] = useState(false);
   const [search, setSearch] = useState('');
+  const [section, setSection] = useState<AdminSection>('survey');
+  const [reports, setReports] = useState<AdminBugReport[] | null>(null);
+  const [reportsError, setReportsError] = useState<string | null>(null);
+  const [reportBusyId, setReportBusyId] = useState<number | null>(null);
 
   const load = () => {
     void fetch('/api/admin/overview')
@@ -114,9 +147,43 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
       .catch(() => setError('Could not load admin data.'));
   };
 
+  const loadReports = () => {
+    void fetch('/api/admin/bug-reports')
+      .then(async res => {
+        if (!res.ok) throw new Error('Could not load bug reports.');
+        return (await res.json()) as { reports: AdminBugReport[] };
+      })
+      .then(payload => {
+        setReports(payload.reports);
+        setReportsError(null);
+      })
+      .catch(() => setReportsError('Could not load bug reports.'));
+  };
+
   useEffect(() => {
     load();
+    loadReports();
   }, []);
+
+  const updateReportStatus = async (reportId: number, status: BugReportStatus) => {
+    if (reportBusyId !== null) return;
+    setReportBusyId(reportId);
+    setReportsError(null);
+    try {
+      const res = await fetch(`/api/admin/bug-reports/${reportId}/status`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(payload.error ?? 'Could not update bug report.');
+      loadReports();
+    } catch {
+      setReportsError('Could not update bug report.');
+    } finally {
+      setReportBusyId(null);
+    }
+  };
 
   const respondents = useMemo<Respondent[]>(() => {
     if (!data) return [];
@@ -215,6 +282,32 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
 
   return (
     <div className="admin-panel">
+      <div className="admin-subtabs" role="tablist" aria-label="Admin sections">
+        <div className="admin-segmented">
+          {(
+            [
+              ['survey', 'Survey'],
+              ['users', 'Users'],
+              ['reports', 'Reports'],
+            ] as Array<[AdminSection, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={section === id}
+              className={`admin-seg-btn${section === id ? ' active' : ''}`}
+              onClick={() => setSection(id)}
+            >
+              {label}
+              {id === 'reports' && reports ? ` (${reports.length})` : ''}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {section === 'survey' && (
+        <>
       <section className="home-panel">
         <h2 className="home-panel__title">Admin overview</h2>
         <p className="home-panel__sub">Cardlash playtest survey funnel and headline scores.</p>
@@ -514,9 +607,13 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
           </div>
         )}
       </section>
+        </>
+      )}
 
+      {section === 'users' && (
       <section className="home-panel">
         <h2 className="home-panel__title">Registered users</h2>
+        {error && <div className="lobby__error" role="alert">{error}</div>}
         <div className="lb-table-wrap">
           <table className="lb-table admin-users-table">
             <thead>
@@ -572,6 +669,53 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
           </table>
         </div>
       </section>
+      )}
+
+      {section === 'reports' && (
+        <section className="home-panel">
+          <h2 className="home-panel__title">Bug reports</h2>
+          <p className="home-panel__sub">
+            Reports submitted by signed-in players. Change a status as you triage them.
+          </p>
+          {reportsError && <div className="lobby__error" role="alert">{reportsError}</div>}
+          {!reports && !reportsError && <div className="admin-empty">Loading bug reports…</div>}
+          {reports && reports.length === 0 && (
+            <div className="admin-empty">No bug reports yet. The arena is suspiciously calm.</div>
+          )}
+          {reports && reports.length > 0 && (
+            <div className="admin-reports">
+              {reports.map(report => (
+                <article key={report.id} className="admin-report">
+                  <div className="admin-report__top">
+                    <div className="admin-report__meta">
+                      <strong>{report.authorName}</strong>
+                      <span>· {formatDate(report.createdAt)}</span>
+                      <span className={`bug-status bug-status--${report.status}`}>
+                        {BUG_STATUS_LABELS[report.status]}
+                      </span>
+                    </div>
+                    <select
+                      className="admin-search admin-select"
+                      aria-label={`Status for ${report.authorName}'s report`}
+                      value={report.status}
+                      disabled={reportBusyId === report.id}
+                      onChange={event => void updateReportStatus(report.id, event.target.value as BugReportStatus)}
+                    >
+                      {BUG_STATUS_OPTIONS.map(option => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="admin-report__body">{report.body}</div>
+                  <div className="admin-report__dates">Updated {formatDate(report.updatedAt)}</div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
