@@ -6,6 +6,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.4',
+    date: '2026-12-17',
+    changes: ['Added a fullscreen toggle to the match screen.'],
+  },
+  {
     version: '0.5.3',
     date: '2026-12-17',
     changes: [
