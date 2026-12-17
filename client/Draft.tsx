@@ -144,7 +144,7 @@ export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
             <ul className="draft-deck__list">
               {[...deckByType.entries()].map(([id, count]) => (
                 <li key={id} className="draft-deck__chip">
-                  {id} <b>×{count}</b>
+                  {CARDS[id as CardId].name} <b>×{count}</b>
                 </li>
               ))}
             </ul>

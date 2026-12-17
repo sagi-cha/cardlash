@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.2',
+    date: '2026-12-17',
+    changes: [
+      'Drafts: fixed a player who had already locked in a round receiving extra cards when the draft clock ran out.',
+      'Drafts: leaving a draft now counts as a forfeit so the opponent gets the win instead of a dead room.',
+      'Drafts: the drafted-deck list now shows card names instead of ids.',
+    ],
+  },
+  {
     version: '0.7.1',
     date: '2026-12-17',
     changes: [

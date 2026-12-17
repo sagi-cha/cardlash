@@ -1567,6 +1567,26 @@ describe('game modes: queues and timers', () => {
     expect(me.modeStats.drafts).toEqual({ gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 });
   });
 
+  it('forfeits a draft when a player leaves so the opponent gets the win', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'draftleaver@example.com', 'Leaver');
+    const bob = await signUp(h, 'draftstayer@example.com', 'Stayer');
+    const a = await WsClient.connect(h.wsUrl, alice.cookie);
+    const b = await WsClient.connect(h.wsUrl, bob.cookie);
+    const isDraft = (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> => m.type === 'draftState';
+    a.send({ type: 'queueJoin', mode: 'drafts' });
+    await a.waitFor(isQueue);
+    b.send({ type: 'queueJoin', mode: 'drafts' });
+    await a.waitFor(isSession);
+    await b.waitFor(isSession);
+    await a.waitFor(isDraft);
+    await b.waitFor(isDraft);
+    a.send({ type: 'leaveRoom' });
+    const over = await b.waitFor(isUpdateWhere(s => s.status === 'over'));
+    expect(over.snapshot.winner).toBe(1);
+    expect(over.snapshot.reason).toBe('forfeit');
+  });
+
   it('auto-fills the draft with random picks when the draft clock runs out', async () => {
     const app = createAppServer({
       graceMs: 5000,
@@ -1590,5 +1610,8 @@ describe('game modes: queues and timers', () => {
     expect(initial.snapshot.mode).toBe('drafts');
     const me = initial.snapshot.players[0];
     expect(me.hand.length + me.drawCount + me.discardCount).toBe(28);
+    // The bot already locked in its round-1 pick before the clock ran out — it must not get extra cards.
+    const bot = initial.snapshot.players[1];
+    expect(bot.handCount + bot.drawCount + bot.discardCount).toBe(28);
   });
 });

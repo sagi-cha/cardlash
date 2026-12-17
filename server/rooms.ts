@@ -885,9 +885,16 @@ export class RoomManager {
       this.clearConn(conn);
       return;
     }
-    if (room.status === 'waiting' || this.inDraft(room)) {
-      // Host cancelled while waiting for an opponent, or a player left during the draft: close the room.
+    if (room.status === 'waiting') {
+      // Host cancelled while waiting for an opponent: close the room.
       this.deleteRoom(room);
+      return;
+    }
+    if (this.inDraft(room)) {
+      // Leaving a draft counts as a forfeit so the opponent gets a result instead of a dead room.
+      this.forfeitDraft(room, seatIndex);
+      this.detachConn(conn);
+      this.maybeCleanup(room);
       return;
     }
     if (room.status === 'playing' && room.state) {
@@ -1206,12 +1213,13 @@ export class RoomManager {
     draft.timer = null;
     for (const seat of [0, 1] as const) {
       if (draft.done[seat]) {
+        // The seat already locked in this round: keep their picks as-is.
         draft.decks[seat].push(...draft.picked[seat]);
-        draft.picked[seat] = [];
-        draft.done[seat] = false;
+      } else {
+        draft.decks[seat].push(...this.randomDraftPicks(room, draftOffer(draft), draft.picked[seat]));
       }
-      const picked = this.randomDraftPicks(room, draftOffer(draft), draft.picked[seat]);
-      draft.decks[seat].push(...picked);
+      draft.picked[seat] = [];
+      draft.done[seat] = false;
     }
     while (draft.round < DRAFT_ROUNDS) {
       this.nextDraftRound(draft);
