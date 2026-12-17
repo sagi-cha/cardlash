@@ -33,4 +33,4 @@ Tasks (approved 2026-12-17):
 - [x] Step 7 — easy bot
 - [x] Step 8 — bug reports
 - [x] Step 9 — admin sub-tabs
-- [ ] Step 10 — verify + docs
+- [x] Step 10 — verify + docs
