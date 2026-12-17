@@ -75,6 +75,10 @@ interface Room {
   deadline: number | null;
   cleanupTimer: NodeJS.Timeout | null;
   botTimer: NodeJS.Timeout | null;
+  /** Human-paused bot match: timers are frozen until resume. */
+  paused: boolean;
+  /** Turn time left (ms) when paused, null when not paused or no timer. */
+  pausedRemainingMs: number | null;
   createdAt: number;
   /** Per-seat damage totals for the current match. */
   stats: [MatchStats, MatchStats];
@@ -142,6 +146,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return { type: 'queueLeave' };
     case 'playBot':
       return { type: 'playBot' };
+    case 'pauseBot':
+      return { type: 'pauseBot' };
+    case 'resumeBot':
+      return { type: 'resumeBot' };
     default:
       return null;
   }
@@ -288,6 +296,12 @@ export class RoomManager {
       case 'playBot':
         this.onPlayBot(conn);
         return;
+      case 'pauseBot':
+        this.onPauseBot(conn);
+        return;
+      case 'resumeBot':
+        this.onResumeBot(conn);
+        return;
     }
   }
 
@@ -346,6 +360,8 @@ export class RoomManager {
       deadline: null,
       cleanupTimer: null,
       botTimer: null,
+      paused: false,
+      pausedRemainingMs: null,
       createdAt: Date.now(),
       stats: [
         { damageDealt: 0, damageBlocked: 0 },
@@ -512,6 +528,8 @@ export class RoomManager {
       deadline: null,
       cleanupTimer: null,
       botTimer: null,
+      paused: false,
+      pausedRemainingMs: null,
       createdAt: Date.now(),
       stats: [
         { damageDealt: 0, damageBlocked: 0 },
@@ -582,6 +600,8 @@ export class RoomManager {
       deadline: null,
       cleanupTimer: null,
       botTimer: null,
+      paused: false,
+      pausedRemainingMs: null,
       createdAt: Date.now(),
       stats: [
         { damageDealt: 0, damageBlocked: 0 },
@@ -593,6 +613,43 @@ export class RoomManager {
     this.bindSeat(room, 0, conn);
     this.send(conn, { type: 'session', code, you: 0, token: humanSeat.token, name: humanSeat.name });
     this.startMatch(room);
+  }
+
+  private onPauseBot(conn: Conn): void {
+    const bound = this.binding(conn);
+    if (!bound || !bound.room.state) return;
+    const { room } = bound;
+    if (this.botSeatIndex(room) === null) {
+      this.reject(conn, 'Pausing is only available in bot matches.');
+      return;
+    }
+    if (room.status !== 'playing' || room.paused) return;
+    room.paused = true;
+    room.pausedRemainingMs =
+      room.deadline != null ? Math.max(0, room.deadline - Date.now()) : null;
+    this.clearTurnTimer(room);
+    room.deadline = null;
+    this.clearBotTimer(room);
+    room.seq += 1;
+    this.broadcastUpdate(room, []);
+  }
+
+  private onResumeBot(conn: Conn): void {
+    const bound = this.binding(conn);
+    if (!bound || !bound.room.state) return;
+    const { room } = bound;
+    if (this.botSeatIndex(room) === null) {
+      this.reject(conn, 'Pausing is only available in bot matches.');
+      return;
+    }
+    if (room.status !== 'playing' || !room.paused) return;
+    const remaining = room.pausedRemainingMs ?? this.turnTimeMs;
+    room.paused = false;
+    room.pausedRemainingMs = null;
+    this.resumeTurnTimer(room, remaining);
+    this.maybeScheduleBot(room);
+    room.seq += 1;
+    this.broadcastUpdate(room, []);
   }
 
   private onPlaceCard(conn: Conn, cardUid: string): void {
@@ -617,6 +674,10 @@ export class RoomManager {
   ): void {
     const bound = this.binding(conn);
     if (!bound || !bound.room.state) return;
+    if (bound.room.paused) {
+      this.reject(conn, 'The duel is paused. Resume to continue.');
+      return;
+    }
     const result = applyAction(bound.room.state, { ...action, side: bound.seat });
     if (!result.ok) {
       this.reject(conn, result.message);
@@ -628,6 +689,10 @@ export class RoomManager {
   private onEndTurn(conn: Conn): void {
     const bound = this.binding(conn);
     if (!bound || !bound.room.state) return;
+    if (bound.room.paused) {
+      this.reject(conn, 'The duel is paused. Resume to continue.');
+      return;
+    }
     const result = applyAction(bound.room.state, { type: 'endTurn', side: bound.seat });
     if (!result.ok) {
       this.reject(conn, result.message);
@@ -760,6 +825,8 @@ export class RoomManager {
     if (!seat0 || !seat1) return;
     room.state = createMatch({ seed: this.seed() >>> 0, names: [seat0.name, seat1.name], firstRound: true });
     room.status = 'playing';
+    room.paused = false;
+    room.pausedRemainingMs = null;
     room.rematch = [false, false];
     room.stats = [
       { damageDealt: 0, damageBlocked: 0 },
@@ -787,11 +854,16 @@ export class RoomManager {
     return null;
   }
 
-  private scheduleBot(room: Room): void {
+  private clearBotTimer(room: Room): void {
     if (room.botTimer) {
       clearTimeout(room.botTimer);
       room.botTimer = null;
     }
+  }
+
+  private scheduleBot(room: Room): void {
+    this.clearBotTimer(room);
+    if (room.paused) return;
     const botSeat = this.botSeatIndex(room);
     if (botSeat === null) return;
     room.botTimer = setTimeout(() => {
@@ -800,9 +872,18 @@ export class RoomManager {
     }, this.botDelayMs);
   }
 
+  /** Re-arm the bot timer after a pause if the bot still has an action to take. */
+  private maybeScheduleBot(room: Room): void {
+    if (room.paused || room.status !== 'playing' || !room.state) return;
+    const botSeat = this.botSeatIndex(room);
+    if (botSeat === null) return;
+    const acting = room.state.planning ? !room.state.ready[botSeat] : room.state.active === botSeat;
+    if (acting) this.scheduleBot(room);
+  }
+
   private runBot(code: string, seatIndex: PlayerIndex): void {
     const room = this.rooms.get(code);
-    if (!room || room.status !== 'playing' || !room.state) return;
+    if (!room || room.status !== 'playing' || !room.state || room.paused) return;
     const state = room.state;
     if (state.status !== 'playing') return;
 
@@ -833,16 +914,21 @@ export class RoomManager {
   }
 
   private startTurnTimer(room: Room): void {
+    this.resumeTurnTimer(room, this.turnTimeMs);
+  }
+
+  private resumeTurnTimer(room: Room, durationMs: number): void {
     this.clearTurnTimer(room);
-    if (room.status !== 'playing') {
+    if (room.status !== 'playing' || room.paused) {
       room.deadline = null;
       return;
     }
-    room.deadline = Date.now() + this.turnTimeMs;
+    const delay = Math.max(1, durationMs);
+    room.deadline = Date.now() + delay;
     room.turnTimer = setTimeout(() => {
       room.turnTimer = null;
       this.onTurnTimeout(room.code);
-    }, this.turnTimeMs);
+    }, delay);
   }
 
   private clearTurnTimer(room: Room): void {
@@ -854,7 +940,7 @@ export class RoomManager {
 
   private onTurnTimeout(code: string): void {
     const room = this.rooms.get(code);
-    if (!room || room.status !== 'playing' || !room.state) return;
+    if (!room || room.status !== 'playing' || !room.state || room.paused) return;
     if (room.state.planning) {
       let state = room.state;
       const events: GameEvent[] = [];
@@ -885,12 +971,15 @@ export class RoomManager {
     room.seq += 1;
     if (newState.status !== 'playing') {
       this.clearTurnTimer(room);
+      this.clearBotTimer(room);
       room.deadline = null;
+      room.paused = false;
+      room.pausedRemainingMs = null;
       this.recordMatchStats(room);
     } else if (prevActive !== newState.active || prevPlanning !== newState.planning) {
       this.startTurnTimer(room);
     }
-    if (newState.status === 'playing' && !newState.planning) {
+    if (newState.status === 'playing' && !newState.planning && !room.paused) {
       const botSeat = this.botSeatIndex(room);
       if (botSeat !== null && newState.active === botSeat) this.scheduleBot(room);
     }
@@ -954,6 +1043,9 @@ export class RoomManager {
       avatars: [room.seats[0]?.avatarUrl ?? null, room.seats[1]?.avatarUrl ?? null],
       wins: [rankInfo[0]?.wins ?? 0, rankInfo[1]?.wins ?? 0],
       winsRank: [rankInfo[0]?.rank ?? null, rankInfo[1]?.rank ?? null],
+      isBot: [room.seats[0]?.isBot === true, room.seats[1]?.isBot === true],
+      paused: room.paused,
+      pausedRemainingMs: room.pausedRemainingMs,
     });
     this.send(seat.conn, {
       type: 'matchUpdate',

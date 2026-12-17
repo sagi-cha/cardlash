@@ -15,7 +15,9 @@ export type ClientMessage =
   | { type: 'rematch' }
   | { type: 'queueJoin' }
   | { type: 'queueLeave' }
-  | { type: 'playBot' };
+  | { type: 'playBot' }
+  | { type: 'pauseBot' }
+  | { type: 'resumeBot' };
 
 export type ErrorCode =
   | 'ROOM_NOT_FOUND'

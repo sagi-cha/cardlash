@@ -176,6 +176,8 @@ export type ActionResult =
 
 export interface PlayerView {
   name: string;
+  /** True when this seat is controlled by the server bot. */
+  isBot: boolean;
   /** Account avatar URL, or null for guests / players without one. */
   avatarUrl: string | null;
   /** Total wins for this player (0 for guests). */
@@ -227,6 +229,10 @@ export interface GameSnapshot {
   players: [PlayerView, PlayerView];
   /** Epoch ms when the active turn ends, or null if no turn timer is running. */
   deadline: number | null;
+  /** True while a bot match is paused by the human player. */
+  paused: boolean;
+  /** Turn time left when paused, or null when not paused / no timer. */
+  pausedRemainingMs: number | null;
   /** Server clock at the time the snapshot was produced (for client clock offset). */
   serverNow: number;
   turnTimeMs: number;

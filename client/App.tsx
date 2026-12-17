@@ -308,8 +308,18 @@ export function App() {
     send({ type: 'playBot' });
   };
 
+  const handlePauseBot = () => {
+    send({ type: 'pauseBot' });
+  };
+
+  const handleResumeBot = () => {
+    send({ type: 'resumeBot' });
+  };
+
   const canActNow = (snap: GameSnapshot): boolean =>
-    snap.status !== 'over' && (snap.planning ? !snap.ready[snap.you] : snap.active === snap.you);
+    snap.status !== 'over' &&
+    !snap.paused &&
+    (snap.planning ? !snap.ready[snap.you] : snap.active === snap.you);
 
   const handlePlace = (uid: string): boolean => {
     if (busyRef.current || pendingRef.current) return false;
@@ -454,6 +464,8 @@ export function App() {
         onEndTurn={handleEndTurn}
         onSurrender={handleSurrender}
         onLeave={handleLeave}
+        onPauseBot={handlePauseBot}
+        onResumeBot={handleResumeBot}
       />
     ) : session || waitingCode ? (
       <WaitingRoom code={waitingCode ?? session?.code ?? ''} status={status} onCancel={handleLeave} />

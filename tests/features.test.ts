@@ -842,6 +842,57 @@ describe('bot matches', () => {
     const stats = (await (await fetch(`${h.httpUrl}/api/instance-stats`)).json()) as { registered: number };
     expect(stats.registered).toBe(1); // the bot is not a registered player
   });
+
+  it('pauses a bot match: freezes timers and bot, rejects actions, resumes', async () => {
+    const h = await startServer(12345, 800);
+    const account = await signUp(h, 'pauser@example.com', 'Pauser');
+    const client = await WsClient.connect(h.wsUrl, account.cookie);
+    client.send({ type: 'playBot' });
+
+    await client.waitFor(isSession);
+    const initial = await client.waitFor(isUpdate);
+    expect(initial.snapshot.players[1].isBot).toBe(true);
+    expect(initial.snapshot.players[0].isBot).toBe(false);
+    expect(initial.snapshot.paused).toBe(false);
+    expect(initial.snapshot.pausedRemainingMs).toBeNull();
+    expect(initial.snapshot.deadline).not.toBeNull();
+
+    client.send({ type: 'pauseBot' });
+    const paused = await client.waitFor(isUpdateWhere(s => s.paused));
+    expect(paused.snapshot.deadline).toBeNull();
+    expect(paused.snapshot.pausedRemainingMs).not.toBeNull();
+    const remaining = paused.snapshot.pausedRemainingMs ?? 0;
+    expect(remaining).toBeGreaterThan(0);
+    expect(remaining).toBeLessThanOrEqual(5000);
+
+    // Actions are rejected while paused.
+    client.send({ type: 'endTurn' });
+    const rejected = (await client.waitFor(m => m.type === 'actionRejected')) as Extract<ServerMessage, { type: 'actionRejected' }>;
+    expect(rejected.message).toMatch(/paused/i);
+
+    // The bot stays frozen well past its normal delay.
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    client.send({ type: 'resumeBot' });
+    const resumed = await client.waitFor(isUpdateWhere(s => !s.paused));
+    expect(resumed.snapshot.ready[1]).toBe(false); // bot did not act while paused
+    expect(resumed.snapshot.pausedRemainingMs).toBeNull();
+    expect(resumed.snapshot.deadline).not.toBeNull();
+    expect((resumed.snapshot.deadline ?? 0) - resumed.snapshot.serverNow).toBeGreaterThan(0);
+    expect((resumed.snapshot.deadline ?? 0) - resumed.snapshot.serverNow).toBeLessThanOrEqual(remaining + 200);
+
+    // After resuming, the bot timer is re-armed and the bot locks in.
+    const botReady = await client.waitFor(isUpdateWhere(s => s.ready[1]));
+    expect(botReady.snapshot.ready[1]).toBe(true);
+
+    // Surrender is allowed while paused.
+    client.send({ type: 'pauseBot' });
+    await client.waitFor(isUpdateWhere(s => s.paused));
+    client.send({ type: 'surrender' });
+    const over = await client.waitFor(isUpdateWhere(s => s.status === 'over'));
+    expect(over.snapshot.winner).toBe(1);
+    expect(over.snapshot.paused).toBe(false);
+  });
 });
 
 describe('admin panel', () => {
