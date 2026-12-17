@@ -11,6 +11,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     changes: [
       'Added bug reports: a bug button is always visible; signed-in players can send reports and follow their status, and admins triage them in a new Reports tab.',
       'The admin panel is now split into Survey, Users and Reports tabs.',
+      'Admins can see player emails in the Users and bug reports tabs, and can delete bug reports.',
       'Added an easy bot: choose “Play easy bot” or “Play hard bot” in the lobby. Each bot has its own leaderboard identity.',
       'Bot matches can now be paused and resumed; the turn timer and the bot freeze while paused.',
       'Resolved wards and asides now appear on the board during resolution, and your queued defense cards show as pending wards.',
@@ -24,7 +25,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '0.5.5',
     date: '2026-12-17',
     changes: [
-      'Email addresses are private: they are never shown to other players, in admin views or in survey exports.',
+      'Email addresses are private: they are never shown to other players or in survey exports.',
       'Your profile now shows your own email and lets you change your display name, email and password.',
       'The match screen keeps the device awake, and leaving a duel now exits fullscreen automatically.',
       'Privacy Policy updated.',

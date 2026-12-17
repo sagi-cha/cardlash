@@ -19,6 +19,7 @@ import { getMeta } from './meta';
 import { RoomManager, type RoomManagerOptions } from './rooms';
 import {
   createBugReport,
+  deleteBugReport,
   isBugReportStatus,
   listAllBugReports,
   listUserBugReports,
@@ -458,6 +459,23 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           return true;
         }
         sendJson(res, 200, { ok: true, status });
+        return true;
+      }
+      const reportDeleteMatch = pathname.match(/^\/api\/admin\/bug-reports\/(\d+)$/);
+      if (reportDeleteMatch) {
+        if (req.method !== 'DELETE') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        if (!deleteBugReport(db, Number(reportDeleteMatch[1]))) {
+          sendJson(res, 404, { error: 'Bug report not found.' });
+          return true;
+        }
+        sendJson(res, 200, { ok: true });
         return true;
       }
       if (pathname.startsWith('/api/admin/bug-reports/')) {

@@ -16,7 +16,7 @@ React + TypeScript UI rendered from server snapshots; never computes game state.
 - `client/net.ts` — WebSocket wrapper with connection status/reconnect.
 - `client/auth.ts` — Better Auth client.
 - `client/storage.ts` — guest name/session reconnect storage.
-- `client/AdminPanel.tsx` — admin panel with Survey / Users / Reports sub-tabs: KPI overview, rating charts, survey answers by question/respondent, user table with avatar clear/delete, bug report triage list with status selects and report count.
+- `client/AdminPanel.tsx` — admin panel with Survey / Users / Reports sub-tabs: KPI overview, rating charts, survey answers by question/respondent, user table with emails and avatar clear/delete, bug report triage list with author emails, status selects, delete and report count.
 - `client/BugReport.tsx` — always-present fixed bug-icon launcher + modal: sign-in prompt for guests, report textarea/counter/submit for signed-in players, own reports list with status badges/dates.
 - `client/IdeasTab.tsx` — card idea form/drawing canvas and community gallery with voting/moderation.
 - `client/SurveyModal.tsx`, `client/ChangelogModal.tsx`, `client/CookieBanner.tsx`, `client/Legal.tsx` — survey, changelog, cookie notice and legal pages (Terms/Privacy/Cookies, including bug reports data).

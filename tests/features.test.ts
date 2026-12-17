@@ -805,7 +805,7 @@ describe('bug reports', () => {
     expect(methodNotAllowed.status).toBe(405);
   });
 
-  it('lets admins list and update bug report statuses without exposing emails', async () => {
+  it('lets admins list bug reports with author emails, update statuses and delete reports', async () => {
     const h = await startServer();
     const admin = await signUp(h, 'admin@example.com', 'Admin');
     const user = await signUp(h, 'player@example.com', 'Player');
@@ -826,13 +826,13 @@ describe('bug reports', () => {
     const adminListRes = await fetch(`${h.httpUrl}/api/admin/bug-reports`, { headers: { cookie: admin.cookie } });
     expect(adminListRes.status).toBe(200);
     const raw = await adminListRes.text();
-    expect(raw).not.toContain('player@example.com');
-    expect(raw).not.toContain('admin@example.com');
+    expect(raw).toContain('player@example.com');
     const adminList = JSON.parse(raw) as {
       reports: Array<{
         id: number;
         authorId: string;
         authorName: string;
+        authorEmail: string;
         body: string;
         status: string;
         createdAt: number;
@@ -844,10 +844,10 @@ describe('bug reports', () => {
       id,
       authorId: user.user.id,
       authorName: 'Player',
+      authorEmail: 'player@example.com',
       body: 'Opponent hand stays on screen after rematch.',
       status: 'open',
     });
-    expect('authorEmail' in (adminList.reports[0] as object)).toBe(false);
 
     const setStatus = (cookie: string | null, body: unknown, origin = h.httpUrl, reportId: number | string = id) =>
       fetch(`${h.httpUrl}/api/admin/bug-reports/${reportId}/status`, {
@@ -873,10 +873,31 @@ describe('bug reports', () => {
     }
     expect((await setStatus(admin.cookie, { status: 'in_progress' })).status).toBe(200);
 
-    const own = (await (
-      await fetch(`${h.httpUrl}/api/bug-reports`, { headers: { cookie: user.cookie } })
-    ).json()) as { reports: Array<{ id: number; status: string }> };
+    const ownRes = await fetch(`${h.httpUrl}/api/bug-reports`, { headers: { cookie: user.cookie } });
+    const ownRaw = await ownRes.text();
+    expect(ownRaw).not.toContain('player@example.com');
+    const own = JSON.parse(ownRaw) as { reports: Array<{ id: number; status: string }> };
     expect(own.reports[0]).toMatchObject({ id, status: 'in_progress' });
+
+    const del = (cookie: string | null, origin = h.httpUrl, reportId: number | string = id) =>
+      fetch(`${h.httpUrl}/api/admin/bug-reports/${reportId}`, {
+        method: 'DELETE',
+        headers: { ...(cookie ? { cookie } : {}), origin },
+      });
+    expect((await del(null)).status).toBe(401);
+    expect((await del(user.cookie)).status).toBe(403);
+    expect((await del(admin.cookie, 'http://evil.example')).status).toBe(403);
+    expect((await del(admin.cookie, h.httpUrl, 99999)).status).toBe(404);
+    expect((await del(admin.cookie)).status).toBe(200);
+
+    const adminAfter = (await (
+      await fetch(`${h.httpUrl}/api/admin/bug-reports`, { headers: { cookie: admin.cookie } })
+    ).json()) as { reports: unknown[] };
+    expect(adminAfter.reports).toHaveLength(0);
+    const ownAfter = (await (
+      await fetch(`${h.httpUrl}/api/bug-reports`, { headers: { cookie: user.cookie } })
+    ).json()) as { reports: unknown[] };
+    expect(ownAfter.reports).toHaveLength(0);
   });
 });
 
@@ -1184,7 +1205,7 @@ describe('admin panel', () => {
         ratingDistributions: Record<'q1' | 'q2' | 'q7', number[]>;
       };
       questions: Array<{ id: string; answers: Array<{ value: number | string }> }>;
-      users: Array<{ id: string; name: string; isAdmin: boolean; hasAvatar: boolean; avatarUrl: string | null }>;
+      users: Array<{ id: string; name: string; email: string; isAdmin: boolean; hasAvatar: boolean; avatarUrl: string | null }>;
     };
     expect(overview.stats.registeredUsers).toBe(2);
     expect(overview.stats.completedSurveys).toBe(2);
@@ -1202,6 +1223,8 @@ describe('admin panel', () => {
     expect(overview.users.some(u => u.name === BOT_NAME || u.name === BOT_EASY_NAME)).toBe(false);
     expect(overview.users.find(u => u.id === first.user.id)?.isAdmin).toBe(true);
     expect(overview.users.find(u => u.id === second.user.id)?.isAdmin).toBe(false);
+    expect(overview.users.find(u => u.id === first.user.id)?.email).toBe('first@example.com');
+    expect(overview.users.find(u => u.id === second.user.id)?.email).toBe('second@example.com');
 
     // Clear the second user's avatar.
     const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#16a085' } })

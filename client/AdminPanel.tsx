@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 interface AdminUserRow {
   id: string;
   name: string;
+  email: string;
   createdAt: string;
   gamesPlayed: number;
   wins: number;
@@ -53,6 +54,7 @@ interface AdminBugReport {
   id: number;
   authorId: string;
   authorName: string;
+  authorEmail: string;
   body: string;
   status: BugReportStatus;
   createdAt: number;
@@ -180,6 +182,23 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
       loadReports();
     } catch {
       setReportsError('Could not update bug report.');
+    } finally {
+      setReportBusyId(null);
+    }
+  };
+
+  const deleteReport = async (report: AdminBugReport) => {
+    if (reportBusyId !== null) return;
+    if (!window.confirm(`Delete the bug report from ${report.authorName} (${report.authorEmail}) permanently?`)) return;
+    setReportBusyId(report.id);
+    setReportsError(null);
+    try {
+      const res = await fetch(`/api/admin/bug-reports/${report.id}`, { method: 'DELETE' });
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(payload.error ?? 'Could not delete bug report.');
+      loadReports();
+    } catch {
+      setReportsError('Could not delete bug report.');
     } finally {
       setReportBusyId(null);
     }
@@ -619,6 +638,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
             <thead>
               <tr>
                 <th>Player</th>
+                <th>Email</th>
                 <th>Joined</th>
                 <th>Games</th>
                 <th>Wins</th>
@@ -638,6 +658,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
                       {user.name}
                     </span>
                   </td>
+                  <td>{user.email}</td>
                   <td>{formatDate(user.createdAt)}</td>
                   <td>{user.gamesPlayed}</td>
                   <td>{user.wins}</td>
@@ -689,24 +710,35 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
                   <div className="admin-report__top">
                     <div className="admin-report__meta">
                       <strong>{report.authorName}</strong>
+                      <span>{report.authorEmail}</span>
                       <span>· {formatDate(report.createdAt)}</span>
                       <span className={`bug-status bug-status--${report.status}`}>
                         {BUG_STATUS_LABELS[report.status]}
                       </span>
                     </div>
-                    <select
-                      className="admin-search admin-select"
-                      aria-label={`Status for ${report.authorName}'s report`}
-                      value={report.status}
-                      disabled={reportBusyId === report.id}
-                      onChange={event => void updateReportStatus(report.id, event.target.value as BugReportStatus)}
-                    >
-                      {BUG_STATUS_OPTIONS.map(option => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="admin-report__actions">
+                      <select
+                        className="admin-search admin-select"
+                        aria-label={`Status for ${report.authorName}'s report`}
+                        value={report.status}
+                        disabled={reportBusyId === report.id}
+                        onChange={event => void updateReportStatus(report.id, event.target.value as BugReportStatus)}
+                      >
+                        {BUG_STATUS_OPTIONS.map(option => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        className="danger-btn admin-delete-btn"
+                        type="button"
+                        disabled={reportBusyId === report.id}
+                        onClick={() => void deleteReport(report)}
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                   <div className="admin-report__body">{report.body}</div>
                   <div className="admin-report__dates">Updated {formatDate(report.updatedAt)}</div>
