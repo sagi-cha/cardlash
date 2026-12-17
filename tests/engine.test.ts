@@ -257,6 +257,38 @@ describe('first round planning', () => {
     expect(resolved.state.players[0].hand).toHaveLength(HAND_SIZE);
   });
 
+  it('resolves seat 0 Defend before seat 1 Strike, so the fresh ward absorbs the attack', () => {
+    const s = craft({ p0: ['defend'], p1: ['strike'], p0Energy: 1, p1Energy: 1 });
+    s.planning = true;
+    s.ready = [false, false];
+
+    let state = place(s, 0, s.players[0].hand[0]).state;
+    state = place(state, 1, state.players[1].hand[0]).state;
+    const ready0 = must(applyAction(state, { type: 'endTurn', side: 0 }));
+    const resolved = must(applyAction(ready0.state, { type: 'endTurn', side: 1 }));
+
+    expect(resolved.state.planning).toBe(false);
+    expect(resolved.events.filter(e => e.type === 'cardPlayed').map(e => e.card.cardId)).toEqual([
+      'defend',
+      'strike',
+    ]);
+
+    const wardPlaced = resolved.events.findIndex(e => e.type === 'wardPlaced');
+    const wardHit = resolved.events.find(e => e.type === 'wardHit');
+    expect(wardPlaced).toBeGreaterThan(-1);
+    expect(resolved.events.findIndex(e => e.type === 'wardHit')).toBeGreaterThan(wardPlaced);
+    expect(wardHit && wardHit.type === 'wardHit' ? { absorbed: wardHit.absorbed, hpAfter: wardHit.hpAfter, destroyed: wardHit.destroyed } : null).toEqual({
+      absorbed: 5,
+      hpAfter: 0,
+      destroyed: true,
+    });
+
+    // Only the 1 damage that spilled past the 5 Block ward lands on seat 0.
+    expect(resolved.state.players[0].hp).toBe(MAX_HP - 1);
+    expect(resolved.state.players[0].wards).toEqual([]);
+    expect(resolved.state.players[1].hp).toBe(MAX_HP);
+  });
+
   it('createMatch with firstRound starts in planning with both players able to act', () => {
     const s = createMatch({ seed: 42, names: ['A', 'B'], firstRound: true });
     expect(s.planning).toBe(true);
