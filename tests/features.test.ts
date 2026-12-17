@@ -650,6 +650,19 @@ describe('account data rights', () => {
     });
     expect(upload.status).toBe(200);
     const uploaded = (await upload.json()) as { avatarUrl: string };
+    const ideaRes = await fetch(`${h.httpUrl}/api/card-ideas`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ functionality: 'Deal 6 damage.', name: 'GDPR Strike', cost: 1 }),
+    });
+    expect(ideaRes.status).toBe(200);
+    const { id: ideaId } = (await ideaRes.json()) as { id: number };
+    const voteRes = await fetch(`${h.httpUrl}/api/card-ideas/${ideaId}/vote`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ value: 1 }),
+    });
+    expect(voteRes.status).toBe(200);
 
     const exported = await fetch(`${h.httpUrl}/api/account/export`, { headers: { cookie: account.cookie } });
     expect(exported.status).toBe(200);
@@ -659,11 +672,16 @@ describe('account data rights', () => {
       stats: { gamesPlayed: number; wins: number; damageDealt: number; damageBlocked: number };
       survey: { q1: number; q7: number; q3: string } | null;
       avatar: string | null;
+      cardIdeas: Array<{ id: number; name: string; functionality: string }>;
+      cardIdeaVotes: Array<{ ideaId: number; value: number }>;
     };
     expect(data.account).toMatchObject({ email: 'gdpr@example.com', name: 'GDPR User' });
     expect(data.stats).toEqual({ gamesPlayed: 2, wins: 1, damageDealt: 12, damageBlocked: 4 });
     expect(data.survey).toMatchObject({ q1: 9, q7: 8, q3: 'Nice idea' });
     expect(data.avatar).toMatch(/^data:image\/webp;base64,/);
+    expect(data.cardIdeas).toHaveLength(1);
+    expect(data.cardIdeas[0]).toMatchObject({ name: 'GDPR Strike', functionality: 'Deal 6 damage.' });
+    expect(data.cardIdeaVotes).toEqual([{ ideaId, value: 1, createdAt: expect.any(Number) }]);
 
     const cross = await fetch(`${h.httpUrl}/api/account`, {
       method: 'DELETE',
@@ -683,6 +701,10 @@ describe('account data rights', () => {
     expect(avatar.status).toBe(404);
     const lb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins`)).json()) as { entries: unknown[] };
     expect(lb.entries).toHaveLength(0);
+    const remainingIdeas = h.app.db.prepare('SELECT COUNT(*) AS n FROM card_ideas WHERE id = ?').get(ideaId) as { n: number };
+    expect(remainingIdeas.n).toBe(0);
+    const remainingVotes = h.app.db.prepare('SELECT COUNT(*) AS n FROM card_idea_votes WHERE voter_key = ?').get(`user:${account.user.id}`) as { n: number };
+    expect(remainingVotes.n).toBe(0);
     for (const table of ['user', 'session', 'account', 'user_stats', 'user_avatar', 'user_survey']) {
       const column = table === 'user' ? 'id' : table === 'session' || table === 'account' ? 'userId' : 'user_id';
       const row = h.app.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).get(account.user.id) as { n: number };

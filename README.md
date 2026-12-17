@@ -29,6 +29,11 @@ against exactly one HP + ward pool.
 - **Player survey**: pops up after a player's 2nd completed game (skippable). If skipped, it
   returns after their 4th game and requires questions 1 and 7; all freehand answers stay optional.
   Responses are stored in `user_survey` and can be exported with `npm run survey:export`.
+- **Card ideas**: signed-in players can submit card ideas from the Ideas tab with an optional name, type, cost,
+  description and a drawable icon (pen, eraser, colors, undo/redo); functionality is required (max 150 chars).
+  Ideas appear in a community gallery with up/down voting, and admins can copy idea JSON or mark ideas as
+  added/rejected.
+
 - **EU legal / GDPR**: Terms of Service, Privacy Policy and Cookie Policy pages, an essential-cookies
   notice, and self-service “Download my data” / “Delete account” in the Profile tab.
 - **Instant cards**: cards with “Draw a card” resolve immediately when played, so the drawn card is usable that turn.
@@ -102,8 +107,8 @@ Cookie Policy pages fetch them at runtime from `GET /api/legal`.
 
 GDPR endpoints (authenticated, same-origin for state changes):
 
-- `GET /api/account/export` — JSON download of account, stats, survey response and avatar.
-- `DELETE /api/account` — permanently deletes the account, sessions, stats, avatar and survey response.
+- `GET /api/account/export` — JSON download of account, stats, survey response, avatar, card ideas and votes.
+- `DELETE /api/account` — permanently deletes the account, sessions, stats, avatar, survey response, card ideas and votes.
 
 ### Local development
 
