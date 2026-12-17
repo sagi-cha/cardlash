@@ -865,7 +865,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 
 .queue-box{display:flex; flex-direction:column; gap:14px; align-items:flex-start}
 .queue-actions{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
-.queue-count{align-self:flex-start; display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:#c7cff0; background:rgba(10,12,24,.5); border:1px solid #2c3358; border-radius:999px; padding:5px 12px}
+.queue-count{align-self:flex-start; display:inline-flex; align-items:center; gap:8px; margin-bottom:12px; font-size:13px; font-weight:800; color:#c7cff0; background:rgba(10,12,24,.5); border:1px solid #2c3358; border-radius:999px; padding:5px 12px}
 .queue-count::before{content:""; width:8px; height:8px; border-radius:50%; background:#7fe0a0; box-shadow:0 0 8px rgba(127,224,160,.7)}
 .queue-box__status{display:flex; align-items:center; gap:10px; font-size:15px; font-weight:800; color:#ffe294}
 .queue-dot{width:10px; height:10px; border-radius:50%; background:#7fe0a0; box-shadow:0 0 10px rgba(127,224,160,.8); animation:queuePulse 1.2s ease-in-out infinite}
@@ -1155,7 +1155,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 
 /* ================= BUG REPORT ================= */
 .bug-launcher{
-  position:fixed; right:8px; top:calc(50% + 122px); z-index:3000;
+  position:fixed; right:8px; top:calc(50% + 178px); z-index:3000;
   width:34px; height:38px; padding:0; display:grid; place-items:center;
   border-radius:11px; border:1px solid rgba(216,180,96,.55);
   background:rgba(18,20,42,.82); color:#ffe294; cursor:pointer;
@@ -1165,7 +1165,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .bug-launcher:hover{border-color:#ffe294; background:rgba(30,34,64,.96); transform:translateY(-1px)}
 .bug-launcher:focus-visible{outline:2px solid #ffe294; outline-offset:2px}
 .bug-launcher svg{width:18px; height:18px; display:block}
-@media (max-width: 640px){ .bug-launcher{right:4px; top:calc(50% + 102px); width:29px; height:32px; border-radius:9px} .bug-launcher svg{width:15px; height:15px} }
+@media (max-width: 640px){ .bug-launcher{right:4px; top:calc(50% + 146px); width:29px; height:32px; border-radius:9px} .bug-launcher svg{width:15px; height:15px} }
 
 .bug-overlay{
   position:fixed; inset:0; z-index:3200; padding:24px 16px 24px 16px;
