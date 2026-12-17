@@ -13,7 +13,7 @@ import { deleteAccount, exportAccount } from './account';
 import { clearAvatar, ensureAdmin, getAdminOverview, isAdmin } from './admin';
 import { BOT_USER_ID, ensureBotUser } from './bot';
 import { openDatabase } from './db';
-import { isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
+import { deleteCardIdea, isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
 import { getLegalConfig } from './legal';
 import { getMeta } from './meta';
 import { RoomManager, type RoomManagerOptions } from './rooms';
@@ -644,6 +644,31 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           return true;
         }
         sendJson(res, 200, { ok: true, score: result.score, myVote: result.myVote });
+        return true;
+      }
+
+      const deleteMatch = pathname.match(/^\/api\/card-ideas\/(\d+)$/);
+      if (deleteMatch) {
+        if (req.method !== 'DELETE') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+        if (!session?.user) {
+          sendJson(res, 401, { error: 'Sign in to delete an idea.' });
+          return true;
+        }
+        ensureAdmin(db);
+        const result = deleteCardIdea(db, Number(deleteMatch[1]), session.user.id, isAdmin(db, session.user.id));
+        if (!result.ok) {
+          sendJson(res, result.status, { error: result.error });
+          return true;
+        }
+        sendJson(res, 200, { ok: true });
         return true;
       }
 

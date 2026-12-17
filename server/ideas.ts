@@ -27,6 +27,7 @@ export interface CardIdeaView extends CardIdeaInput {
   myVote: number;
   status: IdeaStatus;
   createdAt: number;
+  authorId: string | null;
   authorName: string | null;
 }
 
@@ -111,6 +112,7 @@ interface IdeaRow {
   icon: string | null;
   status: IdeaStatus;
   created_at: number;
+  author_id: string | null;
   author_name: string | null;
   score: number;
   my_vote: number;
@@ -119,7 +121,7 @@ interface IdeaRow {
 export function listCardIdeas(db: DatabaseSync, voterKey: string): CardIdeaView[] {
   const rows = db
     .prepare(
-      `SELECT i.id, i.name, i.type, i.cost, i.description, i.functionality, i.icon, i.status, i.created_at,
+      `SELECT i.id, i.name, i.type, i.cost, i.description, i.functionality, i.icon, i.status, i.created_at, i.user_id AS author_id,
               u.name AS author_name,
               COALESCE((SELECT SUM(v.value) FROM card_idea_votes v WHERE v.idea_id = i.id), 0) AS score,
               COALESCE((SELECT v.value FROM card_idea_votes v WHERE v.idea_id = i.id AND v.voter_key = ?), 0) AS my_vote
@@ -139,6 +141,7 @@ export function listCardIdeas(db: DatabaseSync, voterKey: string): CardIdeaView[
     icon: row.icon,
     status: row.status,
     createdAt: row.created_at,
+    authorId: row.author_id,
     authorName: row.author_name,
     score: row.score,
     myVote: row.my_vote,
@@ -181,4 +184,31 @@ export function voteCardIdea(
     score: number;
   };
   return { ok: true, score: row.score, myVote: value };
+}
+
+export function deleteCardIdea(
+  db: DatabaseSync,
+  ideaId: number,
+  requesterId: string,
+  requesterIsAdmin: boolean,
+): { ok: true } | { ok: false; status: 403 | 404; error: string } {
+  if (!Number.isInteger(ideaId) || ideaId <= 0) return { ok: false, status: 404, error: 'Idea not found.' };
+  const row = db.prepare('SELECT user_id FROM card_ideas WHERE id = ?').get(ideaId) as
+    | { user_id: string | null }
+    | undefined;
+  if (!row) return { ok: false, status: 404, error: 'Idea not found.' };
+  if (!requesterIsAdmin && row.user_id !== requesterId) {
+    return { ok: false, status: 403, error: 'You can only delete your own ideas.' };
+  }
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('DELETE FROM card_idea_votes WHERE idea_id = ?').run(ideaId);
+    db.prepare('DELETE FROM card_ideas WHERE id = ?').run(ideaId);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return { ok: true };
 }
