@@ -13,6 +13,7 @@ import { deleteAccount, exportAccount } from './account';
 import { clearAvatar, ensureAdmin, getAdminOverview, isAdmin } from './admin';
 import { BOT_USER_ID, ensureBotUser } from './bot';
 import { migrateExistingUsersToVerified, openDatabase } from './db';
+import { isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
 import { getLegalConfig } from './legal';
 import { getMeta } from './meta';
 import { RoomManager, type RoomManagerOptions } from './rooms';
@@ -566,6 +567,135 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         return true;
       }
       sendJson(res, 200, { ok: true });
+      return true;
+    }
+
+    if (pathname === '/api/card-ideas' || pathname.startsWith('/api/card-ideas/')) {
+      const voterKeyFor = async (voter: unknown): Promise<string> => {
+        const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+        if (session?.user) return `user:${session.user.id}`;
+        const token = typeof voter === 'string' ? voter.trim() : '';
+        return /^[A-Za-z0-9-]{8,64}$/.test(token) ? `guest:${token}` : 'guest:anonymous';
+      };
+
+      if (pathname === '/api/card-ideas') {
+        if (req.method === 'GET') {
+          const voterKey = await voterKeyFor(url.searchParams.get('voter'));
+          sendJson(res, 200, { ideas: listCardIdeas(db, voterKey) });
+          return true;
+        }
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+        if (!session?.user) {
+          sendJson(res, 401, { error: 'Sign in to submit a card idea.' });
+          return true;
+        }
+        let raw: unknown;
+        try {
+          const body = await readBody(req, 512 * 1024);
+          raw = JSON.parse(body.toString('utf8')) as unknown;
+        } catch {
+          sendJson(res, 400, { error: 'Invalid card idea.' });
+          return true;
+        }
+        const parsed = parseCardIdea(raw);
+        if (!parsed.ok) {
+          sendJson(res, 400, { error: parsed.error });
+          return true;
+        }
+        const id = saveCardIdea(db, session.user.id, parsed.idea);
+        sendJson(res, 200, { ok: true, id });
+        return true;
+      }
+
+      const voteMatch = pathname.match(/^\/api\/card-ideas\/(\d+)\/vote$/);
+      if (voteMatch) {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        let raw: unknown;
+        try {
+          const body = await readBody(req, 16 * 1024);
+          raw = JSON.parse(body.toString('utf8')) as unknown;
+        } catch {
+          sendJson(res, 400, { error: 'Invalid vote.' });
+          return true;
+        }
+        const payload = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+        const value = payload.value;
+        if (value !== -1 && value !== 0 && value !== 1) {
+          sendJson(res, 400, { error: 'Invalid vote.' });
+          return true;
+        }
+        const voterKey = await voterKeyFor(payload.voter);
+        const result = voteCardIdea(db, Number(voteMatch[1]), voterKey, value);
+        if (!result.ok) {
+          sendJson(res, 404, { error: result.error });
+          return true;
+        }
+        sendJson(res, 200, { ok: true, score: result.score, myVote: result.myVote });
+        return true;
+      }
+
+      sendJson(res, 404, { error: 'Not found' });
+      return true;
+    }
+
+    if (pathname.startsWith('/api/admin/card-ideas/')) {
+      ensureAdmin(db);
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session?.user) {
+        sendJson(res, 401, { error: 'Not signed in' });
+        return true;
+      }
+      if (!isAdmin(db, session.user.id)) {
+        sendJson(res, 403, { error: 'Admin access required' });
+        return true;
+      }
+      const match = pathname.match(/^\/api\/admin\/card-ideas\/(\d+)\/status$/);
+      if (!match) {
+        sendJson(res, 404, { error: 'Not found' });
+        return true;
+      }
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      if (!sameOrigin(req)) {
+        sendJson(res, 403, { error: 'Cross-origin request rejected' });
+        return true;
+      }
+      let raw: unknown;
+      try {
+        const body = await readBody(req, 16 * 1024);
+        raw = JSON.parse(body.toString('utf8')) as unknown;
+      } catch {
+        sendJson(res, 400, { error: 'Invalid status payload.' });
+        return true;
+      }
+      const status = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>).status : undefined;
+      if (!isIdeaStatus(status)) {
+        sendJson(res, 400, { error: 'Invalid status.' });
+        return true;
+      }
+      const result = updateCardIdeaStatus(db, Number(match[1]), status);
+      if (!result.ok) {
+        sendJson(res, 404, { error: result.error });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, status });
       return true;
     }
 

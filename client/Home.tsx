@@ -6,6 +6,7 @@ import type { CardType } from '../shared/types';
 import { AdminPanel } from './AdminPanel';
 import { authClient } from './auth';
 import { CardView } from './cards';
+import { IdeasTab } from './IdeasTab';
 import { ChangelogModal } from './ChangelogModal';
 import type { LegalPageId } from './Legal';
 import type { ConnectionStatus } from './net';
@@ -42,7 +43,7 @@ interface LeaderboardEntry {
   damageBlocked: number;
 }
 
-type Tab = 'play' | 'cards' | 'leaderboard' | 'profile' | 'admin';
+type Tab = 'play' | 'cards' | 'ideas' | 'leaderboard' | 'profile' | 'admin';
 type Metric = 'wins' | 'damageDealt' | 'damageBlocked' | 'gamesPlayed';
 
 const METRIC_LABELS: Record<Metric, string> = {
@@ -160,7 +161,7 @@ export function Home({
   }, [userId]);
 
   const avatarUrl = me?.avatarUrl ?? null;
-  const tabs: Tab[] = ['play', 'cards', 'leaderboard', 'profile', ...(me?.isAdmin ? (['admin'] as Tab[]) : [])];
+  const tabs: Tab[] = ['play', 'cards', 'ideas', 'leaderboard', 'profile', ...(me?.isAdmin ? (['admin'] as Tab[]) : [])];
 
   useEffect(() => {
     if (tab === 'admin' && !me?.isAdmin) setTab('play');
@@ -216,7 +217,9 @@ export function Home({
                 ? 'Play'
                 : t === 'cards'
                   ? 'Cards'
-                  : t === 'leaderboard'
+                  : t === 'ideas'
+                    ? 'Ideas'
+                    : t === 'leaderboard'
                     ? 'Leaderboard'
                     : t === 'profile'
                       ? 'Profile'
@@ -246,6 +249,7 @@ export function Home({
             />
           )}
           {tab === 'cards' && <CardsTab />}
+          {tab === 'ideas' && <IdeasTab isAdmin={me?.isAdmin ?? false} signedIn={user != null} />}
           {tab === 'leaderboard' && <LeaderboardTab currentUserId={user?.id ?? null} />}
           {tab === 'profile' && (
             <ProfileTab
