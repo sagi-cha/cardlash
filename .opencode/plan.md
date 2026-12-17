@@ -24,8 +24,8 @@ Tasks (approved 2026-12-17):
 10. Final: tests, typecheck, build; update AGENTS.md, map, plan; commit → verify: all green, clean git status.
 
 ## Status
-- [ ] Step 1 — plan + map stubs
-- [ ] Step 2 — discard button/confirm popover
+- [x] Step 1 — plan + map stubs
+- [x] Step 2 — discard button/confirm popover
 - [ ] Step 3 — first-round regression test
 - [ ] Step 4 — instant HP updates
 - [ ] Step 5 — persistent ward/aside visibility

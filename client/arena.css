@@ -775,16 +775,27 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 
 .discard-actions{position:relative; z-index:3; margin-right:6px}
 .discard-btn{
-  padding:10px 16px; border-radius:10px; cursor:pointer;
-  border:2px solid #ffe79e; color:#211604; font-size:13px; font-weight:900; letter-spacing:.6px;
-  background:linear-gradient(180deg,#f8d46c 0%,#e0a734 55%,#be861d 100%);
-  box-shadow:0 8px 24px rgba(235,178,56,.3), inset 0 2px 0 rgba(255,255,255,.6);
+  padding:9px 15px; border-radius:10px; cursor:pointer;
+  border:2px solid #8fa2d8; color:#e7edff; font-size:12px; font-weight:900; letter-spacing:.7px;
+  background:linear-gradient(180deg,#3a4468 0%,#262d4e 60%,#1c2240 100%);
+  box-shadow:0 6px 16px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.22);
+  transition:filter .15s ease, transform .15s ease;
 }
+.discard-btn:hover:not(:disabled){filter:brightness(1.14); transform:translateY(-1px)}
+.discard-btn:active:not(:disabled){transform:translateY(1px)}
 .discard-btn:disabled{opacity:.45; cursor:default; box-shadow:none}
-.discard-btn--confirm{border-color:#ff8a7a; background:linear-gradient(180deg,#ffb09a,#e05a3a 60%,#b83a22); color:#2a0d05}
-.discard-btn--cancel{background:transparent; color:#ffe79e; border-color:#8a7433; box-shadow:none}
-.discard-confirm{display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; max-width:340px}
-.discard-hint{font-size:12px; font-weight:800; color:#ffe08a; text-shadow:0 2px 4px rgba(0,0,0,.8)}
+.discard-btn--confirm{border-color:#8be9e0; background:linear-gradient(180deg,#6fd9d0,#2f9899 60%,#1f6e73); color:#06211f; box-shadow:0 6px 18px rgba(66,190,190,.3), inset 0 1px 0 rgba(255,255,255,.45)}
+.discard-btn--cancel{background:transparent; color:#c9d4ff; border-color:#596592; box-shadow:none}
+.discard-confirm{
+  position:absolute; left:50%; bottom:172px; transform:translateX(-50%);
+  z-index:260; display:flex; align-items:center; gap:16px; flex-wrap:nowrap;
+  padding:12px 16px; border-radius:14px;
+  background:linear-gradient(180deg,#1e2340 0%,#131731 100%);
+  border:2px solid #8fa2d8;
+  box-shadow:0 16px 40px rgba(0,0,0,.7), 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1);
+}
+.discard-confirm__actions{display:flex; align-items:center; gap:8px}
+.discard-hint{font-size:13px; font-weight:800; color:#dbe4ff; text-shadow:0 2px 4px rgba(0,0,0,.8); white-space:nowrap}
 
 .target-banner{
   position:absolute; left:50%; top:156px; transform:translateX(-50%); z-index:120;
