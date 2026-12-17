@@ -93,6 +93,49 @@ function patchWardEl(el: HTMLElement, hp: number, maxHp: number): void {
   if (cracks) cracks.style.opacity = String(crackOpacity(hp, maxHp));
 }
 
+interface HudValues {
+  hp: number;
+  maxHp: number;
+  wards: number;
+}
+
+function setTextNode(el: Element, text: string): void {
+  const first = el.firstChild;
+  if (first && first.nodeType === Node.TEXT_NODE) first.nodeValue = text;
+  else el.textContent = text;
+}
+
+/** Imperatively repaint an HP HUD track so damage/heal events read live during animation. */
+function patchHud(dom: ArenaDom, side: Side, hud: HudValues): void {
+  const track = side === 'foe' ? dom.foeHpTrack : dom.selfHpTrack;
+  if (!track) return;
+  const hp = Math.max(0, hud.hp);
+  const wards = Math.max(0, hud.wards);
+  const barMax = Math.max(hud.maxHp, hp + wards);
+  const hpPct = Math.max(0, (hp / barMax) * 100);
+  const fill = track.querySelector<HTMLElement>('.hp-fill');
+  if (fill) fill.style.width = `${hpPct}%`;
+  const shieldFill = track.querySelector<HTMLElement>('.hp-shield-fill');
+  if (shieldFill) {
+    shieldFill.classList.toggle('is-empty', wards === 0);
+    shieldFill.style.left = `${hpPct}%`;
+    shieldFill.style.width = `${(wards / barMax) * 100}%`;
+  }
+  const current = track.querySelector('[data-hp-current]');
+  if (current) setTextNode(current, String(hp));
+  const shieldText = track.querySelector('.hp-shield-text');
+  if (shieldText) {
+    shieldText.classList.toggle('is-empty', wards === 0);
+    setTextNode(shieldText, wards > 0 ? `+${wards}` : '+');
+  }
+}
+
+function setHudResolving(dom: ArenaDom, resolving: boolean): void {
+  for (const track of [dom.selfHpTrack, dom.foeHpTrack]) {
+    if (track) track.classList.toggle('is-resolving', resolving);
+  }
+}
+
 function handCardEl(dom: ArenaDom, uid: string): HTMLElement | null {
   return dom.playerHand?.querySelector<HTMLElement>(`[data-uid="${uid}"]`) ?? null;
 }
@@ -191,6 +234,13 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
   const stage = dom.stage;
   const resolvedCount = new Map<PlayerIndex, number>();
   const asidePlacedCount = new Map<PlayerIndex, number>();
+  const wardSum = (seat: PlayerIndex) => shown.players[seat].wards.reduce((sum, ward) => sum + ward.hp, 0);
+  const hud: [HudValues, HudValues] = [
+    { hp: shown.players[0].hp, maxHp: shown.players[0].maxHp, wards: wardSum(0) },
+    { hp: shown.players[1].hp, maxHp: shown.players[1].maxHp, wards: wardSum(1) },
+  ];
+  const patchSeat = (seat: PlayerIndex) => patchHud(dom, sideOf(ctx, seat), hud[seat]);
+  setHudResolving(dom, true);
 
   for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
     const ev = events[eventIndex]!;
@@ -435,6 +485,8 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
 
       case 'poisonTicked': {
         const side = sideOf(ctx, ev.player);
+        hud[ev.player].hp = ev.hpAfter;
+        patchSeat(ev.player);
         const hudEl = side === 'foe' ? dom.foeHud : dom.selfHud;
         shake(hudEl, 8, 300);
         floatText(dom.fx, `-${ev.amount}`, anchor(dom, side, 'hp'), 'float--poison', 950);
@@ -443,6 +495,8 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
       }
 
       case 'regrowthTicked': {
+        hud[ev.player].hp = ev.hpAfter;
+        patchSeat(ev.player);
         if (ev.amount > 0) {
           const side = sideOf(ctx, ev.player);
           floatText(dom.fx, `+${ev.amount}`, anchor(dom, side, 'hp'), 'float--heal', 900);
@@ -487,6 +541,8 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
 
       case 'healed': {
         const side = sideOf(ctx, ev.player);
+        hud[ev.player].hp = ev.hpAfter;
+        patchSeat(ev.player);
         if (ev.amount > 0) floatText(dom.fx, `+${ev.amount}`, anchor(dom, side, 'hp'), 'float--heal', 850);
         await sleep(90);
         break;
@@ -506,6 +562,8 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
 
       case 'selfDamaged': {
         const side = sideOf(ctx, ev.player);
+        hud[ev.player].hp = ev.hpAfter;
+        patchSeat(ev.player);
         const hudEl = side === 'foe' ? dom.foeHud : dom.selfHud;
         shake(hudEl, 8, 300);
         floatText(dom.fx, `-${ev.amount}`, anchor(dom, side, 'hp'), ev.player === me ? 'float--dmg' : 'float--buff', 900);
@@ -522,6 +580,8 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
 
       case 'wardShattered': {
         const side = sideOf(ctx, ev.target);
+        hud[ev.target].wards = Math.max(0, hud[ev.target].wards - ev.ward.hp);
+        patchSeat(ev.target);
         floatText(dom.fx, 'SHATTERED', anchor(dom, side, 'wards'), 'float--block', 850);
         spawnRing(dom.fx, anchor(dom, side, 'wards'), { color: '#ffd9d2', from: 0.4, to: 1.3, size: 170, duration: 380, border: 3 });
         await sleep(150);
@@ -530,6 +590,10 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
 
       case 'wardStolen': {
         const side = sideOf(ctx, ev.to);
+        hud[ev.from].wards = Math.max(0, hud[ev.from].wards - ev.ward.hp);
+        hud[ev.to].wards += ev.ward.hp;
+        patchSeat(ev.from);
+        patchSeat(ev.to);
         floatText(dom.fx, 'PILFERED', anchor(dom, side, 'wards'), 'float--block', 850);
         spawnRing(dom.fx, anchor(dom, side, 'wards'), { color: '#8fc6ff', from: 0.4, to: 1.3, size: 170, duration: 380, border: 3 });
         await sleep(150);
@@ -545,6 +609,8 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
 
       case 'asideTicked': {
         const side = sideOf(ctx, ev.player);
+        hud[ev.player].hp = ev.hpAfter;
+        patchSeat(ev.player);
         const cls = ev.kind === 'healSelf' ? 'float--heal' : ev.kind === 'strengthSelf' || ev.kind === 'thornsSelf' ? 'float--buff' : 'float--poison';
         const txt = ev.kind === 'healSelf' || ev.kind === 'strengthSelf' ? `+${ev.amount}` : `-${ev.amount}`;
         floatText(dom.fx, txt, anchor(dom, side, 'hp'), cls, 900);
@@ -553,8 +619,17 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
         break;
       }
 
+      case 'wardPlaced': {
+        hud[ev.player].wards += ev.ward.hp;
+        patchSeat(ev.player);
+        await sleep(40);
+        break;
+      }
+
       case 'wardHit': {
         const side = sideOf(ctx, ev.target);
+        hud[ev.target].wards = Math.max(0, hud[ev.target].wards - Math.max(0, ev.hpBefore - ev.hpAfter));
+        patchSeat(ev.target);
         const el = wardEl(dom, side, ev.wardUid);
         const rect: Rect | null = el ? rectInStage(stage, el) : null;
         const center = rect ? rectCenter(rect) : anchor(dom, side, 'wards');
@@ -575,6 +650,8 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
 
       case 'hpLost': {
         const side = sideOf(ctx, ev.target);
+        hud[ev.target].hp = ev.hpAfter;
+        patchSeat(ev.target);
         const pos = anchor(dom, side, 'hp');
         if (ev.absorbed > 0) await sleep(TIMING.wardAbsorbMs);
         if (ev.amount > 0) {
@@ -653,6 +730,7 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
 /** Animations that run after the authoritative snapshot has been adopted. */
 export async function playAdopted(ctx: FxContext, events: readonly GameEvent[], initial: boolean): Promise<void> {
   const { dom, me } = ctx;
+  setHudResolving(dom, false);
   if (!dom.stage || !dom.playerHand) return;
   // A redrawn card can reuse a uid hidden during a mulligan animation; make
   // sure every hand node is visible again before dealing in.

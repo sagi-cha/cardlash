@@ -80,6 +80,9 @@ function PlayerHudBlock({
   // The track represents hp + shield once shield would overflow maxHp, so both
   // segments stay visible (e.g. 30 HP + 10 shield on an 80 max-HP pool).
   const barMax = Math.max(view.maxHp, view.hp + shieldTotal);
+  const hpPct = Math.max(0, (view.hp / barMax) * 100);
+  const shieldPct = (shieldTotal / barMax) * 100;
+  const hasForecast = hpAfter != null && forecastLoss + forecastGain > 0;
   return (
     <>
       <div className="player-hud" ref={register.hud}>
@@ -122,17 +125,12 @@ function PlayerHudBlock({
             <svg className="hp-heart-badge" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
               <use href="#heart-icon" />
             </svg>
-            <div className="hp-track" ref={register.hpTrack}>
-              <div className="hp-fill" style={{ width: `${Math.max(0, (view.hp / barMax) * 100)}%` }} />
-              {shieldTotal > 0 && (
-                <div
-                  className="hp-shield-fill"
-                  style={{
-                    left: `${Math.max(0, (view.hp / barMax) * 100)}%`,
-                    width: `${(shieldTotal / barMax) * 100}%`,
-                  }}
-                />
-              )}
+            <div className={`hp-track${hasForecast ? ' has-forecast' : ''}`} ref={register.hpTrack}>
+              <div className="hp-fill" style={{ width: `${hpPct}%` }} />
+              <div
+                className={`hp-shield-fill${shieldTotal > 0 ? '' : ' is-empty'}`}
+                style={{ left: `${hpPct}%`, width: `${shieldPct}%` }}
+              />
               {forecastLoss > 0 && (
                 <div
                   className="hp-forecast"
@@ -152,18 +150,19 @@ function PlayerHudBlock({
                 />
               )}
               <span className="hp-text">
-                {hpAfter != null && forecastLoss + forecastGain > 0 ? (
-                  <>
+                <span className="hp-plain">
+                  <span data-hp-current>{Math.max(0, view.hp)}</span> <small>/ {view.maxHp} HP</small>
+                </span>
+                {hasForecast && (
+                  <span className="hp-forecast-line">
                     <span className="hp-crossed">{Math.max(0, view.hp)}</span>
                     <span className="hp-arrow">→</span>
                     <span className="hp-after">{Math.max(0, hpAfter)}</span> <small>/ {view.maxHp} HP</small>
-                  </>
-                ) : (
-                  <>
-                    {Math.max(0, view.hp)} <small>/ {view.maxHp} HP</small>
-                  </>
+                  </span>
                 )}
-                {shieldTotal > 0 && <span className="hp-shield-text">+{shieldTotal}</span>}
+                <span className={`hp-shield-text${shieldTotal > 0 ? '' : ' is-empty'}`}>
+                  {shieldTotal > 0 ? `+${shieldTotal}` : '+'}
+                </span>
               </span>
             </div>
           </div>
