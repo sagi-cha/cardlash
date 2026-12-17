@@ -81,14 +81,15 @@ function PlayerHudBlock({
     hpTrack: RefCallback<HTMLDivElement>;
     mana: RefCallback<HTMLDivElement>;
   };
-  /** Predicted HP after my queued cards resolve, for this bar (null = no queue). */
-  forecast?: { hpAfter: number } | null;
+  /** Predicted HP and statuses after my End Turn resolves (null = no queue). */
+  forecast?: { hpAfter: number; strength: number; vuln: number; weak: number } | null;
 }) {
   const hpAfter = forecast?.hpAfter ?? null;
   const forecastLoss = hpAfter == null ? 0 : Math.max(0, view.hp - hpAfter);
   const forecastGain = hpAfter == null ? 0 : Math.max(0, hpAfter - view.hp);
-  // Status effects (poison, vulnerable, strength) are shown by the cards/asides
-  // themselves on the mat, not as chips next to the name.
+  const strength = forecast?.strength ?? view.strength;
+  const vuln = forecast?.vuln ?? view.vuln;
+  const weak = forecast?.weak ?? view.weak;
   const shieldTotal = wardTotal(view.wards);
   // The track represents hp + shield once shield would overflow maxHp, so both
   // segments stay visible (e.g. 30 HP + 10 shield on an 80 max-HP pool).
@@ -127,11 +128,11 @@ function PlayerHudBlock({
         </div>
         <div className="hud-stats">
           <div className="char-name">{view.name}</div>
-          {(view.weak > 0 || view.vuln > 0 || view.strength > 0) && (
+          {(weak > 0 || vuln > 0 || strength > 0) && (
             <div className="char-status" aria-label="Status effects">
-              {view.weak > 0 && <span className="status-chip status-chip--weak" title="Weak: attacks deal half damage">{view.weak} Weak</span>}
-              {view.vuln > 0 && <span className="status-chip status-chip--vuln" title="Vulnerable: attacks deal 150% damage">{view.vuln} Vulnerable</span>}
-              {view.strength > 0 && <span className="status-chip status-chip--str" title="Strength: bonus attack damage">+{view.strength} Str</span>}
+              {weak > 0 && <span className="status-chip status-chip--weak" title="Weak: attacks deal half damage">{weak} Weak</span>}
+              {vuln > 0 && <span className="status-chip status-chip--vuln" title="Vulnerable: attacks deal 150% damage">{vuln} Vulnerable</span>}
+              {strength > 0 && <span className="status-chip status-chip--str" title="Strength: bonus attack damage">+{strength} Str</span>}
             </div>
           )}
           <div className="hp-row">
@@ -371,7 +372,8 @@ export function Match({
   // Predicted HP after my queued cards resolve (engine-simulated), shown on
   // both bars: damage/loss hatched red on the foe, self-damage on mine,
   // healing as a gain segment.
-  const forecast = !over && myView.queued.length > 0 ? forecastQueue(snapshot) : null;
+  // Hidden during round 1: the opponent's queued cards are secret and resolve interleaved.
+  const forecast = !over && !planning && myView.queued.length > 0 ? forecastQueue(snapshot) : null;
 
   /** Ward/aside uids the inspected card will affect at its position in the queue. */
   type TargetPreview =
@@ -679,7 +681,7 @@ export function Match({
             <PlayerHudBlock
               view={foeView}
               side="foe"
-              forecast={forecast ? { hpAfter: forecast.foeHpAfter } : null}
+              forecast={forecast ? { hpAfter: forecast.foeHpAfter, ...forecast.foeStatus } : null}
               register={{
                 hud: setRef<'foeHud'>('foeHud'),
                 hpTrack: setRef<'foeHpTrack'>('foeHpTrack'),
@@ -1036,7 +1038,7 @@ export function Match({
               <PlayerHudBlock
                 view={myView}
                 side="self"
-                forecast={forecast ? { hpAfter: forecast.selfHpAfter } : null}
+                forecast={forecast ? { hpAfter: forecast.selfHpAfter, ...forecast.selfStatus } : null}
                 register={{
                   hud: setRef<'selfHud'>('selfHud'),
                   hpTrack: setRef<'selfHpTrack'>('selfHpTrack'),
