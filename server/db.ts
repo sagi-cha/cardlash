@@ -60,7 +60,32 @@ export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS card_ideas (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT,
+      name TEXT,
+      type TEXT,
+      cost INTEGER,
+      description TEXT,
+      functionality TEXT NOT NULL,
+      icon TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS card_idea_votes (
+      idea_id INTEGER NOT NULL,
+      voter_key TEXT NOT NULL,
+      value INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (idea_id, voter_key)
+    );
   `);
+
+  const ideaColumns = db.prepare('PRAGMA table_info(card_ideas)').all() as Array<{ name: string }>;
+  if (!ideaColumns.some(c => c.name === 'cost')) db.exec('ALTER TABLE card_ideas ADD COLUMN cost INTEGER');
+  if (!ideaColumns.some(c => c.name === 'status')) {
+    db.exec("ALTER TABLE card_ideas ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");
+  }
 
   return { db, secret: providedSecret ?? loadOrCreateSecret(dataDir, memory) };
 }

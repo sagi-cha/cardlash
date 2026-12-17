@@ -834,6 +834,27 @@ describe('rematch', () => {
   });
 });
 
+async function signUpAndGetCookie(harness: Harness): Promise<string> {
+  const email = `ideas-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+  const signUpRes = await fetch(`${harness.httpUrl}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password: 'password123', name: 'Idea Tester' }),
+  });
+  if (signUpRes.status !== 200) throw new Error(`sign-up failed: ${signUpRes.status}`);
+  harness.app.db.prepare('UPDATE user SET emailVerified = 1 WHERE email = ?').run(email);
+  const signIn = await fetch(`${harness.httpUrl}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password: 'password123' }),
+  });
+  if (signIn.status !== 200) throw new Error(`sign-in failed: ${signIn.status}`);
+  return signIn.headers
+    .getSetCookie()
+    .map(c => c.split(';')[0])
+    .join('; ');
+}
+
 /* ================= HTTP surface ================= */
 
 describe('HTTP server', () => {
@@ -890,6 +911,93 @@ describe('HTTP server', () => {
     const secure = await fetch(`${harness.httpUrl}/api/meta`, { headers: { 'x-forwarded-proto': 'https' } });
     expect(secure.status).toBe(200);
     expect(secure.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains');
+  });
+
+  it('accepts card ideas from signed-in users and validates functionality', async () => {
+    const harness = await startServer();
+    const cookie = await signUpAndGetCookie(harness);
+    const post = (body: unknown, withAuth = true) =>
+      fetch(`${harness.httpUrl}/api/card-ideas`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(withAuth ? { cookie } : {}) },
+        body: JSON.stringify(body),
+      });
+
+    const anon = await post({ functionality: 'Deal 6 damage.' }, false);
+    expect(anon.status).toBe(401);
+
+    const ok = await post({ functionality: 'Deal 6 damage.', name: 'Test', type: 'attack' });
+    expect(ok.status).toBe(200);
+    const data = (await ok.json()) as { ok: boolean; id: number };
+    expect(data.ok).toBe(true);
+    expect(data.id).toBeGreaterThan(0);
+
+    const missing = await post({ functionality: '   ' });
+    expect(missing.status).toBe(400);
+
+    const tooLong = await post({ functionality: 'x'.repeat(151) });
+    expect(tooLong.status).toBe(400);
+
+    const badType = await post({ functionality: 'Deal 6 damage.', type: 'spell' });
+    expect(badType.status).toBe(400);
+  });
+
+  it('lists card ideas and records one vote per voter', async () => {
+    const harness = await startServer();
+    const cookie = await signUpAndGetCookie(harness);
+    const post = (path: string, body: unknown, withAuth = false) =>
+      fetch(`${harness.httpUrl}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(withAuth ? { cookie } : {}) },
+        body: JSON.stringify(body),
+      });
+
+    const created = await post('/api/card-ideas', { functionality: 'Deal 6 damage.', name: 'Test' }, true);
+    const { id } = (await created.json()) as { id: number };
+
+    const up = await post(`/api/card-ideas/${id}/vote`, { value: 1, voter: 'guest-token-1' });
+    expect(up.status).toBe(200);
+    expect(await up.json()).toMatchObject({ ok: true, score: 1, myVote: 1 });
+
+    // Same voter changing to downvote replaces the previous vote.
+    const down = await post(`/api/card-ideas/${id}/vote`, { value: -1, voter: 'guest-token-1' });
+    expect(await down.json()).toMatchObject({ ok: true, score: -1, myVote: -1 });
+
+    // A second voter adds to the score.
+    const other = await post(`/api/card-ideas/${id}/vote`, { value: 1, voter: 'guest-token-2' });
+    expect(await other.json()).toMatchObject({ ok: true, score: 0, myVote: 1 });
+
+    const list = await fetch(`${harness.httpUrl}/api/card-ideas?voter=guest-token-1`);
+    const data = (await list.json()) as { ideas: Array<{ id: number; score: number; myVote: number }> };
+    expect(data.ideas[0]).toMatchObject({ id, score: 0, myVote: -1 });
+
+    const bad = await post(`/api/card-ideas/${id}/vote`, { value: 5, voter: 'guest-token-1' });
+    expect(bad.status).toBe(400);
+  });
+
+  it('validates card idea cost and restricts status changes to admins', async () => {
+    const harness = await startServer();
+    const cookie = await signUpAndGetCookie(harness);
+    const post = (path: string, body: unknown, withAuth = true) =>
+      fetch(`${harness.httpUrl}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(withAuth ? { cookie } : {}) },
+        body: JSON.stringify(body),
+      });
+
+    const ok = await post('/api/card-ideas', { functionality: 'Deal 6 damage.', cost: 2 });
+    expect(ok.status).toBe(200);
+    const { id } = (await ok.json()) as { id: number };
+
+    const list = await fetch(`${harness.httpUrl}/api/card-ideas?voter=guest-token-1`);
+    const data = (await list.json()) as { ideas: Array<{ id: number; cost: number | null; status: string }> };
+    expect(data.ideas[0]).toMatchObject({ id, cost: 2, status: 'pending' });
+
+    const badCost = await post('/api/card-ideas', { functionality: 'Deal 6 damage.', cost: 12 });
+    expect(badCost.status).toBe(400);
+
+    const status = await post(`/api/admin/card-ideas/${id}/status`, { status: 'added' }, false);
+    expect(status.status).toBe(401);
   });
 
   it('redirects when the proxy reports a plain HTTP request', async () => {
