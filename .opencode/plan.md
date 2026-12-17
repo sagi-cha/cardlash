@@ -32,5 +32,5 @@ Tasks (approved 2026-12-17):
 - [x] Step 6 — bot pause
 - [x] Step 7 — easy bot
 - [x] Step 8 — bug reports
-- [ ] Step 9 — admin sub-tabs
+- [x] Step 9 — admin sub-tabs
 - [ ] Step 10 — verify + docs
