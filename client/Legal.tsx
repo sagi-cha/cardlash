@@ -135,8 +135,8 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li><b>Technical data:</b> standard server logs needed to operate and secure the service.</li>
       </ul>
       <p>
-        Your email address is used to sign in and identify your account. We do not send verification,
-        notification or marketing emails.
+        Your email address is used to sign in and identify your account. It is not displayed to other
+        players or in admin views, and we do not send verification, notification or marketing emails.
       </p>
 
       <h3>3. Why we use it and legal bases</h3>

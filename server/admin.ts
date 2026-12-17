@@ -27,7 +27,6 @@ const RATING_IDS: ReadonlyArray<'q1' | 'q2' | 'q7'> = ['q1', 'q2', 'q7'];
 export interface AdminUserRow {
   id: string;
   name: string;
-  email: string;
   createdAt: string;
   gamesPlayed: number;
   wins: number;
@@ -41,7 +40,6 @@ export interface AdminUserRow {
 export interface AdminSurveyAnswer {
   userId: string;
   name: string;
-  email: string;
   value: number | string;
   completedAt: number;
 }
@@ -89,7 +87,7 @@ export function getAdminOverview(db: DatabaseSync): AdminOverview {
   const users = (
     db
       .prepare(
-        `SELECT u.id AS id, u.name AS name, u.email AS email, u.createdAt AS createdAt,
+        `SELECT u.id AS id, u.name AS name, u.createdAt AS createdAt,
                 COALESCE(s.games_played, 0) AS gamesPlayed, COALESCE(s.wins, 0) AS wins,
                 COALESCE(s.damage_dealt, 0) AS damageDealt, COALESCE(s.damage_blocked, 0) AS damageBlocked,
                 a.version AS avatarVersion,
@@ -104,7 +102,6 @@ export function getAdminOverview(db: DatabaseSync): AdminOverview {
       .all(BOT_USER_ID) as Array<{
       id: string;
       name: string;
-      email: string;
       createdAt: string;
       gamesPlayed: number;
       wins: number;
@@ -116,7 +113,6 @@ export function getAdminOverview(db: DatabaseSync): AdminOverview {
   ).map(row => ({
     id: row.id,
     name: row.name,
-    email: row.email,
     createdAt: row.createdAt,
     gamesPlayed: row.gamesPlayed,
     wins: row.wins,
@@ -129,7 +125,7 @@ export function getAdminOverview(db: DatabaseSync): AdminOverview {
 
   const surveyRows = db
     .prepare(
-      `SELECT s.user_id AS userId, u.name AS name, u.email AS email, s.completed_at AS completedAt,
+      `SELECT s.user_id AS userId, u.name AS name, s.completed_at AS completedAt,
               s.q1, s.q2, s.q3, s.q4, s.q5, s.q6, s.q7, s.q8, s.q9
        FROM user_survey s
        JOIN user u ON u.id = s.user_id
@@ -139,7 +135,6 @@ export function getAdminOverview(db: DatabaseSync): AdminOverview {
     .all() as Array<{
     userId: string;
     name: string;
-    email: string;
     completedAt: number;
     q1: number | null;
     q2: number | null;
@@ -179,7 +174,6 @@ export function getAdminOverview(db: DatabaseSync): AdminOverview {
         return {
           userId: row.userId,
           name: row.name,
-          email: row.email,
           value,
           completedAt: row.completedAt,
         };

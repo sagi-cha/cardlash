@@ -712,6 +712,18 @@ function ProfileTab({
   const [message, setMessage] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
+  const [nameValue, setNameValue] = useState(user?.name ?? '');
+  const [emailValue, setEmailValue] = useState(user?.email ?? '');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [fieldBusy, setFieldBusy] = useState<null | 'name' | 'email' | 'password'>(null);
+
+  useEffect(() => {
+    setNameValue(user?.name ?? '');
+  }, [user?.name]);
+  useEffect(() => {
+    setEmailValue(user?.email ?? '');
+  }, [user?.email]);
 
   if (!user) {
     return (
@@ -804,6 +816,87 @@ function ProfileTab({
     }
   };
 
+  const saveName = async (e: FormEvent) => {
+    e.preventDefault();
+    if (fieldBusy) return;
+    const name = nameValue.trim();
+    if (!name) {
+      setMessage('Display name cannot be empty.');
+      return;
+    }
+    setFieldBusy('name');
+    setMessage(null);
+    try {
+      const result = await authClient.updateUser({ name });
+      if (result.error) {
+        setMessage(result.error.message ?? 'Could not update display name.');
+        return;
+      }
+      setMessage('Display name updated.');
+      onAuthChanged();
+    } catch {
+      setMessage('Could not update display name.');
+    } finally {
+      setFieldBusy(null);
+    }
+  };
+
+  const saveEmail = async (e: FormEvent) => {
+    e.preventDefault();
+    if (fieldBusy) return;
+    const newEmail = emailValue.trim();
+    if (!newEmail || newEmail.toLowerCase() === (user?.email ?? '').toLowerCase()) {
+      setMessage('Enter a new email address.');
+      return;
+    }
+    setFieldBusy('email');
+    setMessage(null);
+    try {
+      const result = await authClient.changeEmail({ newEmail });
+      if (result.error) {
+        setMessage(result.error.message ?? 'Could not update email.');
+        return;
+      }
+      const session = await authClient.getSession();
+      if ((session.data?.user?.email ?? '').toLowerCase() === newEmail.toLowerCase()) {
+        setMessage('Email updated.');
+        onAuthChanged();
+      } else {
+        setMessage('That email could not be used.');
+        setEmailValue(user?.email ?? '');
+      }
+    } catch {
+      setMessage('Could not update email.');
+    } finally {
+      setFieldBusy(null);
+    }
+  };
+
+  const savePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (fieldBusy) return;
+    if (newPassword.length < 8) {
+      setMessage('New password must be at least 8 characters.');
+      return;
+    }
+    setFieldBusy('password');
+    setMessage(null);
+    try {
+      const result = await authClient.changePassword({ currentPassword, newPassword });
+      if (result.error) {
+        setMessage(result.error.message ?? 'Could not change password.');
+        return;
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setMessage('Password changed.');
+    } catch {
+      setMessage('Could not change password.');
+    } finally {
+      setFieldBusy(null);
+    }
+  };
+
   const stats = me?.stats ?? { gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 };
   const winRate = stats.gamesPlayed > 0 ? Math.round((stats.wins / stats.gamesPlayed) * 100) : 0;
 
@@ -831,6 +924,74 @@ function ProfileTab({
         <div className="stat-card"><span>Win rate</span><b>{winRate}%</b></div>
         <div className="stat-card"><span>Damage dealt</span><b>{stats.damageDealt}</b></div>
         <div className="stat-card"><span>Damage blocked</span><b>{stats.damageBlocked}</b></div>
+      </div>
+
+      <div className="profile-account">
+        <h3 className="profile-account__title">Account settings</h3>
+        <form className="profile-form" onSubmit={e => void saveName(e)}>
+          <label className="lobby__label" htmlFor="profileName">Display name</label>
+          <div className="profile-form__row">
+            <input
+              id="profileName"
+              className="lobby__input"
+              type="text"
+              value={nameValue}
+              maxLength={MAX_NAME_LENGTH}
+              disabled={fieldBusy !== null}
+              onChange={e => setNameValue(e.target.value)}
+            />
+            <button className="gold-btn" type="submit" disabled={fieldBusy !== null}>
+              {fieldBusy === 'name' ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </form>
+
+        <form className="profile-form" onSubmit={e => void saveEmail(e)}>
+          <label className="lobby__label" htmlFor="profileEmail">Email</label>
+          <div className="profile-form__row">
+            <input
+              id="profileEmail"
+              className="lobby__input"
+              type="email"
+              value={emailValue}
+              autoComplete="email"
+              disabled={fieldBusy !== null}
+              onChange={e => setEmailValue(e.target.value)}
+            />
+            <button className="gold-btn" type="submit" disabled={fieldBusy !== null}>
+              {fieldBusy === 'email' ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </form>
+
+        <form className="profile-form" onSubmit={e => void savePassword(e)}>
+          <label className="lobby__label" htmlFor="profileCurrentPassword">Change password</label>
+          <div className="profile-form__row">
+            <input
+              id="profileCurrentPassword"
+              className="lobby__input"
+              type="password"
+              placeholder="Current password"
+              autoComplete="current-password"
+              value={currentPassword}
+              disabled={fieldBusy !== null}
+              onChange={e => setCurrentPassword(e.target.value)}
+            />
+            <input
+              className="lobby__input"
+              type="password"
+              placeholder="New password (min 8)"
+              autoComplete="new-password"
+              minLength={8}
+              value={newPassword}
+              disabled={fieldBusy !== null}
+              onChange={e => setNewPassword(e.target.value)}
+            />
+            <button className="gold-btn" type="submit" disabled={fieldBusy !== null}>
+              {fieldBusy === 'password' ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </form>
       </div>
 
       <div className="profile-account">

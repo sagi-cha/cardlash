@@ -97,7 +97,7 @@ npm run survey:export
 docker compose exec cardlash node scripts/export-survey.mjs
 ```
 
-Prints all stored survey responses as JSON (including user name/email and question answers).
+Prints all stored survey responses as JSON (including user name and question answers).
 
 ### Legal details
 
