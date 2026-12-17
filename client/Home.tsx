@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 
 import { CARDS, CARD_IDS, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ChangelogEntry } from '../shared/changelog';
+import type { BotDifficulty } from '../shared/protocol';
 import type { CardType } from '../shared/types';
 import { AdminPanel } from './AdminPanel';
 import { authClient } from './auth';
@@ -77,7 +78,7 @@ interface HomeProps {
   onJoin: () => void;
   onQueueJoin: () => void;
   onQueueLeave: () => void;
-  onPlayBot: () => void;
+  onPlayBot: (difficulty: BotDifficulty) => void;
   onAuthChanged: () => void;
   onOpenLegal: (page: LegalPageId) => void;
   onOpenCookieSettings: () => void;
@@ -309,7 +310,7 @@ interface PlayTabProps {
   onJoin: () => void;
   onQueueJoin: () => void;
   onQueueLeave: () => void;
-  onPlayBot: () => void;
+  onPlayBot: (difficulty: BotDifficulty) => void;
   onAuthChanged: () => void;
 }
 
@@ -370,8 +371,11 @@ function PlayTab({
               <button className="gold-btn" type="button" disabled={!connected} onClick={onQueueJoin}>
                 Find match
               </button>
-              <button className="ghost-btn" type="button" disabled={!connected} onClick={onPlayBot}>
-                Play vs bot
+              <button className="ghost-btn" type="button" disabled={!connected} onClick={() => onPlayBot('easy')}>
+                Play easy bot
+              </button>
+              <button className="ghost-btn" type="button" disabled={!connected} onClick={() => onPlayBot('hard')}>
+                Play hard bot
               </button>
             </div>
           )

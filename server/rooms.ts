@@ -3,10 +3,10 @@ import { WebSocket, type RawData } from 'ws';
 import { MAX_NAME_LENGTH, RECONNECT_GRACE_MS, ROOM_CODE_LENGTH, TURN_TIME_MS } from '../shared/cards';
 import { applyAction, createMatch } from '../shared/engine';
 import { redactEventsFor, toSnapshot } from '../shared/view';
-import type { ClientMessage, ErrorCode, ServerMessage } from '../shared/protocol';
+import type { BotDifficulty, ClientMessage, ErrorCode, ServerMessage } from '../shared/protocol';
 import type { GameEvent, GameState, PlayerIndex } from '../shared/types';
 import { accumulateEvents, type MatchRecord, type MatchStats } from './stats';
-import { BOT_NAME, BOT_USER_ID, botPlan } from './bot';
+import { botPlan, botProfile } from './bot';
 
 export interface RoomManagerOptions {
   /** Turn timer length in ms (default 30s). */
@@ -79,6 +79,8 @@ interface Room {
   paused: boolean;
   /** Turn time left (ms) when paused, null when not paused or no timer. */
   pausedRemainingMs: number | null;
+  /** Difficulty for a bot match, null for human-only rooms. */
+  botDifficulty: BotDifficulty | null;
   createdAt: number;
   /** Per-seat damage totals for the current match. */
   stats: [MatchStats, MatchStats];
@@ -145,7 +147,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'queueLeave':
       return { type: 'queueLeave' };
     case 'playBot':
-      return { type: 'playBot' };
+      if (parsed.difficulty == null) return { type: 'playBot' };
+      if (parsed.difficulty === 'easy' || parsed.difficulty === 'hard') {
+        return { type: 'playBot', difficulty: parsed.difficulty };
+      }
+      return null;
     case 'pauseBot':
       return { type: 'pauseBot' };
     case 'resumeBot':
@@ -294,7 +300,7 @@ export class RoomManager {
         this.onQueueLeave(conn);
         return;
       case 'playBot':
-        this.onPlayBot(conn);
+        this.onPlayBot(conn, msg.difficulty ?? 'hard');
         return;
       case 'pauseBot':
         this.onPauseBot(conn);
@@ -362,6 +368,7 @@ export class RoomManager {
       botTimer: null,
       paused: false,
       pausedRemainingMs: null,
+      botDifficulty: null,
       createdAt: Date.now(),
       stats: [
         { damageDealt: 0, damageBlocked: 0 },
@@ -530,6 +537,7 @@ export class RoomManager {
       botTimer: null,
       paused: false,
       pausedRemainingMs: null,
+      botDifficulty: null,
       createdAt: Date.now(),
       stats: [
         { damageDealt: 0, damageBlocked: 0 },
@@ -553,7 +561,7 @@ export class RoomManager {
     }
   }
 
-  private onPlayBot(conn: Conn): void {
+  private onPlayBot(conn: Conn, difficulty: BotDifficulty): void {
     if (!conn.userId) {
       this.sendError(conn, 'NOT_AUTHENTICATED', 'Sign in to play the bot.');
       return;
@@ -569,6 +577,7 @@ export class RoomManager {
     if (this.removeFromQueue(conn)) this.broadcastQueueState();
 
     const name = conn.userName || 'Player';
+    const bot = botProfile(difficulty);
     const code = this.makeCode();
     const humanSeat: Seat = {
       token: randomUUID(),
@@ -581,8 +590,8 @@ export class RoomManager {
     };
     const botSeat: Seat = {
       token: randomUUID(),
-      name: BOT_NAME,
-      userId: BOT_USER_ID,
+      name: bot.name,
+      userId: bot.userId,
       avatarUrl: null,
       conn: null,
       disconnectTimer: null,
@@ -602,6 +611,7 @@ export class RoomManager {
       botTimer: null,
       paused: false,
       pausedRemainingMs: null,
+      botDifficulty: difficulty,
       createdAt: Date.now(),
       stats: [
         { damageDealt: 0, damageBlocked: 0 },
@@ -887,9 +897,10 @@ export class RoomManager {
     const state = room.state;
     if (state.status !== 'playing') return;
 
+    const difficulty = room.botDifficulty ?? 'hard';
     if (state.planning) {
       if (state.ready[seatIndex]) return;
-      const planned = botPlan(state, seatIndex);
+      const planned = botPlan(state, seatIndex, difficulty);
       let next = planned.state;
       const events = [...planned.events];
       const ready = applyAction(next, { type: 'endTurn', side: seatIndex });
@@ -902,7 +913,7 @@ export class RoomManager {
     }
 
     if (state.active !== seatIndex) return;
-    const planned = botPlan(state, seatIndex);
+    const planned = botPlan(state, seatIndex, difficulty);
     let next = planned.state;
     const events = [...planned.events];
     const ended = applyAction(next, { type: 'endTurn', side: seatIndex });

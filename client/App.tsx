@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ROOM_CODE_LENGTH } from '../shared/cards';
 import type { LegalConfig } from '../shared/legal';
-import type { ClientMessage, ServerMessage } from '../shared/protocol';
+import type { BotDifficulty, ClientMessage, ServerMessage } from '../shared/protocol';
 import type { GameEvent, GameSnapshot } from '../shared/types';
 import { createArenaDom, type ArenaDom } from './arenaDom';
 import { authClient } from './auth';
@@ -299,13 +299,13 @@ export function App() {
     send({ type: 'queueLeave' });
   };
 
-  const handlePlayBot = () => {
+  const handlePlayBot = (difficulty: BotDifficulty) => {
     if (!userRef.current) {
       setError('Sign in to play the bot.');
       return;
     }
     setError(null);
-    send({ type: 'playBot' });
+    send({ type: 'playBot', difficulty });
   };
 
   const handlePauseBot = () => {
