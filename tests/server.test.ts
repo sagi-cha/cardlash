@@ -942,36 +942,44 @@ describe('HTTP server', () => {
     expect(badType.status).toBe(400);
   });
 
-  it('lists card ideas and records one vote per voter', async () => {
+  it('lists card ideas and records one vote per signed-in voter', async () => {
     const harness = await startServer();
     const cookie = await signUpAndGetCookie(harness);
-    const post = (path: string, body: unknown, withAuth = false) =>
+    const secondCookie = await signUpAndGetCookie(harness);
+    const post = (path: string, body: unknown, authCookie?: string) =>
       fetch(`${harness.httpUrl}${path}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...(withAuth ? { cookie } : {}) },
+        headers: { 'content-type': 'application/json', ...(authCookie ? { cookie: authCookie } : {}) },
         body: JSON.stringify(body),
       });
 
-    const created = await post('/api/card-ideas', { functionality: 'Deal 6 damage.', name: 'Test' }, true);
+    const created = await post('/api/card-ideas', { functionality: 'Deal 6 damage.', name: 'Test' }, cookie);
     const { id } = (await created.json()) as { id: number };
 
-    const up = await post(`/api/card-ideas/${id}/vote`, { value: 1, voter: 'guest-token-1' });
+    const anon = await post(`/api/card-ideas/${id}/vote`, { value: 1 });
+    expect(anon.status).toBe(401);
+
+    const up = await post(`/api/card-ideas/${id}/vote`, { value: 1 }, cookie);
     expect(up.status).toBe(200);
     expect(await up.json()).toMatchObject({ ok: true, score: 1, myVote: 1 });
 
     // Same voter changing to downvote replaces the previous vote.
-    const down = await post(`/api/card-ideas/${id}/vote`, { value: -1, voter: 'guest-token-1' });
+    const down = await post(`/api/card-ideas/${id}/vote`, { value: -1 }, cookie);
     expect(await down.json()).toMatchObject({ ok: true, score: -1, myVote: -1 });
 
     // A second voter adds to the score.
-    const other = await post(`/api/card-ideas/${id}/vote`, { value: 1, voter: 'guest-token-2' });
+    const other = await post(`/api/card-ideas/${id}/vote`, { value: 1 }, secondCookie);
     expect(await other.json()).toMatchObject({ ok: true, score: 0, myVote: 1 });
 
-    const list = await fetch(`${harness.httpUrl}/api/card-ideas?voter=guest-token-1`);
+    const list = await fetch(`${harness.httpUrl}/api/card-ideas`, { headers: { cookie } });
     const data = (await list.json()) as { ideas: Array<{ id: number; score: number; myVote: number }> };
     expect(data.ideas[0]).toMatchObject({ id, score: 0, myVote: -1 });
 
-    const bad = await post(`/api/card-ideas/${id}/vote`, { value: 5, voter: 'guest-token-1' });
+    const anonList = await fetch(`${harness.httpUrl}/api/card-ideas`);
+    const anonData = (await anonList.json()) as { ideas: Array<{ id: number; score: number; myVote: number }> };
+    expect(anonData.ideas[0]).toMatchObject({ id, score: 0, myVote: 0 });
+
+    const bad = await post(`/api/card-ideas/${id}/vote`, { value: 5 }, cookie);
     expect(bad.status).toBe(400);
   });
 

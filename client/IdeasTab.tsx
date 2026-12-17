@@ -41,18 +41,6 @@ interface Idea {
   authorName: string | null;
 }
 
-function voterId(): string {
-  try {
-    const existing = localStorage.getItem('cardlash.voterId');
-    if (existing) return existing;
-    const created = crypto.randomUUID();
-    localStorage.setItem('cardlash.voterId', created);
-    return created;
-  } catch {
-    return 'anonymous';
-  }
-}
-
 function FittedText({ text }: { text: string }) {
   const ref = useRef<HTMLSpanElement | null>(null);
 
@@ -498,11 +486,10 @@ export function IdeasTab({ isAdmin, signedIn }: { isAdmin: boolean; signedIn: bo
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
-  const voter = useRef(voterId());
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/card-ideas?voter=${encodeURIComponent(voter.current)}`);
+      const res = await fetch('/api/card-ideas');
       if (!res.ok) throw new Error('load failed');
       const data = (await res.json()) as { ideas: Idea[] };
       setIdeas(data.ideas);
@@ -522,7 +509,7 @@ export function IdeasTab({ isAdmin, signedIn }: { isAdmin: boolean; signedIn: bo
       const res = await fetch(`/api/card-ideas/${idea.id}/vote`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ value: next, voter: voter.current }),
+        body: JSON.stringify({ value: next }),
       });
       if (!res.ok) throw new Error('vote failed');
       const data = (await res.json()) as { score: number; myVote: number };
@@ -581,7 +568,7 @@ export function IdeasTab({ isAdmin, signedIn }: { isAdmin: boolean; signedIn: bo
             <h2 className="home-panel__title">Community card ideas</h2>
             <p className="home-panel__sub">
               Vote on ideas you want to see in Cardlash, or pitch your own.
-              {!signedIn && ' Sign in from the Play tab to submit an idea.'}
+              {!signedIn && ' Sign in from the Play tab to vote and submit ideas.'}
             </p>
           </div>
           <button
@@ -621,6 +608,8 @@ export function IdeasTab({ isAdmin, signedIn }: { isAdmin: boolean; signedIn: bo
                   type="button"
                   aria-label="Upvote"
                   aria-pressed={idea.myVote === 1}
+                  disabled={!signedIn}
+                  title={signedIn ? undefined : 'Sign in to vote'}
                   onClick={() => void vote(idea, 1)}
                 >
                   ▲
@@ -631,6 +620,8 @@ export function IdeasTab({ isAdmin, signedIn }: { isAdmin: boolean; signedIn: bo
                   type="button"
                   aria-label="Downvote"
                   aria-pressed={idea.myVote === -1}
+                  disabled={!signedIn}
+                  title={signedIn ? undefined : 'Sign in to vote'}
                   onClick={() => void vote(idea, -1)}
                 >
                   ▼
