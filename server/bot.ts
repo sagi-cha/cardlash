@@ -49,9 +49,12 @@ function scoreState(state: GameState, side: PlayerIndex): number {
   const foe = state.players[side === 0 ? 1 : 0];
   const myWards = me.wards.reduce((sum, ward) => sum + ward.hp, 0);
   const foeWards = foe.wards.reduce((sum, ward) => sum + ward.hp, 0);
-  const myDebuffs = me.asides.filter(a => a.kind === 'poisonTarget' || a.kind === 'curseTarget').length;
-  const foeDebuffs = foe.asides.filter(a => a.kind === 'poisonTarget' || a.kind === 'curseTarget').length;
-  const myBuffs = me.asides.filter(a => a.kind === 'healSelf' || a.kind === 'strengthSelf' || a.kind === 'thornsSelf').length;
+  const myDebuffs = me.asides.filter(a => a.kind === 'poisonTarget' || a.kind === 'curseTarget' || a.kind === 'weakHolder').length;
+  const foeDebuffs = foe.asides.filter(a => a.kind === 'poisonTarget' || a.kind === 'curseTarget' || a.kind === 'weakHolder').length;
+  const myBuffs = me.asides.filter(a =>
+    a.kind === 'healSelf' || a.kind === 'strengthSelf' || a.kind === 'thornsSelf' ||
+    a.kind === 'energySelf' || a.kind === 'wardSelf' || a.kind === 'vulnTarget' || a.kind === 'bombTarget'
+  ).length;
 
   return (
     (MAX_HP - foe.hp) * 1.0 +
@@ -67,6 +70,10 @@ function scoreState(state: GameState, side: PlayerIndex): number {
     me.energy * 1.5 +
     me.bonusEnergy * 1.0 +
     me.hand.length * 0.3 +
+    me.nextAttackBonus * 0.7 +
+    me.bloodPact * 1.2 +
+    me.bulwark * 1.0 +
+    me.ironSkin * 1.0 +
     myBuffs * 0.4 -
     myDebuffs * 0.5 +
     foeDebuffs * 0.5

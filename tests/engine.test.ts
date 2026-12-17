@@ -124,25 +124,24 @@ function assertInvariants(state: GameState) {
       ...p.discard,
       ...p.wards.map(w => ({ uid: w.uid, cardId: w.cardId })),
     ];
-    // Every original deck card must still exist exactly once. Mirror Ward
-    // copies add extra instances (fresh uids), so total may exceed DECK_SIZE;
-    // crafted states swap in h*/w* uids, so instead of a raw count assert:
-    // no uid is duplicated and no instance is lost relative to the deck,
-    // allowing only mirrorward-copy extras beyond DECK_SIZE.
+    // Every original deck card must still exist exactly once. Copy/generator
+    // cards (Mirror Ward, Echo, Phalanx, Iron Skin, Rampart Rite) can add extra
+    // instances with fresh uids, so total may exceed DECK_SIZE; crafted states
+    // swap in h*/w* uids, so instead of a raw count assert: no uid is duplicated
+    // and no instance is lost relative to the deck, allowing only generated extras.
     const uids = zones.map(c => c.uid);
     expect(new Set(uids).size).toBe(uids.length);
-    const copies = zones.filter(c => c.cardId === 'mirrorward').length;
-    // Originals are DECK_SIZE distinct uids; extras may only be mirror copies
-    // (the mirrorward card itself lives as a ward copy with a fresh uid).
+    const copyCapable = new Set<CardId>(['mirrorward', 'echo', 'phalanx', 'ironskin', 'rampartrite']);
+    const copies = zones.filter(c => copyCapable.has(c.cardId)).length;
     expect(zones.length).toBeLessThanOrEqual(DECK_SIZE + copies);
     expect(zones.length).toBeGreaterThanOrEqual(DECK_SIZE - 26);
     for (const card of zones) expect(CARDS[card.cardId]).toBeDefined();
     expect(p.hp).toBeGreaterThanOrEqual(0);
     expect(p.hp).toBeLessThanOrEqual(p.maxHp);
     expect(p.energy).toBeGreaterThanOrEqual(0);
-    // Temporary energy (Bloodletting reserve, Ember Curse bonus) may exceed
-    // maxEnergy during a turn; it resets at turn start.
-    expect(p.energy).toBeLessThanOrEqual(p.maxEnergy + 2);
+    // Temporary energy (Bloodletting reserve, Ember Curse, Wellspring, Capacitor)
+    // may exceed maxEnergy during a turn; it resets at turn start.
+    expect(p.energy).toBeLessThanOrEqual(p.maxEnergy + 10);
     expect(p.vuln).toBeGreaterThanOrEqual(0);
     expect(p.strength).toBeGreaterThanOrEqual(0);
     expect(p.weak).toBeGreaterThanOrEqual(0);
@@ -535,11 +534,11 @@ describe('turn flow and statuses', () => {
 
   it('shuffles the discard pile into an empty draw pile and emits shuffle before draw', () => {
     // Cycle real end-turns until seat 0's draw pile runs out and its next
-    // turn start must reshuffle the discard (40-card deck: 34 draw + 6 hand,
-    // so reshuffle happens on seat 0's 7th turn start).
+    // turn start must reshuffle the discard (73-card deck: 67 draw + 6 hand,
+    // so reshuffle happens on seat 0's 13th turn start).
     let s = createMatch({ seed: 77, names: ['A', 'B'] });
     let out: ReturnType<typeof endTurn> | null = null;
-    for (let i = 0; i < 20 && s.status === 'playing'; i++) {
+    for (let i = 0; i < 40 && s.status === 'playing'; i++) {
       out = endTurn(s, s.active);
       s = out.state;
       if (out.events.some(e => e.type === 'shuffle' && e.player === 0)) break;
@@ -547,10 +546,10 @@ describe('turn flow and statuses', () => {
     expect(out).not.toBeNull();
     const reshuffle = out!;
     expect(reshuffle.events.map(e => e.type)).toEqual(['handDiscarded', 'turnStart', 'shuffle', 'draw']);
-    expect(reshuffle.events.find(e => e.type === 'shuffle')).toMatchObject({ player: 0, count: 36 });
+    expect(reshuffle.events.find(e => e.type === 'shuffle')).toMatchObject({ player: 0, count: DECK_SIZE - 1 });
     expect(reshuffle.events.find(e => e.type === 'draw')).toMatchObject({ player: 0, count: HAND_SIZE });
     expect(reshuffle.state.players[0].hand).toHaveLength(HAND_SIZE);
-    expect(reshuffle.state.players[0].draw).toHaveLength(34);
+    expect(reshuffle.state.players[0].draw).toHaveLength(DECK_SIZE - HAND_SIZE);
     expect(reshuffle.state.players[0].discard).toEqual([]);
     assertInvariants(reshuffle.state);
   });
@@ -820,13 +819,13 @@ describe('seed search helper sanity', () => {
   });
 });
 
-describe('40-card pool: new mechanics', () => {
-  it('deck has all 30 unique cards plus duplicate attacks and wards', () => {
-    expect(Object.keys(CARDS)).toHaveLength(30);
+describe('expanded card pool: new mechanics', () => {
+  it('deck has all 63 unique cards plus duplicate attacks and wards', () => {
+    expect(Object.keys(CARDS)).toHaveLength(63);
     const s = createMatch({ seed: 42, names: ['A', 'B'] });
     const all = [...s.players[0].hand, ...s.players[0].draw].map(c => c.cardId);
     expect(all).toHaveLength(DECK_SIZE);
-    expect(new Set(all).size).toBe(30);
+    expect(new Set(all).size).toBe(63);
     // Duplicated attack/ward cards make them more likely than single-copy asides.
     const count = (id: CardId) => all.filter(c => c === id).length;
     expect(count('strike')).toBe(3);
@@ -1021,10 +1020,338 @@ describe('40-card pool: new mechanics', () => {
     s.players[0].wards[0]!.maxHp = 6;
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
     expect(out.state.players[0].wards).toHaveLength(2);
+    expect(out.state.players[0].wards[1]).toMatchObject({ hp: 6, maxHp: 6, sourceCardId: 'defend' });
     assertInvariants(out.state);
+
+    const spiked = craft({ p0: ['mirrorward'], p0Wards: [4] });
+    spiked.players[0].wards[0] = { uid: 'sp0', cardId: 'spikedward', hp: 4, maxHp: 4, spike: 4 };
+    const copy = playAndResolve(spiked, 0, spiked.players[0].hand[0]).state.players[0].wards[1]!;
+    expect(copy).toMatchObject({ hp: 4, maxHp: 4, spike: 4, sourceCardId: 'spikedward' });
   });
 });
 
+
+describe('expansion cards', () => {
+  it('Ricochet scales +3 per ward, capped at +9', () => {
+    const one = craft({ p0: ['ricochet'], p0Wards: [5] });
+    expect(playAndResolve(one, 0, one.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 6);
+    const four = craft({ p0: ['ricochet'], p0Wards: [5, 5, 5, 5] });
+    four.players[0].wards.forEach(w => { w.maxHp = 5; });
+    expect(playAndResolve(four, 0, four.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 12);
+  });
+
+  it('Hamstring deals 4 and applies 2 Weak', () => {
+    const s = craft({ p0: ['hamstring'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[1].hp).toBe(MAX_HP - 4);
+    expect(out.state.players[1].weak).toBe(2);
+  });
+
+  it('Opportunist gains +5 against a Weak enemy', () => {
+    const plain = craft({ p0: ['opportunist'] });
+    expect(playAndResolve(plain, 0, plain.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 5);
+    const weak = craft({ p0: ['opportunist'], p1Weak: 1 });
+    expect(playAndResolve(weak, 0, weak.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 10);
+  });
+
+  it('Finisher doubles its 8 damage when the enemy is at 10 HP or less', () => {
+    const high = craft({ p0: ['finisher'], p1Hp: 11 });
+    expect(playAndResolve(high, 0, high.players[0].hand[0]).state.players[1].hp).toBe(3);
+    const low = craft({ p0: ['finisher'], p1Hp: 10 });
+    const out = playAndResolve(low, 0, low.players[0].hand[0]);
+    expect(out.state.players[1].hp).toBe(0);
+    expect(out.state.winner).toBe(0);
+  });
+
+  it('Shield Bash deals oldest ward Block capped at 8 and keeps the ward', () => {
+    const s = craft({ p0: ['shieldbash'], p0Wards: [6, 3] });
+    s.players[0].wards.forEach(w => { w.maxHp = 6; });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[1].hp).toBe(MAX_HP - 6);
+    expect(out.state.players[0].wards.map(w => w.hp)).toEqual([6, 3]);
+    const big = craft({ p0: ['shieldbash'], p0Wards: [12] });
+    big.players[0].wards[0]!.maxHp = 12;
+    expect(playAndResolve(big, 0, big.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 8);
+    const none = craft({ p0: ['shieldbash'] });
+    expect(playAndResolve(none, 0, none.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP);
+  });
+
+  it('Barrage hits four times for 3', () => {
+    const s = craft({ p0: ['barrage'] });
+    expect(playAndResolve(s, 0, s.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 12);
+  });
+
+  it('Lifedrinker heals half the HP damage that gets through', () => {
+    const s = craft({ p0: ['lifedrinker'], p0Hp: 50 });
+    expect(playAndResolve(s, 0, s.players[0].hand[0]).state.players[0].hp).toBe(52);
+    const blocked = craft({ p0: ['lifedrinker'], p0Hp: 50, p1Wards: [2] });
+    const out = playAndResolve(blocked, 0, blocked.players[0].hand[0]);
+    expect(out.state.players[1].hp).toBe(MAX_HP - 2);
+    expect(out.state.players[0].hp).toBe(51);
+  });
+
+  it('Gambit deals 12 and costs 4 self HP', () => {
+    const s = craft({ p0: ['gambit'], p0Hp: 50 });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[1].hp).toBe(MAX_HP - 12);
+    expect(out.state.players[0].hp).toBe(46);
+  });
+
+  it('Plague Dart deals 2 and leaves 2 poison for 2 rounds', () => {
+    const s = craft({ p0: ['plaguedart'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    // 2 hit + 2 poison at p1 turn start
+    expect(out.state.players[1].hp).toBe(MAX_HP - 4);
+    const poison = out.state.players[1].asides.find(a => a.kind === 'poisonTarget');
+    expect(poison).toMatchObject({ amount: 2, roundsLeft: 1 });
+  });
+
+  it('Wrecking Ball deals double damage to wards', () => {
+    const s = craft({ p0: ['wreckingball'], p1Wards: [10] });
+    s.players[1].wards[0]!.maxHp = 10;
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    // 6 damage strips 12 Block: 10 from the ward, 1 left over to HP.
+    expect(out.state.players[1].wards).toHaveLength(0);
+    expect(out.state.players[1].hp).toBe(MAX_HP - 1);
+  });
+
+  it('Riposte deals +4 when the enemy damaged you last round', () => {
+    const plain = craft({ p0: ['riposte'] });
+    expect(playAndResolve(plain, 0, plain.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 3);
+    const provoked = craft({ p0: ['riposte'] });
+    provoked.players[1].dealtDamageLastTurn = true;
+    expect(playAndResolve(provoked, 0, provoked.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 7);
+  });
+
+  it('Hemorrhage deals 3 and curses for 4 over 3 rounds', () => {
+    const s = craft({ p0: ['hemorrhage'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    // 3 hit + 4 curse tick at p1 turn start
+    expect(out.state.players[1].hp).toBe(MAX_HP - 7);
+    const curse = out.state.players[1].asides.find(a => a.kind === 'curseTarget');
+    expect(curse).toMatchObject({ amount: 4, roundsLeft: 2 });
+  });
+
+  it('Phalanx leaves two 4 Block wards', () => {
+    const s = craft({ p0: ['phalanx'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].wards.map(w => w.hp)).toEqual([4, 4]);
+    expect(out.state.players[0].discard).toEqual([]);
+  });
+
+  it('Fortify Line scales with existing wards up to 9', () => {
+    const s = craft({ p0: ['fortifyline'], p0Wards: [5, 5] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].wards[2]).toMatchObject({ hp: 7, maxHp: 7 });
+    const many = craft({ p0: ['fortifyline'], p0Wards: [5, 5, 5, 5, 5] });
+    many.players[0].wards.forEach(w => { w.maxHp = 5; });
+    const out2 = playAndResolve(many, 0, many.players[0].hand[0]);
+    expect(out2.state.players[0].wards[5]).toMatchObject({ hp: 9, maxHp: 9 });
+  });
+
+  it('Reinforce adds +4 Block to the oldest ward', () => {
+    const s = craft({ p0: ['reinforce'], p0Wards: [6, 3] });
+    s.players[0].wards[0]!.maxHp = 6;
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].wards[0]).toMatchObject({ hp: 10, maxHp: 10 });
+    expect(out.state.players[0].wards[1]).toMatchObject({ hp: 3, maxHp: 5 });
+  });
+
+  it('Cleanse costs 3, removes Weak and Vulnerable, and leaves a 3 Block ward', () => {
+    expect(CARDS.cleanse.cost).toBe(3);
+    const s = craft({ p0: ['cleanse'], p0Weak: 2, p0Vuln: 2, p0Energy: 3 });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].weak).toBe(0);
+    expect(out.state.players[0].vuln).toBe(0);
+    expect(out.state.players[0].wards[0]).toMatchObject({ hp: 3 });
+  });
+
+  it('Siphon Ward shatters the newest enemy ward and heals 3', () => {
+    const s = craft({ p0: ['siphonward'], p0Hp: 40, p1Wards: [5, 8] });
+    s.players[1].wards[0]!.maxHp = 5;
+    s.players[1].wards[1]!.maxHp = 8;
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[1].wards.map(w => w.hp)).toEqual([5]);
+    expect(out.state.players[0].hp).toBe(43);
+  });
+
+  it('Spiked Ward damages the attacker when shattered and in combat', () => {
+    const s = craft({ p0: ['spikedward'] });
+    const placed = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    expect(placed.players[0].wards[0]).toMatchObject({ hp: 4, spike: 4 });
+    placed.players[1].hand = [{ uid: 'atk1', cardId: 'strike' }];
+    placed.players[1].energy = 1;
+    const out = playAndResolve(placed, 1, placed.players[1].hand[0]);
+    expect(out.state.players[0].wards).toHaveLength(0);
+    expect(out.state.players[0].hp).toBe(MAX_HP - 2);
+    expect(out.state.players[1].hp).toBe(MAX_HP - 4);
+    // Siphon Ward also triggers the spike on the shatterer.
+    const s2 = craft({ p0: ['siphonward'], p0Hp: 40, p1Wards: [3] });
+    s2.players[1].wards[0]!.maxHp = 3;
+    s2.players[1].wards[0]!.spike = 4;
+    const out2 = playAndResolve(s2, 0, s2.players[0].hand[0]);
+    expect(out2.state.players[0].hp).toBe(39);
+  });
+
+  it('Capacitor banks 3 bonus energy for next turn', () => {
+    const s = craft({ p0: ['capacitor'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].bonusEnergy).toBe(3);
+    const next = endTurn(out.state, 1).state;
+    expect(next.players[0].energy).toBe(MAX_ENERGY + 3);
+    expect(next.players[0].bonusEnergy).toBe(0);
+  });
+
+  it('Blood Pact drains 2 HP and grants 1 Strength every turn', () => {
+    const s = craft({ p0: ['bloodpact'], p0Hp: 60 });
+    let state = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    state = endTurn(state, 1).state;
+    expect(state.players[0].hp).toBe(58);
+    expect(state.players[0].strength).toBe(1);
+    state = endTurn(state, 0).state;
+    state = endTurn(state, 1).state;
+    expect(state.players[0].hp).toBe(56);
+    expect(state.players[0].strength).toBe(2);
+  });
+
+  it('Bulwark Doctrine adds +1 Block to every ward you leave', () => {
+    const s = craft({ p0: ['bulwarkdoctrine', 'defend'], p0Energy: 3 });
+    const doctrine = s.players[0].hand.find(c => c.cardId === 'bulwarkdoctrine')!;
+    const defend = s.players[0].hand.find(c => c.cardId === 'defend')!;
+    let state = place(s, 0, doctrine).state;
+    state = place(state, 0, defend).state;
+    const out = endTurn(state, 0);
+    expect(out.state.players[0].bulwark).toBe(1);
+    expect(out.state.players[0].wards[0]).toMatchObject({ hp: 6, maxHp: 6 });
+  });
+
+  it('Glass Cannon grants +4 Strength and 3 turns of Vulnerable', () => {
+    const s = craft({ p0: ['glasscannon'] });
+    const out = playAndResolve(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].strength).toBe(4);
+    expect(out.state.players[0].vuln).toBe(2); // applied 3, one ticked at end of own turn
+  });
+
+  it('Iron Skin leaves a 2 Block ward at turn start', () => {
+    const s = craft({ p0: ['ironskin'] });
+    let state = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    expect(state.players[0].ironSkin).toBe(1);
+    state = endTurn(state, 1).state;
+    expect(state.players[0].wards).toHaveLength(1);
+    expect(state.players[0].wards[0]).toMatchObject({ hp: 2, cardId: 'ironskin' });
+  });
+
+  it('Wellspring grants +1 Energy at turn start for 2 rounds including the last tick', () => {
+    const s = craft({ p0: ['wellspring'] });
+    let state = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    state = endTurn(state, 1).state;
+    expect(state.players[0].energy).toBe(MAX_ENERGY + 1);
+    expect(state.players[0].asides.find(a => a.kind === 'energySelf')?.roundsLeft).toBe(1);
+    state = endTurn(state, 0).state;
+    state = endTurn(state, 1).state;
+    expect(state.players[0].energy).toBe(MAX_ENERGY + 1);
+    expect(state.players[0].asides.some(a => a.kind === 'energySelf')).toBe(false);
+  });
+
+  it('Lingering Fog applies Weak at the enemy turn start for 3 rounds', () => {
+    const s = craft({ p0: ['lingeringfog'] });
+    let state = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    // p1's turn already started and the fog ticked once
+    expect(state.players[1].weak).toBe(1);
+    expect(state.players[1].asides.find(a => a.kind === 'weakHolder')?.roundsLeft).toBe(2);
+    for (let i = 0; i < 2; i++) {
+      state = endTurn(state, 1).state;
+      expect(state.players[1].weak).toBe(0); // weak ticks off at end of p1's turn
+      state = endTurn(state, 0).state;
+      expect(state.players[1].weak).toBe(1);
+    }
+    expect(state.players[1].asides.some(a => a.kind === 'weakHolder')).toBe(false);
+  });
+
+  it('Hunter\'s Mark applies Vulnerable at your turn start for 2 rounds', () => {
+    expect(CARDS.huntersmark.cost).toBe(1);
+    const s = craft({ p0: ['huntersmark'] });
+    let state = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    expect(state.players[0].asides.find(a => a.kind === 'vulnTarget')).toMatchObject({ amount: 1, roundsLeft: 2 });
+    state = endTurn(state, 1).state;
+    expect(state.players[1].vuln).toBe(1);
+    expect(state.players[0].asides.find(a => a.kind === 'vulnTarget')?.roundsLeft).toBe(1);
+    state = endTurn(state, 0).state;
+    state = endTurn(state, 1).state;
+    expect(state.players[1].vuln).toBe(1);
+    expect(state.players[0].asides.some(a => a.kind === 'vulnTarget')).toBe(false);
+  });
+
+  it('Rampart Rite leaves a 3 Block ward at turn start for 2 rounds', () => {
+    const s = craft({ p0: ['rampartrite'] });
+    let state = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    state = endTurn(state, 1).state;
+    expect(state.players[0].wards.map(w => w.hp)).toEqual([3]);
+    state = endTurn(state, 0).state;
+    state = endTurn(state, 1).state;
+    expect(state.players[0].wards.map(w => w.hp)).toEqual([3, 3]);
+    expect(state.players[0].asides.some(a => a.kind === 'wardSelf')).toBe(false);
+  });
+
+  it('Shared Pyre deals 2 to the enemy and 2 direct to you at turn start', () => {
+    const s = craft({ p0: ['sharedpyre'], p0Hp: 70, p1Hp: 70, p0Wards: [5] });
+    s.players[0].wards[0]!.maxHp = 5;
+    let state = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    state = endTurn(state, 1).state;
+    expect(state.players[1].hp).toBe(68);
+    expect(state.players[0].hp).toBe(68); // self damage bypasses own ward
+    expect(state.players[0].wards[0]).toMatchObject({ hp: 5 });
+  });
+
+  it('Time Bomb deals 15 damage to the enemy after 3 rounds', () => {
+    const s = craft({ p0: ['timebomb'] });
+    let state = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    // three p0 turn starts
+    for (let i = 0; i < 2; i++) {
+      state = endTurn(state, 1).state;
+      expect(state.players[1].hp).toBe(MAX_HP);
+      state = endTurn(state, 0).state;
+    }
+    state = endTurn(state, 1).state;
+    expect(state.players[1].hp).toBe(MAX_HP - 15);
+    expect(state.players[0].asides.some(a => a.kind === 'bombTarget')).toBe(false);
+  });
+
+  it('Adrenaline loses 2 HP and draws 2 cards as an instant', () => {
+    const s = craft({ p0: ['adrenaline'], p0Hp: 50 });
+    const out = place(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].hp).toBe(48);
+    expect(out.state.players[0].hand).toHaveLength(2);
+    expect(out.state.players[0].queued).toHaveLength(0);
+  });
+
+  it('Flash Ward leaves a 2 Block ward and draws a card as an instant', () => {
+    const s = craft({ p0: ['flashward'] });
+    const out = place(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[0].wards[0]).toMatchObject({ hp: 2 });
+    expect(out.state.players[0].hand).toHaveLength(1);
+    expect(out.state.players[0].queued).toHaveLength(0);
+  });
+
+  it('Taunt applies 1 Vulnerable and draws a card as an instant', () => {
+    const s = craft({ p0: ['taunt'] });
+    const out = place(s, 0, s.players[0].hand[0]);
+    expect(out.state.players[1].vuln).toBe(1);
+    expect(out.state.players[0].hand).toHaveLength(1);
+  });
+
+  it('Focus boosts only the next attack this turn by +3', () => {
+    const s = craft({ p0: ['focus', 'strike', 'strike'], p0Energy: 2 });
+    const [focus, strikeA, strikeB] = s.players[0].hand;
+    let state = place(s, 0, focus!).state;
+    expect(state.players[0].nextAttackBonus).toBe(3);
+    state = place(state, 0, strikeA!).state;
+    state = place(state, 0, strikeB!).state;
+    const out = endTurn(state, 0);
+    // 6+3 then 6
+    expect(out.state.players[1].hp).toBe(MAX_HP - 15);
+  });
+});
 
 describe('match-long hand discards (mulligans)', () => {
   it('discards any number of selected hand cards, redraws that many, and spends one of two match discards', () => {

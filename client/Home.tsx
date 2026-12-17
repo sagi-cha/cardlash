@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 
-import { CARDS, CARD_IDS, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
+import { CARDS, CARD_IDS, DECK_SIZE, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ChangelogEntry } from '../shared/changelog';
 import type { BotDifficulty } from '../shared/protocol';
 import type { CardType } from '../shared/types';
@@ -568,9 +568,9 @@ function CardsTab() {
       <section className="home-panel">
         <h2 className="home-panel__title">Card library</h2>
         <p className="home-panel__sub">
-          Every duel uses the same 40-card deck: one copy of each of the 30 unique cards below, plus extra copies of
-          Strike, Sunder, Cleave, Flurry, Defend, Bulwark, Barricade and Hearthfire. Attacks and wards therefore show up
-          more often than asides and powers.
+          Every duel uses the same {DECK_SIZE}-card deck: one copy of each of the {CARD_IDS.length} unique cards below,
+          plus extra copies of Strike, Sunder, Cleave, Flurry, Defend, Bulwark, Barricade and Hearthfire. Attacks and
+          wards therefore show up more often than asides and powers.
         </p>
         <div className="cards-lib__rules">
           <span><b>Energy</b> refills to 4 each turn; bonus energy stacks above the cap.</span>

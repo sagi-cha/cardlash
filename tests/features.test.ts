@@ -429,7 +429,9 @@ describe('stats and leaderboards', () => {
   });
 
   it('records damage dealt and blocked from a real match', async () => {
-    const h = await startServer(12345);
+    // Seed 707 opens seat 0 with Strike + Bulwark and seat 1 with Hearthfire,
+    // and redraws Sunder for seat 0 on turn 2.
+    const h = await startServer(707);
     const alice = await signUp(h, 'alice@example.com', 'Alice');
     const bob = await signUp(h, 'bob@example.com', 'Bob');
     const a = await WsClient.connect(h.wsUrl, alice.cookie);

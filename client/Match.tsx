@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefCallback } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type RefCallback } from 'react';
 import { CARDS, wardTotal } from '../shared/cards';
-import { asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat } from '../shared/view';
+import { asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat, queuedAsideSourceCardId } from '../shared/view';
 import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
 import { buildCardEl } from './cardDom';
@@ -128,11 +128,15 @@ function PlayerHudBlock({
         </div>
         <div className="hud-stats">
           <div className="char-name">{view.name}</div>
-          {(weak > 0 || vuln > 0 || strength > 0) && (
+          {(weak > 0 || vuln > 0 || strength > 0 || view.nextAttackBonus > 0 || view.bloodPact > 0 || view.bulwark > 0 || view.ironSkin > 0) && (
             <div className="char-status" aria-label="Status effects">
               {weak > 0 && <span className="status-chip status-chip--weak" title="Weak: attacks deal half damage">{weak} Weak</span>}
               {vuln > 0 && <span className="status-chip status-chip--vuln" title="Vulnerable: attacks deal 150% damage">{vuln} Vulnerable</span>}
               {strength > 0 && <span className="status-chip status-chip--str" title="Strength: bonus attack damage">+{strength} Str</span>}
+              {view.nextAttackBonus > 0 && <span className="status-chip status-chip--str" title="Next attack this turn deals bonus damage">+{view.nextAttackBonus} Next Atk</span>}
+              {view.bloodPact > 0 && <span className="status-chip status-chip--vuln" title="Blood Pact: lose 2 HP and gain 1 Strength at turn start">Blood Pact</span>}
+              {view.bulwark > 0 && <span className="status-chip status-chip--str" title="Bulwark Doctrine: wards you leave gain bonus Block">Bulwark +{view.bulwark}</span>}
+              {view.ironSkin > 0 && <span className="status-chip status-chip--str" title="Iron Skin: leave a ward at turn start">Iron Skin</span>}
             </div>
           )}
           <div className="hp-row">
@@ -303,6 +307,12 @@ export function Match({
     };
   }, []);
   const [targetPreviewUid, setTargetPreviewUid] = useState<string | null>(null);
+  const [inspectRect, setInspectRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [wardDuplicate, setWardDuplicate] = useState<{
+    cardId: CardId;
+    pillValue: number;
+    rect: { x: number; y: number; w: number; h: number };
+  } | null>(null);
   const [discardMode, setDiscardMode] = useState(false);
   const [selectedDiscardUids, setSelectedDiscardUids] = useState<string[]>([]);
   const toggleEnlarged = (uid: string) =>
@@ -322,9 +332,21 @@ export function Match({
 
   // Cards physically lying in each side column: resolved asides only (public, face-up).
   // Queued cards, including wards and asides, wait in the middle queue row until End Turn.
-  type SideItem = { uid: string; cardId: CardId; amount: number; rounds: number };
-  const foeSideItems: SideItem[] = foeView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft }));
-  const selfSideItems: SideItem[] = myView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft }));
+  type SideItem = { uid: string; cardId: CardId; amount: number; rounds: number; sourceCardId?: CardId };
+  const foeSideItems: SideItem[] = foeView.asides.map(a => ({
+    uid: a.uid,
+    cardId: a.cardId,
+    amount: a.amount,
+    rounds: a.roundsLeft,
+    ...(a.sourceCardId ? { sourceCardId: a.sourceCardId } : {}),
+  }));
+  const selfSideItems: SideItem[] = myView.asides.map(a => ({
+    uid: a.uid,
+    cardId: a.cardId,
+    amount: a.amount,
+    rounds: a.roundsLeft,
+    ...(a.sourceCardId ? { sourceCardId: a.sourceCardId } : {}),
+  }));
   const setPeeking = (uid: string, on: boolean) =>
     setEnlargedUid(prev => {
       if (on) return prev === uid ? prev : uid;
@@ -376,10 +398,11 @@ export function Match({
   const forecast = !over && !planning && myView.queued.length > 0 ? forecastQueue(snapshot) : null;
 
   /** Ward/aside uids the inspected card will affect at its position in the queue. */
+  type DuplicateInfo = { cardId: CardId; pillValue?: number };
   type TargetPreview =
-    | { kind: 'wards'; uids: string[]; text: string }
-    | { kind: 'aside'; side: 'self' | 'foe'; uids: string[]; text: string }
-    | { kind: 'none'; text: string };
+    | { kind: 'wards'; uids: string[]; text: string; duplicate?: DuplicateInfo }
+    | { kind: 'aside'; side: 'self' | 'foe'; uids: string[]; text: string; duplicate?: DuplicateInfo }
+    | { kind: 'none'; text: string; duplicate?: DuplicateInfo };
 
   const targetPreviewFor = (cardId: CardId, queueIndex: number | null): TargetPreview | null => {
     const queue = queueIndex == null ? [...myView.queued, { uid: '__hand__', cardId }] : myView.queued;
@@ -398,7 +421,40 @@ export function Match({
       }
       case 'mirrorward': {
         const ward = selfNow[selfNow.length - 1];
-        return { kind: 'wards', uids: ward ? [ward.uid] : [], text: ward ? `Will duplicate your newest ward: ${CARDS[ward.cardId].name} (${ward.hp} Block).` : `No ward to duplicate.` };
+        return {
+          kind: 'wards',
+          uids: ward ? [ward.uid] : [],
+          text: ward ? `Will duplicate your newest ward: ${CARDS[ward.cardId].name} (${ward.hp} Block).` : `No ward to duplicate.`,
+          ...(ward ? { duplicate: { cardId: ward.cardId, pillValue: ward.hp } } : {}),
+        };
+      }
+      case 'shieldbash': {
+        const ward = selfNow[0];
+        return {
+          kind: 'wards',
+          uids: ward ? [ward.uid] : [],
+          text: ward
+            ? `Will deal damage equal to your oldest ward: ${CARDS[ward.cardId].name} (${ward.hp} Block, capped at 8).`
+            : `No ward: Shield Bash deals 0 damage.`,
+        };
+      }
+      case 'reinforce': {
+        const ward = selfNow[0];
+        return {
+          kind: 'wards',
+          uids: ward ? [ward.uid] : [],
+          text: ward ? `Will add +4 Block to your oldest ward: ${CARDS[ward.cardId].name} (${ward.hp} Block).` : `No ward to reinforce.`,
+        };
+      }
+      case 'siphonward': {
+        const ward = foeNow[foeNow.length - 1];
+        return {
+          kind: 'wards',
+          uids: ward ? [ward.uid] : [],
+          text: ward
+            ? `Will shatter ${foeView.name}'s newest ward: ${CARDS[ward.cardId].name} (${ward.hp} Block) and heal 3 HP.`
+            : `No enemy ward to shatter; will heal 3 HP.`,
+        };
       }
       case 'cleave': {
         const ward = foeNow[0];
@@ -412,11 +468,18 @@ export function Match({
       case 'embercurse':
       case 'thornbond':
       case 'warbanner':
+      case 'wellspring':
+      case 'lingeringfog':
+      case 'huntersmark':
+      case 'rampartrite':
+      case 'sharedpyre':
+      case 'timebomb':
       case 'echo': {
         const effect = queuedAsideEffect(queue, index, myView.lastAside);
         if (!effect) return { kind: 'none', text: `Echo has no previous aside effect to repeat.` };
         const side: 'self' | 'foe' = effect.onTarget ? 'foe' : 'self';
         const who = effect.onTarget ? foeView.name : 'you';
+        const sourceId = cardId === 'echo' ? queuedAsideSourceCardId(queue, index, myView.lastAside) : null;
         const uids = cardId === 'echo'
           ? [
               ...(effect.onTarget ? foeView.asides : myView.asides).filter(a => a.kind === effect.kind).map(a => a.uid),
@@ -428,7 +491,13 @@ export function Match({
                 .map(({ c }) => c.uid),
             ]
           : [];
-        return { kind: 'aside', side, uids, text: `${cardId === 'echo' ? 'Echo repeats ' : ''}${asideKindLabel(effect.kind)} will be placed beside ${who} (${effect.amount} for ${effect.rounds} rounds).` };
+        return {
+          kind: 'aside',
+          side,
+          uids,
+          text: `${cardId === 'echo' ? 'Echo repeats ' : ''}${asideKindLabel(effect.kind)} will be placed beside ${who} (${effect.amount} for ${effect.rounds} rounds).`,
+          ...(cardId === 'echo' && sourceId ? { duplicate: { cardId: sourceId, pillValue: effect.amount } } : {}),
+        };
       }
       default:
         return null;
@@ -446,12 +515,62 @@ export function Match({
 
   const targetWardUids = new Set((activeTargetPreview?.kind === 'wards' ? activeTargetPreview.uids : []));
   const targetAsideUids = new Set((activeTargetPreview?.kind === 'aside' ? activeTargetPreview.uids : []));
+  const inspectAt = (el: Element | null) => {
+    const stage = dom.stage;
+    setInspectRect(stage && el ? rectInStage(stage, el) : null);
+  };
   const handTargetProps = (uid: string) => ({
-    onPointerEnter: () => setTargetPreviewUid(uid),
-    onPointerLeave: () => setTargetPreviewUid(prev => (prev === uid ? null : prev)),
-    onFocus: () => setTargetPreviewUid(uid),
-    onBlur: () => setTargetPreviewUid(prev => (prev === uid ? null : prev)),
+    onPointerEnter: (event: ReactPointerEvent<HTMLDivElement>) => {
+      setTargetPreviewUid(uid);
+      inspectAt(event.currentTarget);
+    },
+    onPointerLeave: () => {
+      setTargetPreviewUid(prev => (prev === uid ? null : prev));
+      setInspectRect(null);
+    },
+    onFocus: (event: ReactFocusEvent<HTMLDivElement>) => {
+      setTargetPreviewUid(uid);
+      inspectAt(event.currentTarget);
+    },
+    onBlur: () => {
+      setTargetPreviewUid(prev => (prev === uid ? null : prev));
+      setInspectRect(null);
+    },
   });
+  const activeDuplicate = activeTargetPreview?.duplicate ?? null;
+  const duplicatePanelPos = (rect: { x: number; y: number; w: number; h: number }) => {
+    const panelW = 156;
+    const panelH = 244;
+    const placeRight = rect.x + rect.w + 14 + panelW <= 1590;
+    const left = placeRight ? rect.x + rect.w + 14 : Math.max(8, rect.x - panelW - 14);
+    const top = Math.max(8, Math.min(900 - panelH - 8, rect.y - 8));
+    return { left, top };
+  };
+  const duplicatePanel: { cardId: CardId; pillValue?: number; pos: { left: number; top: number } } | null =
+    activeDuplicate && inspectRect
+      ? { ...activeDuplicate, pos: duplicatePanelPos(inspectRect) }
+      : wardDuplicate
+        ? {
+            cardId: wardDuplicate.cardId,
+            pillValue: wardDuplicate.pillValue,
+            pos: duplicatePanelPos(wardDuplicate.rect),
+          }
+        : null;
+  const wardDupProps = (w: { sourceCardId?: CardId; hp: number }) => {
+    const sourceCardId = w.sourceCardId;
+    if (!sourceCardId) return {};
+    const show = (el: Element | null) => {
+      const stage = dom.stage;
+      if (!stage || !el) return;
+      setWardDuplicate({ cardId: sourceCardId, pillValue: w.hp, rect: rectInStage(stage, el) });
+    };
+    return {
+      onPointerEnter: (event: ReactPointerEvent<HTMLDivElement>) => show(event.currentTarget),
+      onPointerLeave: () => setWardDuplicate(null),
+      onFocus: (event: ReactFocusEvent<HTMLDivElement>) => show(event.currentTarget),
+      onBlur: () => setWardDuplicate(null),
+    };
+  };
 
   const discardSelected = selectedDiscardUids.filter(uid => myView.hand.some(c => c.uid === uid));
   const canDiscard = canAct && myView.mulligansLeft > 0 && !!onMulligan;
@@ -486,6 +605,7 @@ export function Match({
       const sourceEl = event.currentTarget;
       const startPt = pointerToStage(stage, event.clientX, event.clientY);
       const srcRect = rectInStage(stage, sourceEl);
+      setInspectRect(srcRect);
       let clone: HTMLDivElement | null = null;
       let moved = false;
 
@@ -513,6 +633,7 @@ export function Match({
         clone?.remove();
         sourceEl.style.opacity = '';
         setTargetPreviewUid(prev => (prev === uid ? null : prev));
+        setInspectRect(null);
         if (!moved) return; // plain click handles placement/unplace via onClick
         suppressClickRef.current = true;
         // Clear after the click event that follows this pointerup so a later click is not swallowed.
@@ -616,6 +737,8 @@ export function Match({
       setDiscardMode(false);
       setSelectedDiscardUids([]);
       setTargetPreviewUid(null);
+      setInspectRect(null);
+      setWardDuplicate(null);
     }
   }, [myTurn]);
 
@@ -908,6 +1031,7 @@ export function Match({
                       cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
                       label={`${CARDS[w.cardId].name} ward, ${w.hp} block — click to enlarge${targetWardUids.has(w.uid) ? '; targeted by inspected card' : ''}`}
                       onClick={() => toggleEnlarged(w.uid)}
+                      {...wardDupProps(w)}
                     />
                   ))}
                 </div>
@@ -1001,6 +1125,20 @@ export function Match({
                   />
                 </div>
               )}
+              {peekItem?.sourceCardId && (
+                <div
+                  className={`duplicate-peek duplicate-peek--aside-${peekItem.side}`}
+                  role="status"
+                >
+                  <div className="duplicate-peek__label">Duplicating:</div>
+                  <CardView
+                    cardId={peekItem.sourceCardId}
+                    className="duplicate-peek__card"
+                    pillValue={peekItem.amount}
+                    label={`Duplicating ${CARDS[peekItem.sourceCardId].name}`}
+                  />
+                </div>
+              )}
               <div className="zone zone--self">
                 <div className="row" ref={setRef<'selfWards'>('selfWards')}>
                   {myView.wards.map(w => (
@@ -1013,6 +1151,7 @@ export function Match({
                       cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
                       label={`${CARDS[w.cardId].name} ward, ${w.hp} block — click to enlarge`}
                       onClick={() => toggleEnlarged(w.uid)}
+                      {...wardDupProps(w)}
                     />
                   ))}
                 </div>
@@ -1168,6 +1307,22 @@ export function Match({
           {activeTargetPreview && (
             <div className={`target-banner target-banner--${activeTargetPreview.kind}`} role="status">
               {activeTargetPreview.text}
+            </div>
+          )}
+
+          {duplicatePanel && (
+            <div
+              className="duplicate-peek duplicate-peek--floating"
+              style={{ left: `${duplicatePanel.pos.left}px`, top: `${duplicatePanel.pos.top}px` }}
+              role="status"
+            >
+              <div className="duplicate-peek__label">Duplicating:</div>
+              <CardView
+                cardId={duplicatePanel.cardId}
+                className="duplicate-peek__card"
+                pillValue={duplicatePanel.pillValue}
+                label={`Duplicating ${CARDS[duplicatePanel.cardId].name}`}
+              />
             </div>
           )}
 

@@ -16,7 +16,7 @@ resolves against exactly one HP + block pool.
 | Stack         | Vite + React + TypeScript client. `ws` server.                                                  |
 | Rules engine  | Pure, deterministic, no DOM/Node APIs. Lives in `shared/`, imported by the server.              |
 | RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
-| Deck          | Fixed 40-card deck: one of each unique card (30-card pool) plus duplicates of key attacks/wards. Deckbuilding is v2. |
+| Deck          | Fixed 73-card deck: one of each unique card (63-card pool) plus duplicates of key attacks/wards. Deckbuilding is v2. |
 | Art           | Card art is CSS/SVG only (no image assets); profile pictures are user-uploaded WebP avatars.    |
 | Auth          | Better Auth (email + password) with SQLite (`node:sqlite`), httpOnly session cookies, rate limiting and CSRF/origin checks. Guests can still play private room-code duels. Emails are used for sign-in and account management; you see and can change your own in the profile, admins see them in the Users and Reports tabs, and emails are never shown to other players or in survey exports. |
 | Persistence   | SQLite in `DATA_DIR` (`cardlash.db`): Better Auth tables plus `user_stats`, `user_avatar`, `user_survey`, `user_admin`, `app_meta`, `card_ideas`, `card_idea_votes` and `bug_reports`. Auth secret is generated into `DATA_DIR/auth-secret` unless `BETTER_AUTH_SECRET` is set. |
@@ -55,7 +55,7 @@ mockups/   standalone style explorations — not shipped
 
 ## Locked v1 rules (implemented in `shared/` + `server/`)
 
-- 80 HP, 4 energy, hand size 6, 40-card deck (one of each unique card plus duplicate attacks/wards);
+- 80 HP, 4 energy, hand size 6, 73-card deck (one of each of the 63 unique cards plus duplicate attacks/wards);
   both players draw an opening hand of 5, seat 0 (host) acts first. At turn start the active player's hand is
   topped up to 6 (so seat 1 draws nothing on their first turn), energy refills, and their wards persist until destroyed.
 - **Queued resolution (phase 2):** during your turn you place cards onto the mat queue (energy paid at placement;
