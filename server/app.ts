@@ -11,7 +11,7 @@ import { WebSocketServer } from 'ws';
 import { createAuth, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
 import { clearAvatar, ensureAdmin, getAdminOverview, isAdmin } from './admin';
-import { BOT_USER_ID, ensureBotUser } from './bot';
+import { ensureBotUser, isBotUserId } from './bot';
 import { openDatabase } from './db';
 import { deleteCardIdea, isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
 import { getLegalConfig } from './legal';
@@ -428,7 +428,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 400, { error: 'Bad request' });
           return true;
         }
-        if (userId === BOT_USER_ID) {
+        if (isBotUserId(userId)) {
           sendJson(res, 404, { error: 'User not found' });
           return true;
         }
@@ -451,8 +451,8 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 400, { error: 'Bad request' });
           return true;
         }
-        if (userId === BOT_USER_ID) {
-          sendJson(res, 400, { error: 'Cannot delete the bot.' });
+        if (isBotUserId(userId)) {
+          sendJson(res, 400, { error: 'Cannot delete a bot account.' });
           return true;
         }
         if (userId === session.user.id) {

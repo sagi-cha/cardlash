@@ -4,7 +4,7 @@ import { WebSocket } from 'ws';
 import sharp from 'sharp';
 
 import { createAppServer, type CardlashServer } from '../server/app';
-import { BOT_NAME, botPlan } from '../server/bot';
+import { BOT_EASY_NAME, BOT_NAME, botPlan } from '../server/bot';
 import { accumulateEvents, recordMatch } from '../server/stats';
 import { createMatch } from '../shared/engine';
 import pkg from '../package.json';
@@ -802,6 +802,33 @@ describe('bot matches', () => {
     expect(planned.state.players[1].queued.map(c => c.cardId)).toEqual(['strike']);
   });
 
+  it('easy bot uses a deterministic random affordable order without lookahead', () => {
+    const makeState = (foeHp: number) => {
+      const s = createMatch({ seed: 77, names: ['Human', 'Easy Bot'] });
+      s.players[0].hp = foeHp;
+      s.players[1].hand = [
+        { uid: 'e1', cardId: 'strike' },
+        { uid: 'e2', cardId: 'defend' },
+      ];
+      s.players[1].energy = 1;
+      s.active = 1;
+      return s;
+    };
+    const queuedIds = (state: ReturnType<typeof makeState>, difficulty: 'easy' | 'hard') =>
+      botPlan(state, 1, difficulty).state.players[1].queued.map(c => c.cardId);
+
+    const easyLowFoe = queuedIds(makeState(1), 'easy');
+    const easyHighFoe = queuedIds(makeState(80), 'easy');
+    expect(easyLowFoe).toEqual(easyHighFoe);
+    expect(easyLowFoe).toHaveLength(1);
+    expect(queuedIds(makeState(1), 'easy')).toEqual(easyLowFoe);
+
+    // The greedy hard bot scores the board: a fatal Strike into a 1 HP foe is
+    // worth less to it than a ward, while against a healthy foe it attacks.
+    expect(queuedIds(makeState(1), 'hard')).toEqual(['defend']);
+    expect(queuedIds(makeState(80), 'hard')).toEqual(['strike']);
+  });
+
   it('plays a bot match, records stats and puts the bot on the leaderboard', async () => {
     const h = await startServer(12345, 0);
     const account = await signUp(h, 'botplayer@example.com', 'Bot Player');
@@ -841,6 +868,72 @@ describe('bot matches', () => {
 
     const stats = (await (await fetch(`${h.httpUrl}/api/instance-stats`)).json()) as { registered: number };
     expect(stats.registered).toBe(1); // the bot is not a registered player
+  });
+
+  it('routes easy bot to its own identity and excludes both bots from users and counts', async () => {
+    const h = await startServer(12345, 0);
+    const account = await signUp(h, 'easyplayer@example.com', 'Easy Player');
+    const client = await WsClient.connect(h.wsUrl, account.cookie);
+    client.send({ type: 'playBot', difficulty: 'easy' });
+
+    await client.waitFor(isSession);
+    const initial = await client.waitFor(isUpdate);
+    expect(initial.snapshot.players[0].isBot).toBe(false);
+    expect(initial.snapshot.players[1]).toMatchObject({ name: BOT_EASY_NAME, isBot: true });
+    const botReady = await client.waitFor(isUpdateWhere(s => s.ready[1]));
+    expect(botReady.snapshot.ready[1]).toBe(true);
+
+    client.send({ type: 'surrender' });
+    const over = await client.waitFor(isUpdateWhere(s => s.status === 'over'));
+    expect(over.snapshot.winner).toBe(1);
+
+    const lb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins`)).json()) as {
+      entries: Array<{ name: string; wins: number; gamesPlayed: number }>;
+    };
+    expect(lb.entries.find(e => e.name === BOT_EASY_NAME)).toMatchObject({
+      name: BOT_EASY_NAME,
+      wins: 1,
+      gamesPlayed: 1,
+    });
+    expect(lb.entries.some(e => e.name === BOT_NAME)).toBe(false);
+
+    const stats = (await (await fetch(`${h.httpUrl}/api/instance-stats`)).json()) as { registered: number };
+    expect(stats.registered).toBe(1);
+
+    const me = (await (await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: account.cookie } })).json()) as {
+      isAdmin: boolean;
+    };
+    expect(me.isAdmin).toBe(true); // neither bot steals first-account admin promotion
+    const overview = (await (
+      await fetch(`${h.httpUrl}/api/admin/overview`, { headers: { cookie: account.cookie } })
+    ).json()) as {
+      stats: { registeredUsers: number };
+      users: Array<{ name: string }>;
+    };
+    expect(overview.stats.registeredUsers).toBe(1);
+    expect(overview.users.map(u => u.name)).toEqual(['Easy Player']);
+
+    // Both bot accounts remain protected from admin clear/delete actions.
+    for (const botId of ['bot-cardlash', 'bot-cardlash-easy']) {
+      const clear = await fetch(`${h.httpUrl}/api/admin/users/${botId}/clear-avatar`, {
+        method: 'POST',
+        headers: { cookie: account.cookie, origin: h.httpUrl },
+      });
+      expect(clear.status).toBe(404);
+      const del = await fetch(`${h.httpUrl}/api/admin/users/${botId}`, {
+        method: 'DELETE',
+        headers: { cookie: account.cookie, origin: h.httpUrl },
+      });
+      expect(del.status).toBe(400);
+    }
+  });
+
+  it('rejects an unknown bot difficulty', async () => {
+    const h = await startServer();
+    const client = await WsClient.connect(h.wsUrl);
+    client.send({ type: 'playBot', difficulty: 'medium' });
+    const err = await client.waitFor(isError);
+    expect(err.code).toBe('INVALID_MESSAGE');
   });
 
   it('pauses a bot match: freezes timers and bot, rejects actions, resumes', async () => {
@@ -957,7 +1050,7 @@ describe('admin panel', () => {
       'Needs polish',
     ]);
     expect(overview.users).toHaveLength(2);
-    expect(overview.users.some(u => u.name === BOT_NAME)).toBe(false);
+    expect(overview.users.some(u => u.name === BOT_NAME || u.name === BOT_EASY_NAME)).toBe(false);
     expect(overview.users.find(u => u.id === first.user.id)?.isAdmin).toBe(true);
     expect(overview.users.find(u => u.id === second.user.id)?.isAdmin).toBe(false);
 

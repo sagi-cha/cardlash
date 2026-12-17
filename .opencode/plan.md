@@ -30,7 +30,7 @@ Tasks (approved 2026-12-17):
 - [x] Step 4 — instant HP updates
 - [x] Step 5 — persistent ward/aside visibility
 - [x] Step 6 — bot pause
-- [ ] Step 7 — easy bot
+- [x] Step 7 — easy bot
 - [ ] Step 8 — bug reports
 - [ ] Step 9 — admin sub-tabs
 - [ ] Step 10 — verify + docs

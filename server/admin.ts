@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import { BOT_USER_ID } from './bot';
+import { BOT_EASY_USER_ID, BOT_USER_ID } from './bot';
 import { getUserCount } from './stats';
 
 export type SurveyQuestionId = 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'q9';
@@ -66,8 +66,8 @@ export function ensureAdmin(db: DatabaseSync): void {
   const existing = db.prepare('SELECT COUNT(*) AS n FROM user_admin').get() as { n: number };
   if (existing.n > 0) return;
   const first = db
-    .prepare('SELECT id FROM user WHERE id != ? ORDER BY createdAt ASC, id ASC LIMIT 1')
-    .get(BOT_USER_ID) as { id: string } | undefined;
+    .prepare('SELECT id FROM user WHERE id != ? AND id != ? ORDER BY createdAt ASC, id ASC LIMIT 1')
+    .get(BOT_USER_ID, BOT_EASY_USER_ID) as { id: string } | undefined;
   if (!first) return;
   db.prepare('INSERT OR IGNORE INTO user_admin (user_id, created_at) VALUES (?, ?)').run(first.id, Date.now());
 }
@@ -96,10 +96,10 @@ export function getAdminOverview(db: DatabaseSync): AdminOverview {
          LEFT JOIN user_stats s ON s.user_id = u.id
          LEFT JOIN user_avatar a ON a.user_id = u.id
          LEFT JOIN user_admin ad ON ad.user_id = u.id
-         WHERE u.id != ?
+         WHERE u.id != ? AND u.id != ?
          ORDER BY u.createdAt ASC, u.id ASC`,
       )
-      .all(BOT_USER_ID) as Array<{
+      .all(BOT_USER_ID, BOT_EASY_USER_ID) as Array<{
       id: string;
       name: string;
       createdAt: string;

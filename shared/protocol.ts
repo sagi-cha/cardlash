@@ -2,6 +2,8 @@ import type { GameEvent, GameSnapshot, PlayerIndex } from './types';
 
 /** WebSocket message protocol shared by browser client and server. */
 
+export type BotDifficulty = 'easy' | 'hard';
+
 export type ClientMessage =
   | { type: 'createRoom'; name: string }
   | { type: 'joinRoom'; code: string; name: string; token?: string }
@@ -15,7 +17,7 @@ export type ClientMessage =
   | { type: 'rematch' }
   | { type: 'queueJoin' }
   | { type: 'queueLeave' }
-  | { type: 'playBot' }
+  | { type: 'playBot'; difficulty?: BotDifficulty }
   | { type: 'pauseBot' }
   | { type: 'resumeBot' };
 

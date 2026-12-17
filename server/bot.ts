@@ -2,18 +2,46 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { CARDS, MAX_HP } from '../shared/cards';
 import { applyAction, previewQueueResolution } from '../shared/engine';
+import type { BotDifficulty } from '../shared/protocol';
+import { shuffleWithRng } from '../shared/rng';
 import type { GameEvent, GameState, PlayerIndex } from '../shared/types';
 
 export const BOT_USER_ID = 'bot-cardlash';
 export const BOT_NAME = 'Cardlash Bot';
+export const BOT_EASY_USER_ID = 'bot-cardlash-easy';
+export const BOT_EASY_NAME = 'Cardlash Easy Bot';
 
-/** Create the bot's user row once auth tables exist. */
+export interface BotProfile {
+  userId: string;
+  name: string;
+  email: string;
+}
+
+export const BOT_PROFILES: Record<BotDifficulty, BotProfile> = {
+  hard: { userId: BOT_USER_ID, name: BOT_NAME, email: 'bot@cardlash.invalid' },
+  easy: { userId: BOT_EASY_USER_ID, name: BOT_EASY_NAME, email: 'bot-easy@cardlash.invalid' },
+};
+
+const BOT_USER_IDS: readonly string[] = [BOT_USER_ID, BOT_EASY_USER_ID];
+
+export function isBotUserId(userId: string): boolean {
+  return BOT_USER_IDS.includes(userId);
+}
+
+export function botProfile(difficulty: BotDifficulty): BotProfile {
+  return BOT_PROFILES[difficulty];
+}
+
+/** Create both bot user rows once auth tables exist. */
 export function ensureBotUser(db: DatabaseSync): void {
   const now = new Date().toISOString();
-  db.prepare(
+  const insert = db.prepare(
     `INSERT OR IGNORE INTO user (id, name, email, emailVerified, image, createdAt, updatedAt)
      VALUES (?, ?, ?, 1, NULL, ?, ?)`,
-  ).run(BOT_USER_ID, BOT_NAME, 'bot@cardlash.invalid', now, now);
+  );
+  for (const profile of Object.values(BOT_PROFILES)) {
+    insert.run(profile.userId, profile.name, profile.email, now, now);
+  }
 }
 
 function scoreState(state: GameState, side: PlayerIndex): number {
@@ -46,11 +74,40 @@ function scoreState(state: GameState, side: PlayerIndex): number {
 }
 
 /**
- * Greedy one-step bot: repeatedly play the affordable card whose simulated
- * queue resolution gives the best board score. Stops when no card improves
- * the score or the opponent is already dead in the preview.
+ * Easy bot: deterministic seeded-random hand order with no scoring or
+ * lookahead. It places cards in that order while it can afford them, so it
+ * often wastes energy or plays into a worse line than the greedy hard bot.
  */
-export function botPlan(state: GameState, side: PlayerIndex): { state: GameState; events: GameEvent[] } {
+function easyBotPlan(state: GameState, side: PlayerIndex): { state: GameState; events: GameEvent[] } {
+  let current = state;
+  const events: GameEvent[] = [];
+  const seed =
+    (state.rngState ^ Math.imul(state.turn, 0x9e3779b1) ^ Math.imul(side + 1, 0x85ebca6b)) >>> 0;
+  const order = shuffleWithRng(state.players[side].hand, seed).items;
+  for (const card of order) {
+    if (current.status !== 'playing') break;
+    if (CARDS[card.cardId].cost > current.players[side].energy) continue;
+    const res = applyAction(current, { type: 'placeCard', side, cardUid: card.uid });
+    if (!res.ok) continue;
+    current = res.state;
+    events.push(...res.events);
+  }
+  return { state: current, events };
+}
+
+/**
+ * Greedy one-step bot (hard): repeatedly play the affordable card whose
+ * simulated queue resolution gives the best board score. Stops when no card
+ * improves the score or the opponent is already dead in the preview.
+ * The easy difficulty instead uses a deterministic random affordable order.
+ */
+export function botPlan(
+  state: GameState,
+  side: PlayerIndex,
+  difficulty: BotDifficulty = 'hard',
+): { state: GameState; events: GameEvent[] } {
+  if (difficulty === 'easy') return easyBotPlan(state, side);
+
   let current = state;
   const events: GameEvent[] = [];
 

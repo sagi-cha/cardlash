@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import type { GameEvent } from '../shared/types';
 
-import { BOT_USER_ID } from './bot';
+import { BOT_EASY_USER_ID, BOT_USER_ID } from './bot';
 
 export interface MatchStats {
   damageDealt: number;
@@ -154,7 +154,9 @@ export function saveAvatar(db: DatabaseSync, userId: string, data: Uint8Array): 
 }
 
 export function getUserCount(db: DatabaseSync): number {
-  const row = db.prepare('SELECT COUNT(*) AS n FROM user WHERE id != ?').get(BOT_USER_ID) as { n: number };
+  const row = db
+    .prepare('SELECT COUNT(*) AS n FROM user WHERE id != ? AND id != ?')
+    .get(BOT_USER_ID, BOT_EASY_USER_ID) as { n: number };
   return row.n;
 }
 
