@@ -18,6 +18,14 @@ import { getLegalConfig } from './legal';
 import { getMeta } from './meta';
 import { RoomManager, type RoomManagerOptions } from './rooms';
 import {
+  createBugReport,
+  isBugReportStatus,
+  listAllBugReports,
+  listUserBugReports,
+  parseBugReport,
+  updateBugReportStatus,
+} from './reports';
+import {
   avatarUrlFor,
   getAvatar,
   getLeaderboard,
@@ -389,7 +397,12 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       return true;
     }
 
-    if (pathname === '/api/admin/overview' || pathname.startsWith('/api/admin/users/')) {
+    if (
+      pathname === '/api/admin/overview' ||
+      pathname === '/api/admin/bug-reports' ||
+      pathname.startsWith('/api/admin/bug-reports/') ||
+      pathname.startsWith('/api/admin/users/')
+    ) {
       ensureAdmin(db);
       const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
       if (!session?.user) {
@@ -406,6 +419,49 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           return true;
         }
         sendJson(res, 200, getAdminOverview(db));
+        return true;
+      }
+      if (pathname === '/api/admin/bug-reports') {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        sendJson(res, 200, { reports: listAllBugReports(db) });
+        return true;
+      }
+      const reportStatusMatch = pathname.match(/^\/api\/admin\/bug-reports\/(\d+)\/status$/);
+      if (reportStatusMatch) {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        let raw: unknown;
+        try {
+          const body = await readBody(req, 16 * 1024);
+          raw = JSON.parse(body.toString('utf8')) as unknown;
+        } catch {
+          sendJson(res, 400, { error: 'Invalid status payload.' });
+          return true;
+        }
+        const status = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>).status : undefined;
+        if (!isBugReportStatus(status)) {
+          sendJson(res, 400, { error: 'Invalid status.' });
+          return true;
+        }
+        const result = updateBugReportStatus(db, Number(reportStatusMatch[1]), status);
+        if (!result.ok) {
+          sendJson(res, 404, { error: result.error });
+          return true;
+        }
+        sendJson(res, 200, { ok: true, status });
+        return true;
+      }
+      if (pathname.startsWith('/api/admin/bug-reports/')) {
+        sendJson(res, 404, { error: 'Not found' });
         return true;
       }
 
@@ -681,6 +737,42 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       }
 
       sendJson(res, 404, { error: 'Not found' });
+      return true;
+    }
+
+    if (pathname === '/api/bug-reports') {
+      if (req.method !== 'GET' && req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      if (req.method === 'POST' && !sameOrigin(req)) {
+        sendJson(res, 403, { error: 'Cross-origin request rejected' });
+        return true;
+      }
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session?.user) {
+        sendJson(res, 401, { error: req.method === 'POST' ? 'Sign in to report a bug.' : 'Not signed in' });
+        return true;
+      }
+      if (req.method === 'GET') {
+        sendJson(res, 200, { reports: listUserBugReports(db, session.user.id) });
+        return true;
+      }
+      let raw: unknown;
+      try {
+        const body = await readBody(req, 16 * 1024);
+        raw = JSON.parse(body.toString('utf8')) as unknown;
+      } catch {
+        sendJson(res, 400, { error: 'Invalid bug report.' });
+        return true;
+      }
+      const parsed = parseBugReport(raw);
+      if (!parsed.ok) {
+        sendJson(res, 400, { error: parsed.error });
+        return true;
+      }
+      const id = createBugReport(db, session.user.id, parsed.body);
+      sendJson(res, 200, { ok: true, id });
       return true;
     }
 

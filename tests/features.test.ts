@@ -678,6 +678,13 @@ describe('account data rights', () => {
       body: JSON.stringify({ value: 1 }),
     });
     expect(voteRes.status).toBe(200);
+    const bugRes = await fetch(`${h.httpUrl}/api/bug-reports`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ body: '  Crash when rematching  ' }),
+    });
+    expect(bugRes.status).toBe(200);
+    const { id: bugReportId } = (await bugRes.json()) as { id: number };
 
     const exported = await fetch(`${h.httpUrl}/api/account/export`, { headers: { cookie: account.cookie } });
     expect(exported.status).toBe(200);
@@ -689,6 +696,7 @@ describe('account data rights', () => {
       avatar: string | null;
       cardIdeas: Array<{ id: number; name: string; functionality: string }>;
       cardIdeaVotes: Array<{ ideaId: number; value: number }>;
+      bugReports: Array<{ id: number; body: string; status: string; createdAt: number; updatedAt: number }>;
     };
     expect(data.account).toMatchObject({ email: 'gdpr@example.com', name: 'GDPR User' });
     expect(data.stats).toEqual({ gamesPlayed: 2, wins: 1, damageDealt: 12, damageBlocked: 4 });
@@ -697,6 +705,9 @@ describe('account data rights', () => {
     expect(data.cardIdeas).toHaveLength(1);
     expect(data.cardIdeas[0]).toMatchObject({ name: 'GDPR Strike', functionality: 'Deal 6 damage.' });
     expect(data.cardIdeaVotes).toEqual([{ ideaId, value: 1, createdAt: expect.any(Number) }]);
+    expect(data.bugReports).toEqual([
+      { id: bugReportId, body: 'Crash when rematching', status: 'open', createdAt: expect.any(Number), updatedAt: expect.any(Number) },
+    ]);
 
     const cross = await fetch(`${h.httpUrl}/api/account`, {
       method: 'DELETE',
@@ -720,7 +731,9 @@ describe('account data rights', () => {
     expect(remainingIdeas.n).toBe(0);
     const remainingVotes = h.app.db.prepare('SELECT COUNT(*) AS n FROM card_idea_votes WHERE voter_key = ?').get(`user:${account.user.id}`) as { n: number };
     expect(remainingVotes.n).toBe(0);
-    for (const table of ['user', 'session', 'account', 'user_stats', 'user_avatar', 'user_survey']) {
+    const remainingReports = h.app.db.prepare('SELECT COUNT(*) AS n FROM bug_reports WHERE id = ?').get(bugReportId) as { n: number };
+    expect(remainingReports.n).toBe(0);
+    for (const table of ['user', 'session', 'account', 'user_stats', 'user_avatar', 'user_survey', 'bug_reports']) {
       const column = table === 'user' ? 'id' : table === 'session' || table === 'account' ? 'userId' : 'user_id';
       const row = h.app.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).get(account.user.id) as { n: number };
       expect(row.n).toBe(0);
@@ -728,6 +741,142 @@ describe('account data rights', () => {
 
     const anon = await fetch(`${h.httpUrl}/api/account/export`);
     expect(anon.status).toBe(401);
+  });
+});
+
+describe('bug reports', () => {
+  it('requires sign-in and validates bug report submissions', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'bugreporter@example.com', 'Bug Reporter');
+    const bob = await signUp(h, 'other@example.com', 'Other');
+
+    const anonGet = await fetch(`${h.httpUrl}/api/bug-reports`);
+    expect(anonGet.status).toBe(401);
+    const anonPost = await fetch(`${h.httpUrl}/api/bug-reports`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ body: 'Anonymous bug' }),
+    });
+    expect(anonPost.status).toBe(401);
+
+    const post = (cookie: string, body: unknown, origin = h.httpUrl) =>
+      fetch(`${h.httpUrl}/api/bug-reports`, {
+        method: 'POST',
+        headers: { cookie, 'content-type': 'application/json', origin },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+      });
+
+    expect((await post(alice.cookie, { body: '' })).status).toBe(400);
+    expect((await post(alice.cookie, { body: '   ' })).status).toBe(400);
+    expect((await post(alice.cookie, { body: 'x'.repeat(2001) })).status).toBe(400);
+    expect((await post(alice.cookie, 'not json')).status).toBe(400);
+    expect((await post(alice.cookie, { body: 'Cross origin' }, 'http://evil.example')).status).toBe(403);
+
+    const created = await post(alice.cookie, { body: '  Card stuck on the mat after End Turn.  ' });
+    expect(created.status).toBe(200);
+    const createdBody = (await created.json()) as { ok: boolean; id: number };
+    expect(createdBody.ok).toBe(true);
+    expect(createdBody.id).toBeGreaterThan(0);
+
+    const listAliceRes = await fetch(`${h.httpUrl}/api/bug-reports`, { headers: { cookie: alice.cookie } });
+    expect(listAliceRes.status).toBe(200);
+    const listAlice = (await listAliceRes.json()) as {
+      reports: Array<{ id: number; body: string; status: string; createdAt: number; updatedAt: number }>;
+    };
+    expect(listAlice.reports).toEqual([
+      {
+        id: createdBody.id,
+        body: 'Card stuck on the mat after End Turn.',
+        status: 'open',
+        createdAt: expect.any(Number),
+        updatedAt: expect.any(Number),
+      },
+    ]);
+
+    const listBob = (await (
+      await fetch(`${h.httpUrl}/api/bug-reports`, { headers: { cookie: bob.cookie } })
+    ).json()) as { reports: unknown[] };
+    expect(listBob.reports).toHaveLength(0);
+
+    const methodNotAllowed = await fetch(`${h.httpUrl}/api/bug-reports`, {
+      method: 'DELETE',
+      headers: { cookie: alice.cookie, origin: h.httpUrl },
+    });
+    expect(methodNotAllowed.status).toBe(405);
+  });
+
+  it('lets admins list and update bug report statuses without exposing emails', async () => {
+    const h = await startServer();
+    const admin = await signUp(h, 'admin@example.com', 'Admin');
+    const user = await signUp(h, 'player@example.com', 'Player');
+
+    const created = await fetch(`${h.httpUrl}/api/bug-reports`, {
+      method: 'POST',
+      headers: { cookie: user.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ body: 'Opponent hand stays on screen after rematch.' }),
+    });
+    expect(created.status).toBe(200);
+    const { id } = (await created.json()) as { id: number };
+
+    const anonList = await fetch(`${h.httpUrl}/api/admin/bug-reports`);
+    expect(anonList.status).toBe(401);
+    const userList = await fetch(`${h.httpUrl}/api/admin/bug-reports`, { headers: { cookie: user.cookie } });
+    expect(userList.status).toBe(403);
+
+    const adminListRes = await fetch(`${h.httpUrl}/api/admin/bug-reports`, { headers: { cookie: admin.cookie } });
+    expect(adminListRes.status).toBe(200);
+    const raw = await adminListRes.text();
+    expect(raw).not.toContain('player@example.com');
+    expect(raw).not.toContain('admin@example.com');
+    const adminList = JSON.parse(raw) as {
+      reports: Array<{
+        id: number;
+        authorId: string;
+        authorName: string;
+        body: string;
+        status: string;
+        createdAt: number;
+        updatedAt: number;
+      }>;
+    };
+    expect(adminList.reports).toHaveLength(1);
+    expect(adminList.reports[0]).toMatchObject({
+      id,
+      authorId: user.user.id,
+      authorName: 'Player',
+      body: 'Opponent hand stays on screen after rematch.',
+      status: 'open',
+    });
+    expect('authorEmail' in (adminList.reports[0] as object)).toBe(false);
+
+    const setStatus = (cookie: string | null, body: unknown, origin = h.httpUrl, reportId: number | string = id) =>
+      fetch(`${h.httpUrl}/api/admin/bug-reports/${reportId}/status`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin,
+          ...(cookie ? { cookie } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+
+    expect((await setStatus(null, { status: 'resolved' })).status).toBe(401);
+    expect((await setStatus(user.cookie, { status: 'resolved' })).status).toBe(403);
+    expect((await setStatus(admin.cookie, { status: 'resolved' }, 'http://evil.example')).status).toBe(403);
+    expect((await setStatus(admin.cookie, { status: 'closed' })).status).toBe(400);
+    expect((await setStatus(admin.cookie, { status: 'resolved' }, h.httpUrl, 99999)).status).toBe(404);
+
+    for (const status of ['in_progress', 'planned', 'resolved', 'rejected', 'open']) {
+      const res = await setStatus(admin.cookie, { status });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true, status });
+    }
+    expect((await setStatus(admin.cookie, { status: 'in_progress' })).status).toBe(200);
+
+    const own = (await (
+      await fetch(`${h.httpUrl}/api/bug-reports`, { headers: { cookie: user.cookie } })
+    ).json()) as { reports: Array<{ id: number; status: string }> };
+    expect(own.reports[0]).toMatchObject({ id, status: 'in_progress' });
   });
 });
 
