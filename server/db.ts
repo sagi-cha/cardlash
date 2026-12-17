@@ -79,6 +79,15 @@ export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb
       created_at INTEGER NOT NULL,
       PRIMARY KEY (idea_id, voter_key)
     );
+    CREATE TABLE IF NOT EXISTS bug_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      body TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS bug_reports_user_idx ON bug_reports (user_id);
   `);
 
   const ideaColumns = db.prepare('PRAGMA table_info(card_ideas)').all() as Array<{ name: string }>;

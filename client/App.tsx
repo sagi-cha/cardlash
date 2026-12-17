@@ -6,6 +6,7 @@ import type { BotDifficulty, ClientMessage, ServerMessage } from '../shared/prot
 import type { GameEvent, GameSnapshot } from '../shared/types';
 import { createArenaDom, type ArenaDom } from './arenaDom';
 import { authClient } from './auth';
+import { BugReportLauncher } from './BugReport';
 import { CookieBanner } from './CookieBanner';
 import { buildDemoSnapshot, wantsDemo } from './demoSnapshot';
 import { playAdopted, playEvents } from './effects';
@@ -510,6 +511,7 @@ export function App() {
         </div>
       )}
       <div className="disclaimer">Proof of concept. All assets temporary</div>
+      <BugReportLauncher user={user} />
     </>
   );
 }

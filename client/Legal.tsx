@@ -55,7 +55,7 @@ function Terms({ config }: { config: LegalConfig }) {
         <li>cheat, use exploits, bots, scripts or unauthorised tools;</li>
         <li>harass, threaten or abuse other players;</li>
         <li>upload illegal, offensive or infringing profile pictures;</li>
-        <li>submit illegal, offensive or infringing card ideas, text or icons;</li>
+        <li>submit illegal, offensive or infringing card ideas, text, icons or bug reports;</li>
         <li>impersonate another person or misrepresent your identity;</li>
         <li>disrupt, overload or attempt to gain unauthorised access to the service;</li>
         <li>scrape, copy or resell the service without permission.</li>
@@ -63,12 +63,13 @@ function Terms({ config }: { config: LegalConfig }) {
 
       <h3>5. Your content</h3>
       <p>
-        You keep ownership of the profile picture, survey answers and card ideas you submit. You grant us a
+        You keep ownership of the profile picture, survey answers, bug reports and card ideas you submit. You grant us a
         non-exclusive, worldwide, royalty-free licence to host, store, resize and display your profile picture, to use
-        survey answers to improve the game, and to host, display, adapt and use your card ideas (name, type, cost,
-        description, functionality and drawn icon) in the community gallery and in the game. Card ideas and their icons
-        are shown publicly in the gallery. You confirm that you have the rights needed to upload your picture and
-        submit your ideas. We may remove or reject content that breaks these terms or the law.
+        survey answers to improve the game, to use bug reports to diagnose and fix problems, and to host, display,
+        adapt and use your card ideas (name, type, cost, description, functionality and drawn icon) in the community
+        gallery and in the game. Card ideas and their icons are shown publicly in the gallery; bug reports are visible
+        to admins and are not shown publicly. You confirm that you have the rights needed to upload your picture and
+        submit your ideas and reports. We may remove or reject content that breaks these terms or the law.
       </p>
 
       <h3>6. Game changes and availability</h3>
@@ -132,6 +133,7 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li><b>Profile picture:</b> the image you upload, stored as a compressed WebP file.</li>
         <li><b>Survey data:</b> optional 0–10 ratings and freehand answers you choose to submit.</li>
         <li><b>Card idea data:</b> optional name, type, cost and description, the required functionality text and an optional drawn icon you submit, plus the up/down votes you cast on ideas. Submitted ideas and icons are shown publicly in the community gallery.</li>
+        <li><b>Bug report data:</b> the description text you submit when reporting a bug, its status and timestamps. Bug reports are visible to admins and are not shown publicly.</li>
         <li><b>Technical data:</b> standard server logs needed to operate and secure the service.</li>
       </ul>
       <p>
@@ -146,6 +148,7 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li><b>Improving the game</b> (legitimate interests): understanding which parts are fun and what to change, using aggregated and survey feedback.</li>
         <li><b>Survey responses</b> (consent): submitting the survey is optional and you can withdraw consent by contacting us.</li>
         <li><b>Community card ideas</b> (legitimate interests): running the idea gallery, counting votes and deciding which ideas to add to the game. Submitting an idea or voting is optional.</li>
+        <li><b>Bug reports</b> (legitimate interests): diagnosing and fixing problems reported by players. Submitting a bug report is optional.</li>
         <li><b>Legal obligations</b> (legal obligation): where we must keep or disclose data by law.</li>
       </ul>
 
@@ -165,9 +168,9 @@ function Privacy({ config }: { config: LegalConfig }) {
 
       <h3>6. Retention</h3>
       <p>
-        Account data, stats, profile pictures, survey responses, card ideas and votes are kept until you delete your
-        account. Session records expire after 7 days. When you delete your account, we remove your account, sessions,
-        stats, profile picture, survey response, card ideas and votes from the live database.
+        Account data, stats, profile pictures, survey responses, card ideas, votes and bug reports are kept until you
+        delete your account. Session records expire after 7 days. When you delete your account, we remove your account,
+        sessions, stats, profile picture, survey response, card ideas, votes and bug reports from the live database.
       </p>
 
       <h3>7. Your rights</h3>

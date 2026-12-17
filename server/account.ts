@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import { listUserBugReports, type BugReportView } from './reports';
 import { getAvatar, getUserStats, type PlayerStats } from './stats';
 
 export interface SurveyExport {
@@ -50,6 +51,7 @@ export interface AccountExport {
   avatar: string | null;
   cardIdeas: CardIdeaExport[];
   cardIdeaVotes: CardIdeaVoteExport[];
+  bugReports: BugReportView[];
 }
 
 export function exportAccount(db: DatabaseSync, userId: string): AccountExport | null {
@@ -95,6 +97,7 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     )
     .all(`user:${userId}`) as unknown as CardIdeaVoteExport[];
   const avatar = getAvatar(db, userId);
+  const bugReports = listUserBugReports(db, userId);
 
   return {
     exportedAt: new Date().toISOString(),
@@ -111,6 +114,7 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     avatar: avatar ? `data:image/webp;base64,${Buffer.from(avatar.data).toString('base64')}` : null,
     cardIdeas,
     cardIdeaVotes,
+    bugReports,
   };
 }
 
@@ -129,6 +133,7 @@ export function deleteAccount(db: DatabaseSync, userId: string): boolean {
     db.prepare('DELETE FROM card_idea_votes WHERE voter_key = ?').run(`user:${userId}`);
     db.prepare('DELETE FROM card_idea_votes WHERE idea_id IN (SELECT id FROM card_ideas WHERE user_id = ?)').run(userId);
     db.prepare('DELETE FROM card_ideas WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM bug_reports WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_admin WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user WHERE id = ?').run(userId);
     db.exec('COMMIT');
