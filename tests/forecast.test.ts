@@ -141,6 +141,178 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     expect(fc2.selfLoss).toBe(0);
   });
 
+  it('accounts for Focus, Glass Cannon strength, Riposte and self-status ticks', () => {
+    let s = createMatch({ seed: 142, names: ['A', 'B'] });
+    s.active = 0;
+    s.players[0].hand = [
+      { uid: 'fc1', cardId: 'focus' },
+      { uid: 'gc1', cardId: 'glasscannon' },
+      { uid: 'st1', cardId: 'strike' },
+      { uid: 'rp1', cardId: 'riposte' },
+    ];
+    s.players[0].draw = [];
+    s.players[1].dealtDamageLastTurn = true;
+    s.players[0].energy = 4;
+    for (const uid of ['fc1', 'gc1', 'st1', 'rp1']) {
+      s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: uid }));
+    }
+    const fc = forecastQueue(snapshotOf(s, 0));
+    // Strike: 6 + 4 Strength + 3 Focus = 13. Riposte: 3 + 4 Strength + 4 reactive = 11.
+    expect(fc.foeHpAfter).toBe(MAX_HP - 13 - 11);
+    // Glass Cannon applied 3 Vulnerable; one ticks at the end of my turn.
+    expect(fc.selfStatus).toEqual({ strength: 4, vuln: 2, weak: 0 });
+    expect(fc.foeStatus).toEqual({ strength: 0, vuln: 0, weak: 0 });
+    const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
+    expect(resolved.players[1].hp).toBe(fc.foeHpAfter);
+    expect(resolved.players[0].strength).toBe(4);
+    expect(resolved.players[0].vuln).toBe(2);
+  });
+
+  it('uses ward state for Shield Bash and Wrecking Ball in the preview', () => {
+    let s = createMatch({ seed: 143, names: ['A', 'B'] });
+    s.active = 0;
+    s.players[0].hand = [
+      { uid: 'sb1', cardId: 'shieldbash' },
+      { uid: 'wb1', cardId: 'wreckingball' },
+    ];
+    s.players[0].draw = [];
+    s.players[0].energy = 4;
+    s.players[0].wards = [{ uid: 'w0', cardId: 'defend', hp: 6, maxHp: 6 }];
+    s.players[1].wards = [{ uid: 'w1', cardId: 'defend', hp: 10, maxHp: 10 }];
+    s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'sb1' }));
+    s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'wb1' }));
+    const fc = forecastQueue(snapshotOf(s, 0));
+    // Shield Bash: 6 absorbed by foe ward (10 -> 4). Wrecking Ball: 6 damage
+    // doubled vs the remaining 4 Block and 4 left over to HP.
+    expect(fc.foeHpAfter).toBe(MAX_HP - 4);
+    expect(fc.absorbed).toBe(10);
+    expect(fc.selfHpAfter).toBe(MAX_HP);
+    const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
+    expect(resolved.players[1].hp).toBe(fc.foeHpAfter);
+    expect(resolved.players[1].wards).toHaveLength(0);
+  });
+
+  it('includes Spiked Ward reflection and Siphon Ward healing in the preview', () => {
+    let s = createMatch({ seed: 144, names: ['A', 'B'] });
+    s.active = 0;
+    s.players[0].hand = [{ uid: 'st1', cardId: 'strike' }];
+    s.players[0].draw = [];
+    s.players[1].wards = [{ uid: 'sp1', cardId: 'spikedward', hp: 4, maxHp: 4, spike: 4 }];
+    s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'st1' }));
+    const fc = forecastQueue(snapshotOf(s, 0));
+    // Strike 6: 4 absorbed, 2 to HP, spike 4 back to me.
+    expect(fc.foeHpAfter).toBe(MAX_HP - 2);
+    expect(fc.selfHpAfter).toBe(MAX_HP - 4);
+    expect(fc.absorbed).toBe(4);
+    const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
+    expect(resolved.players[1].hp).toBe(fc.foeHpAfter);
+    expect(resolved.players[0].hp).toBe(fc.selfHpAfter);
+
+    let s2 = createMatch({ seed: 145, names: ['A', 'B'] });
+    s2.active = 0;
+    s2.players[0].hp = 40;
+    s2.players[0].hand = [{ uid: 'sw1', cardId: 'siphonward' }];
+    s2.players[0].draw = [];
+    s2.players[1].wards = [
+      { uid: 'ew1', cardId: 'defend', hp: 5, maxHp: 5 },
+      { uid: 'ew2', cardId: 'defend', hp: 8, maxHp: 8 },
+    ];
+    s2 = must(applyAction(s2, { type: 'placeCard', side: 0, cardUid: 'sw1' }));
+    const fc2 = forecastQueue(snapshotOf(s2, 0));
+    expect(fc2.selfHpAfter).toBe(43);
+    expect(fc2.foeHpAfter).toBe(MAX_HP);
+    const resolved2 = must(applyAction(s2, { type: 'endTurn', side: 0 }));
+    expect(resolved2.players[0].hp).toBe(43);
+    expect(resolved2.players[1].wards.map(w => w.hp)).toEqual([5]);
+  });
+
+  it('includes opponent turn-start Pyre, Time Bomb, Blood Pact and Lingering Fog', () => {
+    let s = createMatch({ seed: 146, names: ['A', 'B'] });
+    s.active = 0;
+    s.players[0].hp = 70;
+    s.players[1].hp = 70;
+    s.players[0].hand = [{ uid: 'lf1', cardId: 'lingeringfog' }];
+    s.players[0].draw = [];
+    s.players[1].bloodPact = 1;
+    s.players[1].asides = [
+      { uid: 'bomb1', cardId: 'timebomb', owner: 1, kind: 'bombTarget', amount: 15, roundsLeft: 1 },
+      { uid: 'pyre1', cardId: 'sharedpyre', owner: 1, kind: 'pyreBoth', amount: 2, roundsLeft: 2 },
+    ];
+    s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'lf1' }));
+    const fc = forecastQueue(snapshotOf(s, 0));
+    // Foe turn start: bomb hits me for 15, pyre hits both for 2, blood pact
+    // drains foe for 2, and Lingering Fog applies 1 Weak to the foe.
+    expect(fc.selfHpAfter).toBe(70 - 15 - 2);
+    expect(fc.foeHpAfter).toBe(70 - 2 - 2);
+    expect(fc.foeStatus).toEqual({ strength: 1, vuln: 0, weak: 1 });
+    expect(fc.selfStatus).toEqual({ strength: 0, vuln: 0, weak: 0 });
+    const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
+    expect(resolved.players[0].hp).toBe(fc.selfHpAfter);
+    expect(resolved.players[1].hp).toBe(fc.foeHpAfter);
+    expect(resolved.players[1].weak).toBe(1);
+  });
+
+  it('includes Bulwark Doctrine wards and Cleanse in the preview', () => {
+    let s = createMatch({ seed: 147, names: ['A', 'B'] });
+    s.active = 0;
+    s.players[0].hand = [
+      { uid: 'bd1', cardId: 'bulwarkdoctrine' },
+      { uid: 'df1', cardId: 'defend' },
+      { uid: 'st1', cardId: 'strike' },
+    ];
+    s.players[0].draw = [];
+    s.players[0].energy = 4;
+    for (const uid of ['bd1', 'df1', 'st1']) {
+      s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: uid }));
+    }
+    const fc = forecastQueue(snapshotOf(s, 0));
+    expect(fc.foeHpAfter).toBe(MAX_HP - 6);
+    expect(fc.absorbed).toBe(0);
+    const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
+    expect(resolved.players[0].wards[0]).toMatchObject({ hp: 6, maxHp: 6 });
+    expect(resolved.players[1].hp).toBe(MAX_HP - 6);
+
+    let s2 = createMatch({ seed: 148, names: ['A', 'B'] });
+    s2.active = 0;
+    s2.players[0].weak = 2;
+    s2.players[0].vuln = 2;
+    s2.players[0].energy = 4;
+    s2.players[0].hand = [
+      { uid: 'cl1', cardId: 'cleanse' },
+      { uid: 'st1', cardId: 'strike' },
+    ];
+    s2.players[0].draw = [];
+    s2 = must(applyAction(s2, { type: 'placeCard', side: 0, cardUid: 'cl1' }));
+    s2 = must(applyAction(s2, { type: 'placeCard', side: 0, cardUid: 'st1' }));
+    const fc2 = forecastQueue(snapshotOf(s2, 0));
+    expect(fc2.selfStatus).toEqual({ strength: 0, vuln: 0, weak: 0 });
+    expect(fc2.foeHpAfter).toBe(MAX_HP - 6);
+    const resolved2 = must(applyAction(s2, { type: 'endTurn', side: 0 }));
+    expect(resolved2.players[0].weak).toBe(0);
+    expect(resolved2.players[0].vuln).toBe(0);
+    expect(resolved2.players[0].wards[0]).toMatchObject({ hp: 3 });
+    expect(resolved2.players[1].hp).toBe(MAX_HP - 6);
+  });
+
+  it('Echo repeats a new aside kind in the preview', () => {
+    let s = createMatch({ seed: 149, names: ['A', 'B'] });
+    s.active = 0;
+    s.players[0].energy = 4;
+    s.players[0].hand = [
+      { uid: 'lf1', cardId: 'lingeringfog' },
+      { uid: 'ec1', cardId: 'echo' },
+    ];
+    s.players[0].draw = [];
+    s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'lf1' }));
+    s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'ec1' }));
+    const fc = forecastQueue(snapshotOf(s, 0));
+    // Both fog asides tick at the foe's turn start, applying 2 Weak.
+    expect(fc.foeStatus).toEqual({ strength: 0, vuln: 0, weak: 2 });
+    const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
+    expect(resolved.players[1].weak).toBe(2);
+    expect(resolved.players[1].asides.filter(a => a.kind === 'weakHolder')).toHaveLength(2);
+  });
+
   it('includes foe turn-start poison ticks and queued Weak/Strength/Vulnerable', () => {
     let s = createMatch({ seed: 99, names: ['A', 'B'] });
     s.active = 0;

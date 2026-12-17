@@ -828,6 +828,25 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .target-banner--aside{border-color:#7fe0a0; color:#b9ffd2; box-shadow:0 10px 30px rgba(0,0,0,.6), 0 0 22px rgba(127,224,160,.4)}
 .target-banner--none{border-color:#98a2c7; color:#dbe2ff}
 
+/* card-duplication hover preview (Mirror Ward / Echo) */
+.duplicate-peek{
+  position:absolute; z-index:150; width:156px;
+  display:flex; flex-direction:column; align-items:center; gap:4px;
+  padding:6px 8px 8px; border-radius:14px;
+  background:linear-gradient(180deg, rgba(28,22,10,.97), rgba(12,10,6,.97));
+  border:2px solid #ffe294;
+  box-shadow:0 18px 40px rgba(0,0,0,.82), 0 0 24px rgba(255,226,148,.35);
+  pointer-events:none;
+}
+.duplicate-peek__label{
+  font-size:11px; font-weight:900; letter-spacing:.9px; text-transform:uppercase;
+  color:#ffe294; text-shadow:0 1px 4px rgba(0,0,0,.85);
+}
+.duplicate-peek__card,
+.duplicate-peek .card{width:140px; height:196px; --card-w:140px; pointer-events:none}
+.duplicate-peek--aside-foe{left:408px; top:34px}
+.duplicate-peek--aside-self{left:1078px; top:326px}
+
 /* ================= HOME / LOBBY HUB ================= */
 .avatar-img{width:100%; height:100%; object-fit:cover; border-radius:50%; display:block; position:relative; z-index:1}
 .avatar-placeholder-ring{z-index:2}

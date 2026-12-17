@@ -6,7 +6,13 @@ export type CardId =
   | 'cleave' | 'executioner' | 'flurry' | 'lunge' | 'bloodletting' | 'venomstrike' | 'doomstrike' | 'sabotage' | 'ruin'
   | 'bulwark' | 'barricade' | 'tonic' | 'hearthfire' | 'pilfer' | 'mirrorward' | 'rally' | 'sap'
   | 'juggernaut' | 'whetstone' | 'frenzy'
-  | 'embercurse' | 'thornbond' | 'warbanner' | 'echo';
+  | 'embercurse' | 'thornbond' | 'warbanner' | 'echo'
+  | 'ricochet' | 'hamstring' | 'opportunist' | 'finisher' | 'shieldbash' | 'barrage'
+  | 'lifedrinker' | 'gambit' | 'plaguedart' | 'wreckingball' | 'riposte' | 'hemorrhage'
+  | 'phalanx' | 'fortifyline' | 'reinforce' | 'cleanse' | 'siphonward' | 'spikedward' | 'capacitor'
+  | 'bloodpact' | 'bulwarkdoctrine' | 'glasscannon' | 'ironskin'
+  | 'wellspring' | 'lingeringfog' | 'huntersmark' | 'rampartrite' | 'sharedpyre' | 'timebomb'
+  | 'adrenaline' | 'flashward' | 'taunt' | 'focus';
 export type CardType = 'attack' | 'skill' | 'power' | 'aside' | 'instant';
 export type GameStatus = 'playing' | 'over';
 export type MatchEndReason = 'hp' | 'surrender' | 'forfeit';
@@ -25,6 +31,10 @@ export interface Ward {
   cardId: CardId;
   hp: number;
   maxHp: number;
+  /** Spiked Ward: damage dealt to the attacker when this ward is shattered. */
+  spike?: number;
+  /** Set on copied wards (Mirror Ward) to remember the card they duplicated. */
+  sourceCardId?: CardId;
 }
 
 /**
@@ -32,7 +42,9 @@ export interface Ward {
  * caster (heals the caster), Venom beside its victim (poisons the victim each round).
  */
 /** Tick behaviour of an aside. */
-export type AsideKind = 'poisonTarget' | 'healSelf' | 'curseTarget' | 'curseSelf' | 'thornsSelf' | 'strengthSelf';
+export type AsideKind =
+  | 'poisonTarget' | 'healSelf' | 'curseTarget' | 'curseSelf' | 'thornsSelf' | 'strengthSelf'
+  | 'energySelf' | 'weakHolder' | 'vulnTarget' | 'wardSelf' | 'pyreBoth' | 'bombTarget';
 
 export interface Aside {
   uid: string;
@@ -44,6 +56,8 @@ export interface Aside {
   /** Effect magnitude per round (e.g. HP healed / poison damage per tick). */
   amount: number;
   roundsLeft: number;
+  /** Echo copies: the source card whose effect is repeated (for hover previews). */
+  sourceCardId?: CardId;
 }
 
 export interface PlayerState {
@@ -58,7 +72,16 @@ export interface PlayerState {
   vuln: number;
   weak: number;
   /** Most recent aside effect this player left (for Echo). */
-  lastAside: { kind: AsideKind; amount: number; rounds: number; onTarget: boolean } | null;
+  lastAside: { cardId?: CardId; kind: AsideKind; amount: number; rounds: number; onTarget: boolean } | null;
+  /** Bonus damage applied to the next attack card played this turn (Focus). */
+  nextAttackBonus: number;
+  /** Persistent power stacks. */
+  bloodPact: number;
+  bulwark: number;
+  ironSkin: number;
+  /** Whether this player dealt damage during their current / most recent turn (Riposte). */
+  dealtDamageThisTurn: boolean;
+  dealtDamageLastTurn: boolean;
   hand: CardInstance[];
   /** Cards placed on the mat this turn, in resolution order. Resolved on End Turn. */
   queued: CardInstance[];
@@ -74,7 +97,7 @@ export interface PlayerState {
 
 export type LogEntry =
   | { kind: 'attack'; actor: PlayerIndex; cardId: CardId; damage: number; vuln: number | null; weak?: number | null }
-  | { kind: 'skill'; actor: PlayerIndex; cardId: CardId; ward: number; healed?: number; drawn?: number; stolen?: number }
+  | { kind: 'skill'; actor: PlayerIndex; cardId: CardId; ward: number; healed?: number; drawn?: number; stolen?: number; shattered?: number; reinforced?: number }
   | { kind: 'power'; actor: PlayerIndex; cardId: CardId; strength: number; drawn?: number }
   | { kind: 'aside'; actor: PlayerIndex; cardId: CardId; target: PlayerIndex; amount: number; rounds: number }
   | { kind: 'system'; code: 'start' | 'surrender' | 'forfeit'; actor?: PlayerIndex }
@@ -139,7 +162,19 @@ export type GameEvent =
   | { type: 'energyGained'; player: PlayerIndex; amount: number; energyAfter: number }
   | { type: 'wardShattered'; target: PlayerIndex; ward: Ward }
   | { type: 'wardStolen'; from: PlayerIndex; to: PlayerIndex; ward: Ward }
+  | {
+      type: 'wardReinforced';
+      player: PlayerIndex;
+      wardUid: string;
+      cardId: CardId;
+      hpBefore: number;
+      hpAfter: number;
+      maxHp: number;
+      amount: number;
+    }
   | { type: 'vulnRemoved'; player: PlayerIndex; amount: number }
+  | { type: 'weakRemoved'; player: PlayerIndex; amount: number }
+  | { type: 'nextAttackBoosted'; player: PlayerIndex; amount: number; total: number }
   | { type: 'asideTicked'; player: PlayerIndex; kind: AsideKind; amount: number; roundsLeft: number; hpAfter: number; lethal: boolean }
   | { type: 'handDiscarded'; player: PlayerIndex; count: number }
   | { type: 'handMulliganed'; player: PlayerIndex; cards: CardInstance[]; drawn: number }
@@ -191,6 +226,14 @@ export interface PlayerView {
   strength: number;
   vuln: number;
   weak: number;
+  /** Bonus damage queued for this player's next attack this turn (Focus). */
+  nextAttackBonus: number;
+  /** Persistent powers active for this seat. */
+  bloodPact: number;
+  bulwark: number;
+  ironSkin: number;
+  /** True if this player dealt damage to the opponent during their most recent turn (Riposte). */
+  dealtDamageLastTurn: boolean;
   /** Public poison status: damage taken at this player's turn start, ticks remaining. */
   poison: { amount: number; rounds: number };
   /** Only populated for the viewer's own seat. */

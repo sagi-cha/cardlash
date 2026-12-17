@@ -41,6 +41,11 @@ function toPlayerView(
     strength: p.strength,
     vuln: p.vuln,
     weak: p.weak,
+    nextAttackBonus: p.nextAttackBonus,
+    bloodPact: p.bloodPact,
+    bulwark: p.bulwark,
+    ironSkin: p.ironSkin,
+    dealtDamageLastTurn: p.dealtDamageLastTurn,
     poison: {
       amount: p.asides.filter(a => a.kind === 'poisonTarget').reduce((sum, a) => sum + a.amount, 0),
       rounds: p.asides.filter(a => a.kind === 'poisonTarget').reduce((max, a) => Math.max(max, a.roundsLeft), 0),
@@ -113,7 +118,7 @@ export function redactEventsFor(events: readonly GameEvent[], viewer: PlayerInde
 
 /** Which seat's side column a resolved aside is shown on (poison/curseTarget -> foe, else owner). Owner-only while queued. */
 export function asideHolderSeat(cardId: CardId, owner: PlayerIndex): PlayerIndex {
-  const foeKinds = new Set(['venom', 'venomstrike', 'doomstrike']);
+  const foeKinds = new Set(['venom', 'venomstrike', 'doomstrike', 'lingeringfog']);
   return foeKinds.has(cardId) ? (owner === 0 ? 1 : 0) : owner;
 }
 
@@ -126,6 +131,12 @@ export const ASIDE_DEFAULTS: Record<string, { amount: number; rounds: number }> 
   embercurse: { amount: 2, rounds: 3 },
   thornbond: { amount: 1, rounds: 3 },
   warbanner: { amount: 1, rounds: 2 },
+  wellspring: { amount: 1, rounds: 2 },
+  lingeringfog: { amount: 1, rounds: 3 },
+  huntersmark: { amount: 1, rounds: 2 },
+  rampartrite: { amount: 3, rounds: 2 },
+  sharedpyre: { amount: 2, rounds: 3 },
+  timebomb: { amount: 15, rounds: 3 },
   echo: { amount: 0, rounds: 0 },
 };
 
@@ -147,8 +158,52 @@ function asideEffectForCard(cardId: CardId): AsideEffect | null {
     case 'embercurse': return { kind: 'curseSelf', amount: 2, rounds: 3, onTarget: false };
     case 'thornbond': return { kind: 'thornsSelf', amount: 1, rounds: 3, onTarget: false };
     case 'warbanner': return { kind: 'strengthSelf', amount: 1, rounds: 2, onTarget: false };
+    case 'wellspring': return { kind: 'energySelf', amount: 1, rounds: 2, onTarget: false };
+    case 'lingeringfog': return { kind: 'weakHolder', amount: 1, rounds: 3, onTarget: true };
+    case 'huntersmark': return { kind: 'vulnTarget', amount: 1, rounds: 2, onTarget: false };
+    case 'rampartrite': return { kind: 'wardSelf', amount: 3, rounds: 2, onTarget: false };
+    case 'sharedpyre': return { kind: 'pyreBoth', amount: 2, rounds: 3, onTarget: false };
+    case 'timebomb': return { kind: 'bombTarget', amount: 15, rounds: 3, onTarget: false };
     default: return null;
   }
+}
+
+/** Map an aside effect kind back to the card that creates it (for hover previews / fallbacks). */
+export function asideCardIdForKind(kind: AsideKind): CardId {
+  switch (kind) {
+    case 'poisonTarget': return 'venom';
+    case 'healSelf': return 'regrowth';
+    case 'curseTarget': return 'doomstrike';
+    case 'curseSelf': return 'embercurse';
+    case 'thornsSelf': return 'thornbond';
+    case 'strengthSelf': return 'warbanner';
+    case 'energySelf': return 'wellspring';
+    case 'weakHolder': return 'lingeringfog';
+    case 'vulnTarget': return 'huntersmark';
+    case 'wardSelf': return 'rampartrite';
+    case 'pyreBoth': return 'sharedpyre';
+    case 'bombTarget': return 'timebomb';
+  }
+}
+
+/** Card id whose effect the queued aside at `index` will leave (Echo resolves to its source card). */
+export function queuedAsideSourceCardId(
+  queued: readonly { cardId: CardId }[],
+  index: number,
+  lastAside: EffectiveLastAside,
+): CardId | null {
+  const card = queued[index];
+  if (!card) return null;
+  if (card.cardId !== 'echo') {
+    return asideEffectForCard(card.cardId) ? card.cardId : null;
+  }
+  let source: CardId | null = lastAside ? (lastAside.cardId ?? asideCardIdForKind(lastAside.kind)) : null;
+  for (let i = 0; i <= index; i++) {
+    const id = queued[i]!.cardId;
+    if (id === 'echo') continue;
+    if (asideEffectForCard(id)) source = id;
+  }
+  return source;
 }
 
 /**
@@ -192,5 +247,11 @@ export function asideKindLabel(kind: AsideKind): string {
     case 'healSelf': return 'Regrowth';
     case 'thornsSelf': return 'Thornbond';
     case 'strengthSelf': return 'War Banner';
+    case 'energySelf': return 'Wellspring';
+    case 'weakHolder': return 'Lingering Fog';
+    case 'vulnTarget': return 'Hunter\u2019s Mark';
+    case 'wardSelf': return 'Rampart Rite';
+    case 'pyreBoth': return 'Shared Pyre';
+    case 'bombTarget': return 'Time Bomb';
   }
 }

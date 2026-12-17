@@ -50,6 +50,8 @@ export function formatLog(entries: readonly LogEntry[], names: readonly [string,
               {entry.healed ? ` — healed ${entry.healed} HP` : ''}
               {entry.drawn ? ` — drew ${entry.drawn} card${entry.drawn === 1 ? '' : 's'}` : ''}
               {entry.stolen ? ` — stole ${entry.stolen} Block` : ''}
+              {entry.shattered ? ` — shattered ${entry.shattered} Block` : ''}
+              {entry.reinforced ? ` — +${entry.reinforced} Block` : ''}
             </>
           ),
         };
@@ -62,7 +64,9 @@ export function formatLog(entries: readonly LogEntry[], names: readonly [string,
           foe: entry.actor !== me,
           node: (
             <>
-              <b>{nameOf(names, entry.actor)}:</b> {card.name} — +{entry.strength} Strength{entry.drawn ? `, drew ${entry.drawn}` : ''}
+              <b>{nameOf(names, entry.actor)}:</b> {card.name}
+              {entry.strength > 0 ? ` — +${entry.strength} Strength` : ''}
+              {entry.drawn ? `, drew ${entry.drawn}` : ''}
             </>
           ),
         };

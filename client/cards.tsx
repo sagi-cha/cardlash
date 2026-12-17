@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
+import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { CARDS } from '../shared/cards';
 import type { CardId } from '../shared/types';
 import { CARD_ART, CARD_DESC_HTML, CRACK_SVG, PILL_ICON_SVG, PILL_INFO } from './cardArt';
@@ -19,8 +19,8 @@ interface CardViewProps {
   onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
   onPointerEnter?: (event: PointerEvent<HTMLDivElement>) => void;
   onPointerLeave?: (event: PointerEvent<HTMLDivElement>) => void;
-  onFocus?: () => void;
-  onBlur?: () => void;
+  onFocus?: (event: FocusEvent<HTMLDivElement>) => void;
+  onBlur?: (event: FocusEvent<HTMLDivElement>) => void;
 }
 
 /** React-rendered card. Dynamic bits (pill number / cracks opacity) update in place. */

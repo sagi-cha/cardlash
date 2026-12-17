@@ -232,6 +232,12 @@ function asideTickLabel(kind: string): string {
     case 'thornsSelf': return 'THORNS';
     case 'strengthSelf': return 'STRENGTH';
     case 'healSelf': return 'HEALED';
+    case 'energySelf': return 'WELLSPRING';
+    case 'weakHolder': return 'FOGGED';
+    case 'vulnTarget': return 'MARKED';
+    case 'wardSelf': return 'RAMPART';
+    case 'pyreBoth': return 'PYRE';
+    case 'bombTarget': return 'BOMB';
     default: return 'POISONED';
   }
 }
@@ -557,11 +563,12 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
               return sideEl ? centerOf(stage, sideEl) : asideSlotPoint(dom, side, nextAsideIndex(ev.player) - 1);
             })();
         spawnRing(dom.fx, target, { color: '#7fe0a0', from: 0.4, to: 1.2, size: 110, duration: 320, border: 2 });
+        const placedBuff = ['healSelf', 'strengthSelf', 'energySelf', 'wardSelf', 'thornsSelf', 'bombTarget'].includes(ev.aside.kind);
         floatText(
           dom.fx,
           asideTickLabel(ev.aside.kind),
           anchor(dom, side, 'hp'),
-          ev.aside.kind === 'healSelf' ? 'float--heal' : ev.aside.kind === 'strengthSelf' ? 'float--buff' : 'float--poison',
+          placedBuff ? 'float--heal' : 'float--poison',
           850,
           6,
         );
@@ -656,6 +663,29 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
         break;
       }
 
+      case 'wardReinforced': {
+        hud[ev.player].wards += ev.amount;
+        patchSeat(ev.player);
+        takePendingSkill(ev.player, ev.cardId)?.remove();
+        const key = wardKey(ev.player, ev.wardUid);
+        const temp = tempWards.get(key);
+        if (temp) {
+          temp.hp = ev.hpAfter;
+          temp.maxHp = ev.maxHp;
+          patchWardEl(temp.el, ev.hpAfter, ev.maxHp);
+          pulseFlash(temp.el, 0.95, 220);
+        } else {
+          const el = wardEl(dom, sideOf(ctx, ev.player), ev.wardUid);
+          if (el) {
+            patchWardEl(el, ev.hpAfter, ev.maxHp);
+            pulseFlash(el, 0.95, 220);
+          }
+        }
+        floatText(dom.fx, `+${ev.amount} BLOCK`, anchor(dom, sideOf(ctx, ev.player), 'wards'), 'float--buff', 850);
+        await sleep(110);
+        break;
+      }
+
       case 'wardStolen': {
         const side = sideOf(ctx, ev.to);
         const fromSide = sideOf(ctx, ev.from);
@@ -692,12 +722,50 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
         break;
       }
 
+      case 'weakRemoved': {
+        const side = sideOf(ctx, ev.player);
+        floatText(dom.fx, 'CURED', anchor(dom, side, 'hp'), 'float--heal', 850);
+        await sleep(90);
+        break;
+      }
+
+      case 'nextAttackBoosted': {
+        const side = sideOf(ctx, ev.player);
+        floatText(dom.fx, `+${ev.amount} NEXT ATTACK`, anchor(dom, side, 'hp'), 'float--buff', 850, 10);
+        await sleep(90);
+        break;
+      }
+
       case 'asideTicked': {
         const side = sideOf(ctx, ev.player);
         hud[ev.player].hp = ev.hpAfter;
         patchSeat(ev.player);
-        const cls = ev.kind === 'healSelf' ? 'float--heal' : ev.kind === 'strengthSelf' || ev.kind === 'thornsSelf' ? 'float--buff' : 'float--poison';
-        const txt = ev.kind === 'healSelf' || ev.kind === 'strengthSelf' ? `+${ev.amount}` : `-${ev.amount}`;
+        if (ev.kind === 'energySelf') {
+          floatText(dom.fx, `+${ev.amount} ENERGY`, anchor(dom, side, 'hud'), 'float--buff', 850);
+          await sleep(90);
+          break;
+        }
+        if (ev.kind === 'strengthSelf') {
+          floatText(dom.fx, `+${ev.amount} STRENGTH`, anchor(dom, side, 'hp'), 'float--buff', 850);
+          await sleep(100);
+          break;
+        }
+        if (ev.kind === 'wardSelf') {
+          floatText(dom.fx, `+${ev.amount} WARD`, anchor(dom, side, 'wards'), 'float--buff', 850);
+          await sleep(90);
+          break;
+        }
+        if (ev.kind === 'thornsSelf') {
+          floatText(dom.fx, 'THORNS', anchor(dom, side, 'hp'), 'float--buff', 850);
+          await sleep(90);
+          break;
+        }
+        if (ev.kind === 'weakHolder' || ev.kind === 'vulnTarget' || ev.kind === 'pyreBoth' || ev.kind === 'bombTarget') {
+          await sleep(70);
+          break;
+        }
+        const cls = ev.kind === 'healSelf' ? 'float--heal' : 'float--poison';
+        const txt = ev.kind === 'healSelf' ? `+${ev.amount}` : `-${ev.amount}`;
         floatText(dom.fx, txt, anchor(dom, side, 'hp'), cls, 900);
         if (ev.lethal) shake(side === 'foe' ? dom.foeHud : dom.selfHud, 10, 360);
         await sleep(120);
