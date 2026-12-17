@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+
+import { CARDS, DECK_SIZE, STARTER_DECK } from '../shared/cards';
+import { applyAction, createDraftMatch, createMatch } from '../shared/engine';
+import {
+  DRAFT_DECK_SIZE,
+  DRAFT_OFFER_SIZE,
+  DRAFT_PICKS_PER_ROUND,
+  DRAFT_ROUNDS,
+  DRAFT_TOTAL_MS,
+  GAME_MODES,
+  MODE_INFO,
+  QUICK_DECK_SIZE,
+  buildQuickDeck,
+  dealDraftOffer,
+  quickTypeQuotas,
+  starterDeckTypeCounts,
+} from '../shared/modes';
+import { toSnapshot } from '../shared/view';
+import type { CardType, GameMode } from '../shared/types';
+
+function typeCounts(deck: readonly string[]): Record<CardType, number> {
+  const counts: Record<CardType, number> = { attack: 0, skill: 0, power: 0, aside: 0, instant: 0 };
+  for (const id of deck) counts[CARDS[id as keyof typeof CARDS].type] += 1;
+  return counts;
+}
+
+describe('game modes', () => {
+  it('defines three modes with names, short descriptions and timers', () => {
+    expect(GAME_MODES).toEqual(['quicks', 'duels', 'drafts']);
+    expect(MODE_INFO.quicks.name).toBe('Quick play');
+    expect(MODE_INFO.duels.name).toBe('Duels');
+    expect(MODE_INFO.drafts.name).toBe('Drafts');
+    for (const mode of GAME_MODES) {
+      const words = MODE_INFO[mode].description.trim().split(/\s+/);
+      expect(words.length).toBeGreaterThanOrEqual(5);
+      expect(words.length).toBeLessThanOrEqual(10);
+    }
+    expect(MODE_INFO.quicks.turnTimeMs).toBe(90_000);
+    expect(MODE_INFO.duels.turnTimeMs).toBe(120_000);
+  });
+
+  it('keeps quick-play type quotas proportional to the full deck, with at least one of each type', () => {
+    const full = starterDeckTypeCounts();
+    const quotas = quickTypeQuotas(QUICK_DECK_SIZE);
+    const total = Object.values(quotas).reduce((a, b) => a + b, 0);
+    expect(total).toBe(QUICK_DECK_SIZE);
+    for (const type of Object.keys(quotas) as CardType[]) {
+      expect(quotas[type]).toBeGreaterThanOrEqual(1);
+      const fullShare = full[type] / STARTER_DECK.length;
+      const quickShare = quotas[type] / QUICK_DECK_SIZE;
+      // Same proportions within rounding of one card.
+      expect(Math.abs(quickShare * QUICK_DECK_SIZE - fullShare * QUICK_DECK_SIZE)).toBeLessThanOrEqual(1.5);
+    }
+  });
+
+  it('builds a balanced random 32-card quick deck from the full deck copies', () => {
+    const quotas = quickTypeQuotas(QUICK_DECK_SIZE);
+    const seen = new Set<string>();
+    for (const seed of [1, 2, 3, 42, 999, 123456]) {
+      const deck = buildQuickDeck(seed);
+      seen.add(deck.join(','));
+      expect(deck).toHaveLength(QUICK_DECK_SIZE);
+      expect(typeCounts(deck)).toEqual(quotas);
+      // No card may appear more often than it does in the full deck.
+      for (const id of new Set(deck)) {
+        const inQuick = deck.filter(c => c === id).length;
+        const inFull = STARTER_DECK.filter(c => c === id).length;
+        expect(inQuick).toBeLessThanOrEqual(inFull);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    // Deterministic for the same seed.
+    expect(buildQuickDeck(42)).toEqual(buildQuickDeck(42));
+  });
+
+  it('deals draft offers of 9 unique cards and avoids repeating a previous offer', () => {
+    const offer = dealDraftOffer([], 7);
+    expect(offer).toHaveLength(DRAFT_OFFER_SIZE);
+    expect(new Set(offer).size).toBe(DRAFT_OFFER_SIZE);
+    const previous = 7;
+    const next = dealDraftOffer([previous], 8);
+    expect(next).toHaveLength(DRAFT_OFFER_SIZE);
+    expect([...next].sort()).not.toEqual([...dealDraftOffer([], previous)].sort());
+    expect([...dealDraftOffer([previous], 8)].sort()).toEqual([...next].sort());
+  });
+
+  it('creates a 28-card draft match from the drafted decks', () => {
+    const deck: string[] = [];
+    for (let round = 0; round < DRAFT_ROUNDS; round++) {
+      deck.push(...dealDraftOffer([], 100 + round).slice(0, DRAFT_PICKS_PER_ROUND));
+    }
+    expect(deck).toHaveLength(DRAFT_DECK_SIZE);
+    expect(DRAFT_DECK_SIZE).toBe(28);
+    expect(DRAFT_PICKS_PER_ROUND).toBe(4);
+    expect(DRAFT_ROUNDS).toBe(7);
+    expect(DRAFT_TOTAL_MS).toBe(5 * 60_000);
+    const state = createDraftMatch({
+      seed: 5,
+      names: ['A', 'B'],
+      decks: [deck as never, [...deck].reverse() as never],
+      firstRound: true,
+    });
+    expect(state.mode).toBe('drafts');
+    expect(state.planning).toBe(true);
+    const totalPerSeat = state.players.map(p => p.hand.length + p.draw.length + p.discard.length);
+    expect(totalPerSeat).toEqual([28, 28]);
+  });
+
+  it('defaults createMatch to Duels with the 73-card starter deck and labels mode in snapshots', () => {
+    const duel = createMatch({ seed: 11, names: ['A', 'B'] });
+    expect(duel.mode).toBe('duels');
+    expect(duel.players[0].hand.length + duel.players[0].draw.length).toBe(DECK_SIZE);
+    expect(toSnapshot(duel, 0, { seq: 1, deadline: null, serverNow: 0, turnTimeMs: 120_000 }).mode).toBe('duels');
+
+    const quick = createMatch({ seed: 11, names: ['A', 'B'], mode: 'quicks' });
+    expect(quick.mode).toBe('quicks');
+    expect(quick.quickDeck).toHaveLength(QUICK_DECK_SIZE);
+    expect(quick.players[1].hand.length + quick.players[1].draw.length).toBe(QUICK_DECK_SIZE);
+    expect(toSnapshot(quick, 1, { seq: 1, deadline: null, serverNow: 0, turnTimeMs: 90_000 })).toMatchObject({
+      mode: 'quicks',
+      turnTimeMs: 90_000,
+    });
+  });
+
+  it('quick decks still allow a full turn of play', () => {
+    const state = createMatch({ seed: 77, names: ['A', 'B'], mode: 'quicks', firstRound: false });
+    const card = state.players[0].hand.find(c => CARDS[c.cardId].cost <= 4);
+    expect(card).toBeDefined();
+    const result = applyAction(state, { type: 'placeCard', side: 0, cardUid: card!.uid });
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe('modes are distinct per match', () => {
+  const modes: GameMode[] = ['quicks', 'duels', 'drafts'];
+  it('each mode produces its own snapshot mode', () => {
+    for (const mode of modes) {
+      const state =
+        mode === 'drafts'
+          ? createDraftMatch({ seed: 3, names: ['A', 'B'], decks: [['strike', 'strike', 'strike', 'strike'], ['defend', 'defend', 'defend', 'defend']] })
+          : createMatch({ seed: 3, names: ['A', 'B'], mode });
+      expect(toSnapshot(state, 0, { seq: 0, deadline: null, serverNow: 0, turnTimeMs: mode === 'quicks' ? 90_000 : 120_000 }).mode).toBe(mode);
+    }
+  });
+});

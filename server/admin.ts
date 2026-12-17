@@ -94,7 +94,11 @@ export function getAdminOverview(db: DatabaseSync): AdminOverview {
                 a.version AS avatarVersion,
                 CASE WHEN ad.user_id IS NULL THEN 0 ELSE 1 END AS isAdmin
          FROM user u
-         LEFT JOIN user_stats s ON s.user_id = u.id
+         LEFT JOIN (
+           SELECT user_id, SUM(games_played) AS games_played, SUM(wins) AS wins,
+                  SUM(damage_dealt) AS damage_dealt, SUM(damage_blocked) AS damage_blocked
+           FROM user_mode_stats GROUP BY user_id
+         ) s ON s.user_id = u.id
          LEFT JOIN user_avatar a ON a.user_id = u.id
          LEFT JOIN user_admin ad ON ad.user_id = u.id
          WHERE u.id != ? AND u.id != ?

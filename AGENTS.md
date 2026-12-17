@@ -12,16 +12,17 @@ resolves against exactly one HP + block pool.
 | ------------- | ---------------------------------------------------------------------------------------------- |
 | Runtime       | Single Docker container. Node serves the static client and the WebSocket game loop on one port. |
 | Authority     | Server-authoritative. Client renders snapshots and sends intents. It never computes game state. |
-| Turns         | Alternating, 30s timer. Block clears at the start of your own turn, so it protects you through the opponent's turn. |
+| Turns         | Alternating turn timer: Quick play 90s, Duels and Drafts 120s. Block clears at the start of your own turn, so it protects you through the opponent's turn. |
 | Stack         | Vite + React + TypeScript client. `ws` server.                                                  |
 | Rules engine  | Pure, deterministic, no DOM/Node APIs. Lives in `shared/`, imported by the server.              |
 | RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
-| Deck          | Fixed 73-card deck: one of each unique card (63-card pool) plus duplicates of key attacks/wards. Deckbuilding is v2. |
+| Game modes    | Three modes, each with separate matchmaking, queues and wins leaderboard: **Quick play** (random 32-card deck, 10 attack / 6 skill / 3 power / 3 aside / 10 instant, 90s turns), **Duels** (the classic 73-card deck, 120s turns; private room-code matches are also Duels) and **Drafts** (9-card offers, pick 4, 7 rounds → 28-card deck within 5 minutes, then a 120s-turn match). |
+| Deck          | Duels: fixed 73-card deck (one of each unique card plus duplicates of key attacks/wards). Quick play: seeded random 32-card deck with fixed type quotas. Drafts: the 28 cards each player picked. |
 | Art           | Card art is CSS/SVG only (no image assets); profile pictures are user-uploaded WebP avatars.    |
 | Auth          | Better Auth (email + password) with SQLite (`node:sqlite`), httpOnly session cookies, rate limiting and CSRF/origin checks. Guests can still play private room-code duels. Emails are used for sign-in and account management; you see and can change your own in the profile, admins see them in the Users and Reports tabs, and emails are never shown to other players or in survey exports. |
-| Persistence   | SQLite in `DATA_DIR` (`cardlash.db`): Better Auth tables plus `user_stats`, `user_avatar`, `user_survey`, `user_admin`, `app_meta`, `card_ideas`, `card_idea_votes` and `bug_reports`. Auth secret is generated into `DATA_DIR/auth-secret` unless `BETTER_AUTH_SECRET` is set. |
-| Matchmaking   | Authenticated quick-match queue pairs players FIFO into a normal room; one queue entry per account; queueing while already in an active room is rejected. |
-| Stats         | Server records wins, games played, damage dealt and damage blocked from authoritative engine events when a match ends (authenticated seats only). Leaderboards read from `user_stats`. |
+| Persistence   | SQLite in `DATA_DIR` (`cardlash.db`): Better Auth tables plus `user_stats`, `user_mode_stats` (per-mode stats, keyed by user + mode), `user_avatar`, `user_survey`, `user_admin`, `app_meta`, `card_ideas`, `card_idea_votes` and `bug_reports`. Legacy `user_stats` rows were migrated into the `duels` mode. Auth secret is generated into `DATA_DIR/auth-secret` unless `BETTER_AUTH_SECRET` is set. |
+| Matchmaking   | Authenticated matchmaking queues per game mode (Quick play / Duels / Drafts) pair players FIFO within the same mode only into a normal room; one queue entry per account (joining another mode replaces the old entry); queueing while already in an active room is rejected. |
+| Stats         | Server records wins, games played, damage dealt and damage blocked per game mode from authoritative engine events when a match ends (authenticated seats only). Each mode has its own wins leaderboard, read from `user_mode_stats`; other leaderboards were removed. |
 | Avatars       | Authenticated uploads only: PNG/JPEG/WebP/GIF magic-byte + sharp decode validation, 5 MB upload cap, 256×256 WebP re-encode with metadata stripped, stored under 1 MB per player, served with `nosniff` and immutable versioned URLs. |
 | Survey        | Authenticated players are prompted after their 2nd completed game (skippable). If skipped, the survey returns after their 4th game and requires questions 1 and 7; all freehand answers stay optional. Responses live in `user_survey`; `npm run survey:export` prints them as JSON. |
 | Card ideas    | Ideas tab: community gallery with up/down voting (signed-in only). Signed-in players submit an idea (required functionality ≤150 chars; optional name, type, cost 0–9, description, drawn icon). Stored in `card_ideas` + `card_idea_votes`; admins can copy idea JSON and set status `added`/`rejected`. Admins and the submitting player can delete an idea (`DELETE /api/card-ideas/:id`), which also deletes its votes. Account export/delete includes ideas and votes. |
@@ -30,8 +31,8 @@ resolves against exactly one HP + block pool.
 | Instant cards | Cards whose text includes “Draw a card” are type `instant` and resolve immediately on placement; the drawn card is usable that turn. |
 | First round   | Round 1 is simultaneous: both players select/lock in, then queued cards resolve one at a time alternating seats starting with seat 0. Normal turn 2 then starts with seat 0. |
 | Energy bonus  | Energy gained by queued cards is banked and added at the start of that player's next turn, above the 4-energy cap. Ember Curse grants its bonus on every tick including its final one. |
-| Meta/stats    | `GET /api/meta` serves the package version and changelog; `GET /api/instance-stats` serves live online, registered and matchmaking-queue counts for this instance. |
-| Bot           | Signed-in players can choose “Play easy bot” or “Play hard bot”. The bot is seat 1. Hard (`bot-cardlash`, “Cardlash Bot”) uses a greedy one-step simulation scoring HP/wards/energy/status effects; easy (`bot-cardlash-easy`, “Cardlash Easy Bot”) uses a deterministic seeded-random affordable card order with no scoring/lookahead. Both are real `user` rows with stats so they appear on leaderboards, and both are excluded from the registered-player count, auto-admin promotion and admin user lists. Bot matches can be paused/resumed (timers and bot frozen, actions rejected while paused). |
+| Meta/stats    | `GET /api/meta` serves the package version and changelog; `GET /api/instance-stats` serves live online, registered, total matchmaking-queue and per-mode queue counts for this instance. |
+| Bot           | Signed-in players can play the bot in every game mode from that mode's card (bot button → Easy/Hard popup). The bot is seat 1. Hard (`bot-cardlash`, “Cardlash Bot”) uses a greedy one-step simulation scoring HP/wards/energy/status effects; easy (`bot-cardlash-easy`, “Cardlash Easy Bot”) uses a deterministic seeded-random affordable card order with no scoring/lookahead. In Drafts the bot picks 4 of the 9 offered cards each round. Both are real `user` rows with per-mode stats so they appear on leaderboards, and both are excluded from the registered-player count, auto-admin promotion and admin user lists. Bot matches can be paused/resumed (timers and bot frozen, actions rejected while paused). |
 | Admin         | `user_admin` table. If no admin exists, the earliest registered non-bot account is promoted automatically (checked at startup, `/api/me` and admin endpoints). Admin tab has Survey / Users / Reports sub-tabs: survey stats and answers, user management (avatar clearing, account deletion), and bug-report triage with status controls. Admin APIs require an admin session; self-delete is blocked in the admin panel; admins see player emails in the Users and Reports tabs. |
 | Style         | **Arena** (chosen over Dungeon). Interactive prototype in `mockups/arena.html`. Cards are thrown onto the table; attack/power cards crack, flash, shatter and vanish as they activate, while defense cards stay in their owner's ward row with their own Block HP and absorb incoming hits (cracks show missing HP; shattered wards vanish). No "clash" zone. |
 
@@ -69,8 +70,11 @@ mockups/   standalone style explorations — not shipped
   bypassing wards, at the victim's turn start for 2 rounds, then returns to its owner's discard) — poison kills
   before that turn's regrowth can heal. Aside cards wait in the middle queue row (face-up to their owner, a back to
   the opponent) and move to the side columns when they activate on End Turn; they lay there until they expire.
-- Turn timer: 120s per turn, started when the turn begins and **not** reset by placing/playing cards; on expiry
+- Turn timer per mode (Quick play 90s, Duels/Drafts 120s), started when the turn begins and **not** reset by placing/playing cards; on expiry
   the server auto-ends the turn (resolving any queued cards).
+- **Drafts:** 7 rounds of 9-card offers (4 picks each, 28-card deck total) on one 5-minute shared clock; running out
+  auto-fills random picks and starts the match. Both players pick simultaneously; a player who locked in sees the
+  opponent's status. After the 7th round the match uses the drafted 28-card decks.
 - Reconnect grace period: 60s after a disconnect during a live match, then forfeit. Resuming requires the seat token
   (client keeps it in `sessionStorage`). A live match `leaveRoom` counts as surrender.
 - Surrender and forfeit are distinct end reasons in the log; the client confirms before surrendering.
@@ -100,4 +104,5 @@ None yet.
 
 - v1: room-code matches only. No deckbuilding, no meta-progression, no matchmaking queue, no bots.
 - v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey, card ideas gallery, bug reports, EU legal pages, GDPR account export/delete, instant cards, simultaneous first round, live instance stats, version/changelog, easy/hard bot matches with pause/resume, admin panel (Survey / Users / Reports), profile editing and admin-visible emails.
+- v2.5: game modes — Quick play (32-card deck, 90s turns), Duels (classic mode, private rooms), Drafts (7×4-of-9 picks on a 5-minute clock → 28-card match); per-mode queues and per-mode wins leaderboards; lobby cards with per-mode bot buttons; uniform Drafts card sizing.
 - v2 candidates: deckbuilding, ranked, emotes, replays from the seed.

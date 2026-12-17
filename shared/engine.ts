@@ -1,12 +1,15 @@
 import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, STARTER_DECK, type CardContext, type DamageResult } from './cards';
+import { buildQuickDeck } from './modes';
 import { shuffleWithRng } from './rng';
 import type {
   ActionResult,
   Aside,
   AsideKind,
+  CardId,
   CardInstance,
   GameAction,
   GameEvent,
+  GameMode,
   GameState,
   LogEntry,
   MatchEndReason,
@@ -123,21 +126,37 @@ function drawToHandSize(state: GameState, player: PlayerIndex, events: GameEvent
   if (missing > 0) drawCards(state, player, missing, events);
 }
 
-/** Build a fresh starter deck for one seat (consumes uids, then shuffles). */
-function makeDeck(state: GameState): CardInstance[] {
-  const cards: CardInstance[] = STARTER_DECK.map(cardId => ({ uid: `c${state.nextUid++}`, cardId }));
+/** Build a fresh deck for one seat (consumes uids, then shuffles). */
+function makeDeck(state: GameState, deck: readonly CardId[]): CardInstance[] {
+  const cards: CardInstance[] = deck.map(cardId => ({ uid: `c${state.nextUid++}`, cardId }));
   return shufflePile(state, cards);
+}
+
+export interface CreateMatchConfig {
+  seed: number;
+  names: readonly [string, string];
+  firstRound?: boolean;
+  /** Defaults to 'duels' (the full 73-card STARTER_DECK). */
+  mode?: GameMode;
+  /** Shared deck used by both seats (Quick play passes the balanced 32-card deck here). */
+  deck?: readonly CardId[];
 }
 
 /**
  * Create a fresh match. Both players draw a HAND_SIZE opening hand; seat 0 takes the
  * first turn. Pure: the same config always produces the same state.
+ * In `quicks`, a balanced random 32-card deck is generated from the seed unless one is passed.
+ * In `drafts`, pass the 28-card deck each player drafted via `buildDraftMatch`.
  */
-export function createMatch(config: { seed: number; names: readonly [string, string]; firstRound?: boolean }): GameState {
+export function createMatch(config: CreateMatchConfig): GameState {
   const seed = config.seed >>> 0;
+  const mode: GameMode = config.mode ?? 'duels';
+  const quickDeck = mode === 'quicks' ? (config.deck ?? buildQuickDeck(seed)) : undefined;
   const state: GameState = {
     seed,
     rngState: seed,
+    mode,
+    ...(quickDeck ? { quickDeck } : {}),
     nextUid: 1,
     turn: 1,
     active: 0,
@@ -152,7 +171,41 @@ export function createMatch(config: { seed: number; names: readonly [string, str
 
   const ignore: GameEvent[] = [];
   for (const seat of [0, 1] as const) {
-    state.players[seat].draw = makeDeck(state);
+    state.players[seat].draw = makeDeck(state, config.deck ?? quickDeck ?? STARTER_DECK);
+    drawCards(state, seat, HAND_SIZE, ignore);
+  }
+  return state;
+}
+
+export interface DraftMatchConfig {
+  seed: number;
+  names: readonly [string, string];
+  /** Each seat's drafted deck (the 28 cards they picked during the draft). */
+  decks: readonly [readonly CardId[], readonly CardId[]];
+  firstRound?: boolean;
+}
+
+/** Create a Drafts match from each seat's drafted deck. */
+export function createDraftMatch(config: DraftMatchConfig): GameState {
+  const seed = config.seed >>> 0;
+  const state: GameState = {
+    seed,
+    rngState: seed,
+    mode: 'drafts',
+    nextUid: 1,
+    turn: 1,
+    active: 0,
+    planning: config.firstRound ?? false,
+    ready: [false, false],
+    status: 'playing',
+    winner: null,
+    reason: null,
+    players: [newPlayer(config.names[0]), newPlayer(config.names[1])],
+    log: [{ kind: 'system', code: 'start' }],
+  };
+  const ignore: GameEvent[] = [];
+  for (const seat of [0, 1] as const) {
+    state.players[seat].draw = makeDeck(state, config.decks[seat]);
     drawCards(state, seat, HAND_SIZE, ignore);
   }
   return state;

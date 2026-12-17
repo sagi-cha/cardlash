@@ -31,6 +31,15 @@ export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb
       damage_dealt INTEGER NOT NULL DEFAULT 0,
       damage_blocked INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS user_mode_stats (
+      user_id TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      games_played INTEGER NOT NULL DEFAULT 0,
+      wins INTEGER NOT NULL DEFAULT 0,
+      damage_dealt INTEGER NOT NULL DEFAULT 0,
+      damage_blocked INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, mode)
+    );
     CREATE TABLE IF NOT EXISTS user_avatar (
       user_id TEXT PRIMARY KEY,
       data BLOB NOT NULL,

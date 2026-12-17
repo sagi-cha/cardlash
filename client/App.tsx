@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ROOM_CODE_LENGTH } from '../shared/cards';
 import type { LegalConfig } from '../shared/legal';
-import type { BotDifficulty, ClientMessage, ServerMessage } from '../shared/protocol';
-import type { GameEvent, GameSnapshot } from '../shared/types';
+import type { BotDifficulty, ClientMessage, DraftView, QueueCounts, ServerMessage } from '../shared/protocol';
+import type { GameEvent, GameMode, GameSnapshot } from '../shared/types';
 import { createArenaDom, type ArenaDom } from './arenaDom';
 import { authClient } from './auth';
 import { BugReportLauncher } from './BugReport';
 import { CookieBanner } from './CookieBanner';
 import { buildDemoSnapshot, wantsDemo } from './demoSnapshot';
+import { Draft } from './Draft';
 import { playAdopted, playEvents } from './effects';
 import { Home, type SessionUser } from './Home';
 import { LegalPage, type LegalPageId } from './Legal';
@@ -17,6 +18,14 @@ import { Match } from './Match';
 import { GameSocket, type ConnectionStatus } from './net';
 import { clearSession, loadName, loadSession, saveName, saveSession, type StoredSession } from './storage';
 import { SurveyModal } from './SurveyModal';
+
+const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0 };
+
+interface QueueState {
+  inQueue: boolean;
+  mode: GameMode | null;
+  queues: QueueCounts;
+}
 
 interface QueuedUpdate {
   snapshot: GameSnapshot;
@@ -53,7 +62,8 @@ export function App() {
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [presence, setPresence] = useState<PresenceState | null>(null);
   const [rematch, setRematch] = useState<{ offered: boolean; accepted: boolean }>({ offered: false, accepted: false });
-  const [queue, setQueue] = useState<{ inQueue: boolean; waiting: number }>({ inQueue: false, waiting: 0 });
+  const [queue, setQueue] = useState<QueueState>({ inQueue: false, mode: null, queues: EMPTY_QUEUES });
+  const [draft, setDraft] = useState<DraftView | null>(null);
   const [surveyPrompt, setSurveyPrompt] = useState<{ mandatory: boolean } | null>(null);
   const [legalPage, setLegalPage] = useState<LegalPageId | null>(null);
   const [legalConfig, setLegalConfig] = useState<LegalConfig | null>(null);
@@ -77,7 +87,7 @@ export function App() {
   const processingRef = useRef(false);
   const pendingRef = useRef(false);
   const busyRef = useRef(false);
-  const queuedRef = useRef(false);
+  const queuedModeRef = useRef<GameMode | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const handleMessageRef = useRef<(msg: ServerMessage) => void>(() => undefined);
 
@@ -138,19 +148,25 @@ export function App() {
         setSession(stored);
         setWaitingCode(msg.code);
         setError(null);
-        queuedRef.current = false;
-        setQueue({ inQueue: false, waiting: 0 });
+        queuedModeRef.current = null;
+        setQueue(prev => ({ inQueue: false, mode: null, queues: prev.queues }));
         break;
       }
       case 'waiting':
         setWaitingCode(msg.code);
         break;
       case 'queueState':
-        queuedRef.current = msg.inQueue;
-        setQueue({ inQueue: msg.inQueue, waiting: msg.waiting });
+        queuedModeRef.current = msg.inQueue ? msg.mode : null;
+        setQueue({ inQueue: msg.inQueue, mode: msg.mode, queues: msg.queues });
+        break;
+      case 'draftState':
+        setDraft(msg.draft);
         break;
       case 'matchUpdate': {
-        if (msg.initial) setRematch({ offered: false, accepted: false });
+        if (msg.initial) {
+          setRematch({ offered: false, accepted: false });
+          setDraft(null);
+        }
         queueRef.current.push({ snapshot: msg.snapshot, events: msg.events, initial: msg.initial });
         setBusyBoth(true);
         void drainQueue();
@@ -179,6 +195,8 @@ export function App() {
         if (queueRef.current.length === 0 && !processingRef.current) setBusyBoth(false);
         break;
       }
+      default:
+        break;
     }
   };
 
@@ -192,8 +210,8 @@ export function App() {
           setSession(stored);
           setWaitingCode(stored.code);
           socketRef.current?.send({ type: 'joinRoom', code: stored.code, name: stored.name, token: stored.token });
-        } else if (queuedRef.current) {
-          socketRef.current?.send({ type: 'queueJoin' });
+        } else if (queuedModeRef.current) {
+          socketRef.current?.send({ type: 'queueJoin', mode: queuedModeRef.current });
         }
       },
       onStatus: setStatus,
@@ -206,8 +224,9 @@ export function App() {
       queueRef.current = [];
       processingRef.current = false;
       pendingRef.current = false;
-      queuedRef.current = false;
-      setQueue({ inQueue: false, waiting: 0 });
+      queuedModeRef.current = null;
+      setQueue({ inQueue: false, mode: null, queues: EMPTY_QUEUES });
+      setDraft(null);
     };
   }, [authUserId]);
 
@@ -287,26 +306,33 @@ export function App() {
     send({ type: 'joinRoom', code: normalized, name: trimmed || userRef.current?.name || '' });
   };
 
-  const handleQueueJoin = () => {
+  const handleQueueJoin = (mode: GameMode) => {
     if (!userRef.current) {
       setError('Sign in to join the queue.');
       return;
     }
     setError(null);
-    send({ type: 'queueJoin' });
+    send({ type: 'queueJoin', mode });
   };
 
   const handleQueueLeave = () => {
     send({ type: 'queueLeave' });
   };
 
-  const handlePlayBot = (difficulty: BotDifficulty) => {
+  const handlePlayBot = (difficulty: BotDifficulty, mode: GameMode) => {
     if (!userRef.current) {
       setError('Sign in to play the bot.');
       return;
     }
     setError(null);
-    send({ type: 'playBot', difficulty });
+    send({ type: 'playBot', difficulty, mode });
+  };
+
+  const handleDraftPick = (cardIds: string[]) => {
+    if (busyRef.current || pendingRef.current) return;
+    if (!send({ type: 'draftPick', cardIds })) return;
+    pendingRef.current = true;
+    setBusyBoth(true);
   };
 
   const handlePauseBot = () => {
@@ -385,6 +411,7 @@ export function App() {
     setWaitingCode(null);
     snapshotRef.current = null;
     setSnapshot(null);
+    setDraft(null);
     queueRef.current = [];
     setPresence(null);
     setRematch({ offered: false, accepted: false });
@@ -406,9 +433,11 @@ export function App() {
     setRematch(prev => ({ ...prev, offered: true }));
   };
 
+  // Re-queue: leave the finished room and join the matchmaking queue for the same game mode.
   const handleRequeue = () => {
+    const mode = snapshotRef.current?.mode ?? 'duels';
     handleLeave();
-    send({ type: 'queueJoin' });
+    handleQueueJoin(mode);
   };
 
   const handleAuthChanged = () => {
@@ -468,6 +497,8 @@ export function App() {
         onPauseBot={handlePauseBot}
         onResumeBot={handleResumeBot}
       />
+    ) : draft && (session || waitingCode) ? (
+      <Draft draft={draft} busy={busy} status={status} onPick={handleDraftPick} onLeave={handleLeave} />
     ) : session || waitingCode ? (
       <WaitingRoom code={waitingCode ?? session?.code ?? ''} status={status} onCancel={handleLeave} />
     ) : (

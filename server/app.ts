@@ -28,11 +28,14 @@ import {
 } from './reports';
 import {
   avatarUrlFor,
+  GAME_MODES,
   getAvatar,
   getLeaderboard,
   getUserCount,
+  getUserModeStats,
   getUserStats,
   getWinsRank,
+  isGameMode,
   isLeaderboardMetric,
   recordMatch,
   saveAvatar,
@@ -282,13 +285,21 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       db.exec('UPDATE user SET emailVerified = 0');
       db.prepare("INSERT INTO app_meta (key, value) VALUES ('email_verification_off', '1')").run();
     }
+    // One-time migration: legacy user_stats rows had no mode; treat them as Duels.
+    if (!db.prepare("SELECT 1 AS ok FROM app_meta WHERE key = 'mode_stats_migrated'").get()) {
+      db.prepare(
+        `INSERT OR IGNORE INTO user_mode_stats (user_id, mode, games_played, wins, damage_dealt, damage_blocked)
+         SELECT user_id, 'duels', games_played, wins, damage_dealt, damage_blocked FROM user_stats`,
+      ).run();
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('mode_stats_migrated', '1')").run();
+    }
   })();
 
   const rooms = new RoomManager({
     ...options,
     recordMatch: records => recordMatch(db, records),
     avatarUrl: userId => avatarUrlFor(db, userId),
-    playerRank: userId => getWinsRank(db, userId),
+    playerRank: (userId, mode) => getWinsRank(db, userId, mode),
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const maxUploadBytes = options.maxAvatarUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
@@ -394,7 +405,12 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 405, { error: 'Method not allowed' });
         return true;
       }
-      sendJson(res, 200, { online: rooms.onlineCount(), registered: getUserCount(db), queue: rooms.queueCount() });
+      sendJson(res, 200, {
+        online: rooms.onlineCount(),
+        registered: getUserCount(db),
+        queue: rooms.queueCount(),
+        queues: rooms.queueCounts(),
+      });
       return true;
     }
 
@@ -555,9 +571,11 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         return true;
       }
       ensureAdmin(db);
+      const modeStats = getUserModeStats(db, session.user.id);
       sendJson(res, 200, {
         user: { id: session.user.id, name: session.user.name },
         stats: getUserStats(db, session.user.id),
+        modeStats: modeStats.modes,
         avatarUrl: avatarUrlFor(db, session.user.id),
         isAdmin: isAdmin(db, session.user.id),
       });
@@ -571,12 +589,19 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       }
       const metric = url.searchParams.get('metric') ?? 'wins';
       if (!isLeaderboardMetric(metric)) {
-        sendJson(res, 400, { error: 'Unknown leaderboard metric' });
+        sendJson(res, 400, { error: 'Unknown leaderboard metric. Only wins are ranked.' });
         return true;
       }
-      const rows = getLeaderboard(db, metric, 50);
+      const modeParam = url.searchParams.get('mode') ?? 'duels';
+      if (!isGameMode(modeParam)) {
+        sendJson(res, 400, { error: 'Unknown game mode' });
+        return true;
+      }
+      const rows = getLeaderboard(db, modeParam, 50);
       sendJson(res, 200, {
         metric,
+        mode: modeParam,
+        modes: GAME_MODES,
         entries: rows.map((row, index) => ({
           rank: index + 1,
           userId: row.userId,
