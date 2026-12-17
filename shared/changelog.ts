@@ -6,6 +6,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.0',
+    date: '2026-12-17',
+    changes: [
+      'Added bug reports: a bug button is always visible; signed-in players can send reports and follow their status, and admins triage them in a new Reports tab.',
+      'The admin panel is now split into Survey, Users and Reports tabs.',
+      'Added an easy bot: choose “Play easy bot” or “Play hard bot” in the lobby. Each bot has its own leaderboard identity.',
+      'Bot matches can now be paused and resumed; the turn timer and the bot freeze while paused.',
+      'Resolved wards and asides now appear on the board during resolution, and your queued defense cards show as pending wards.',
+      'HP bars and numbers now update live during damage and heal animations.',
+      'The discard button has its own style and the discard confirmation no longer sits under hand cards.',
+      'Added spacing under the quick-match player count.',
+      'Terms of Service and Privacy Policy updated to cover bug reports, including export and account deletion.',
+    ],
+  },
+  {
     version: '0.5.5',
     date: '2026-12-17',
     changes: [
