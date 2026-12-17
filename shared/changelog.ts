@@ -6,6 +6,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.5',
+    date: '2026-12-17',
+    changes: [
+      'Email addresses are private: they are never shown to other players, in admin views or in survey exports.',
+      'Your profile now shows your own email and lets you change your display name, email and password.',
+      'The match screen keeps the device awake, and leaving a duel now exits fullscreen automatically.',
+      'Privacy Policy updated.',
+    ],
+  },
+  {
     version: '0.5.4',
     date: '2026-12-17',
     changes: ['Added a fullscreen toggle to the match screen.'],

@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from 'react';
 interface AdminUserRow {
   id: string;
   name: string;
-  email: string;
   createdAt: string;
   gamesPlayed: number;
   wins: number;
@@ -17,7 +16,6 @@ interface AdminUserRow {
 interface AdminSurveyAnswer {
   userId: string;
   name: string;
-  email: string;
   value: number | string;
   completedAt: number;
 }
@@ -44,7 +42,6 @@ interface AdminOverview {
 interface Respondent {
   userId: string;
   name: string;
-  email: string;
   completedAt: number;
   answers: Record<string, number | string>;
 }
@@ -131,7 +128,6 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
           respondent = {
             userId: answer.userId,
             name: answer.name,
-            email: answer.email,
             completedAt: answer.completedAt,
             answers: {},
           };
@@ -205,7 +201,6 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
       const matchAnswer = question.answers.some(
         answer =>
           answer.name.toLowerCase().includes(query) ||
-          answer.email.toLowerCase().includes(query) ||
           String(answer.value).toLowerCase().includes(query),
       );
       return matchQuestion || matchAnswer;
@@ -213,8 +208,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
 
   const filteredRespondents = respondents.filter(respondent => {
     if (!query) return true;
-    const matchUser =
-      respondent.name.toLowerCase().includes(query) || respondent.email.toLowerCase().includes(query);
+    const matchUser = respondent.name.toLowerCase().includes(query);
     const matchText = Object.values(respondent.answers).some(value => String(value).toLowerCase().includes(query));
     return matchUser || matchText;
   });
@@ -433,7 +427,6 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
                   : question.answers.filter(
                       answer =>
                         answer.name.toLowerCase().includes(query) ||
-                        answer.email.toLowerCase().includes(query) ||
                         String(answer.value).toLowerCase().includes(query),
                     );
                 return (
@@ -458,14 +451,14 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
                           question.type === 'rating' ? (
                             <div key={`${answer.userId}-${index}`} className="admin-answer-row">
                               <div className="admin-answer-meta">
-                                <strong>{answer.name}</strong> ({answer.email}) · {formatDate(answer.completedAt)}
+                                <strong>{answer.name}</strong> · {formatDate(answer.completedAt)}
                               </div>
                               <div className="admin-score-pill">{String(answer.value)} / 10</div>
                             </div>
                           ) : (
                             <div key={`${answer.userId}-${index}`} className="admin-answer-row is-text">
                               <div className="admin-answer-meta">
-                                <strong>{answer.name}</strong> ({answer.email}) · {formatDate(answer.completedAt)}
+                                <strong>{answer.name}</strong> · {formatDate(answer.completedAt)}
                               </div>
                               <div className="admin-answer-body">{String(answer.value)}</div>
                             </div>
@@ -486,7 +479,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
               <div key={respondent.userId} className="admin-respondent">
                 <div className="admin-respondent__top">
                   <div className="admin-answer-meta">
-                    <strong>{respondent.name}</strong> ({respondent.email}) · {formatDate(respondent.completedAt)}
+                    <strong>{respondent.name}</strong> · {formatDate(respondent.completedAt)}
                   </div>
                   <div className="admin-respondent__scores">
                     {ratingQuestions.map(question => (
@@ -529,7 +522,6 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
             <thead>
               <tr>
                 <th>Player</th>
-                <th>Email</th>
                 <th>Joined</th>
                 <th>Games</th>
                 <th>Wins</th>
@@ -549,7 +541,6 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
                       {user.name}
                     </span>
                   </td>
-                  <td>{user.email}</td>
                   <td>{formatDate(user.createdAt)}</td>
                   <td>{user.gamesPlayed}</td>
                   <td>{user.wins}</td>

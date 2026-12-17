@@ -6,7 +6,7 @@ const db = new DatabaseSync(resolve(dataDir, 'cardlash.db'));
 
 const rows = db
   .prepare(
-    `SELECT s.user_id AS userId, u.name AS name, u.email AS email,
+    `SELECT s.user_id AS userId, u.name AS name,
             s.completed_at AS completedAt, s.skipped AS skipped,
             s.q1, s.q2, s.q3, s.q4, s.q5, s.q6, s.q7, s.q8, s.q9
      FROM user_survey s
