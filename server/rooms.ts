@@ -98,7 +98,7 @@ interface RoomDraft {
 
 /** The 9 cards offered in the draft's current round. */
 function draftOffer(draft: RoomDraft): CardId[] {
-  return dealDraftOffer(draft.seeds, draft.seeds[draft.seeds.length - 1] ?? 0);
+  return dealDraftOffer(draft.seeds.slice(0, -1), draft.seeds[draft.seeds.length - 1] ?? 0);
 }
 
 interface Room {
@@ -1192,10 +1192,8 @@ export class RoomManager {
       this.scheduleDraftBot(room);
       return;
     }
-    // Seats still choosing need the update (they learn the opponent has locked in).
-    for (const seat of SEAT_INDEXES) {
-      if (!draft.done[seat]) this.sendDraft(room, seat);
-    }
+    // Notify both seats so the picker sees the locked-in waiting state.
+    for (const seat of SEAT_INDEXES) this.sendDraft(room, seat);
     // The bot (if any) hasn't picked this round yet: make sure its timer is armed.
     this.scheduleDraftBot(room);
   }

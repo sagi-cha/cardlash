@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.1',
+    date: '2026-12-17',
+    changes: [
+      'Drafts: fixed being unable to pick cards after the first round, and offers no longer repeat a card more often than it appears in the full deck.',
+      'Cards: fixed missing sword icons and made all effect icons fill the pill consistently (including a proper flame icon).',
+      'Profile: added spacing between the per-mode stat cards.',
+    ],
+  },
+  {
     version: '0.7.0',
     date: '2026-12-17',
     changes: [

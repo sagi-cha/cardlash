@@ -1,4 +1,4 @@
-import { TURN_TIME_MS, CARD_IDS, CARDS, STARTER_DECK } from './cards';
+import { TURN_TIME_MS, CARDS, STARTER_DECK } from './cards';
 import { shuffleWithRng } from './rng';
 import type { CardId, CardType, GameMode } from './types';
 
@@ -110,37 +110,34 @@ export const DRAFT_ROUNDS = 7;
 export const DRAFT_DECK_SIZE = DRAFT_PICKS_PER_ROUND * DRAFT_ROUNDS;
 export const DRAFT_TOTAL_MS = 5 * 60_000;
 
-/** Unique cards available to draft. */
-export const DRAFT_POOL: readonly CardId[] = CARD_IDS;
+/** Draft offers are dealt from the full starter deck, copies included. */
+export const DRAFT_POOL: readonly CardId[] = STARTER_DECK;
 
-function samePickSet(a: readonly CardId[], b: readonly CardId[]): boolean {
-  if (a.length !== b.length) return false;
-  const sortedA = [...a].sort();
-  const sortedB = [...b].sort();
-  return sortedA.every((id, i) => id === sortedB[i]);
+/**
+ * Deal the offers for a sequence of round seeds. Each round offers 9 distinct
+ * cards and never offers a card more times across the draft than the full
+ * starter deck contains it. Deterministic for a given seed sequence.
+ */
+function dealDraftOffers(seeds: readonly number[]): CardId[][] {
+  const remaining = new Map<CardId, number>();
+  for (const id of STARTER_DECK) remaining.set(id, (remaining.get(id) ?? 0) + 1);
+  const offers: CardId[][] = [];
+  for (const seed of seeds) {
+    const available = [...remaining.keys()].filter(id => (remaining.get(id) ?? 0) > 0);
+    const shuffled = shuffleWithRng(available, seed >>> 0);
+    const offer = shuffled.items.slice(0, DRAFT_OFFER_SIZE);
+    for (const id of offer) remaining.set(id, (remaining.get(id) ?? 0) - 1);
+    offers.push(offer);
+  }
+  return offers;
 }
 
 /**
- * Deal one draft round: 9 unique cards, preferring a fresh 9 that wasn't
- * offered in any previous round. Deterministic for a given seed.
+ * Deal the next draft offer after the recorded previous round seeds. `seed` is
+ * the current round's seed; the same seeded history always produces the same
+ * 9 cards, and no card is offered more often than it appears in the full deck.
  */
 export function dealDraftOffer(usedSeeds: readonly number[], seed: number): CardId[] {
-  let rngState = seed >>> 0;
-  let candidate: CardId[] = [];
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const shuffled = shuffleWithRng(DRAFT_POOL.slice(), rngState);
-    rngState = shuffled.rngState;
-    candidate = shuffled.items.slice(0, DRAFT_OFFER_SIZE);
-    if (!usedSeeds.some(used => samePickSet(dealDraftOfferOnce(used), candidate))) {
-      return candidate;
-    }
-  }
-  // Every attempt collided with a previous offer (practically impossible): accept the last one.
-  return candidate;
-}
-
-/** Reconstruct the offer produced by a recorded per-round seed. */
-function dealDraftOfferOnce(seed: number): CardId[] {
-  const shuffled = shuffleWithRng(DRAFT_POOL.slice(), seed >>> 0);
-  return shuffled.items.slice(0, DRAFT_OFFER_SIZE);
+  const offers = dealDraftOffers([...usedSeeds, seed]);
+  return offers[offers.length - 1] ?? [];
 }
