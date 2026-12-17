@@ -1,33 +1,41 @@
-import { previewQueueResolution } from '../shared/engine';
+import { previewEndTurnResolution } from '../shared/engine';
 
 import type { GameSnapshot, GameState, PlayerIndex, PlayerView } from '../shared/types';
 
 /**
- * UI-only forecast: resolve my queued cards with the real rules engine on a
- * clone rebuilt from (public + own) snapshot data. This runs the exact same
- * resolution the server runs on End Turn, so the preview cannot drift from
- * reality. It never feeds back into game state: HP deltas, ward absorption,
- * self-damage (Bloodletting, Thornbond reflections) and healing are all read
- * from the simulated post-resolution players.
+ * UI-only forecast: simulate my full End Turn with the real rules engine on a
+ * clone rebuilt from (public + own) snapshot data. This runs the same
+ * resolution the server runs on End Turn (queue resolution, own status tick
+ * and the opponent's turn-start aside ticks), so the preview cannot drift
+ * from reality. It never feeds back into game state.
  *
  * Draw effects are stubbed (empty piles in the clone), as they cannot change
- * HP. Aside *ticks* at the next turn start are not previewed: only the
- * queued resolution itself.
+ * HP or statuses.
  */
 
+export interface ForecastStatus {
+  strength: number;
+  vuln: number;
+  weak: number;
+}
+
 export interface Forecast {
-  /** HP the foe will lose when the queue resolves (0..foeHp). */
+  /** HP the foe will lose by the time my End Turn finishes. */
   hpLoss: number;
-  /** HP the foe will lose after the queue (healing included), clamped 0..maxHp. */
+  /** Foe HP after my End Turn (my queue + their turn-start aside ticks), clamped 0..maxHp. */
   foeHpAfter: number;
   /** HP I will lose when the queue resolves (self-damage + thorn reflections). */
   selfLoss: number;
-  /** HP I will have after the queue (healing/self-damage included). */
+  /** My HP after the queue resolves (healing/self-damage included). */
   selfHpAfter: number;
   absorbed: number;
   lethal: boolean;
   selfLethal: boolean;
   winner: PlayerIndex | null;
+  /** My status effect counters after my End Turn (Vulnerable/Weak tick down once). */
+  selfStatus: ForecastStatus;
+  /** Foe status counters after my End Turn (includes foe turn-start buffs). */
+  foeStatus: ForecastStatus;
 }
 
 function clonePlayer(view: PlayerView, own: boolean): GameState['players'][number] {
@@ -78,7 +86,11 @@ export function forecastStateFromSnapshot(snapshot: GameSnapshot, me: PlayerInde
   };
 }
 
-/** Forecast resolving my queued cards (from my snapshot). */
+function statusOf(p: GameState['players'][number]): ForecastStatus {
+  return { strength: p.strength, vuln: p.vuln, weak: p.weak };
+}
+
+/** Forecast my End Turn (from my snapshot). */
 export function forecastQueue(snapshot: GameSnapshot): Forecast {
   const me = snapshot.you;
   const foe: PlayerIndex = me === 0 ? 1 : 0;
@@ -93,22 +105,26 @@ export function forecastQueue(snapshot: GameSnapshot): Forecast {
     lethal: false,
     selfLethal: false,
     winner: null,
+    selfStatus: { strength: mine.strength, vuln: mine.vuln, weak: mine.weak },
+    foeStatus: { strength: theirs.strength, vuln: theirs.vuln, weak: theirs.weak },
   };
-  if (snapshot.status !== 'playing' || mine.queued.length === 0) return zero;
+  if (snapshot.status !== 'playing' || snapshot.planning || mine.queued.length === 0) return zero;
 
   const draft = forecastStateFromSnapshot(snapshot, me);
-  const { state, events } = previewQueueResolution(draft, me);
-  const foeAfter = state.players[foe].hp;
-  const selfAfter = state.players[me].hp;
+  const { state, events } = previewEndTurnResolution(draft, me);
+  const foePlayer = state.players[foe];
+  const selfPlayer = state.players[me];
   const absorbed = events.reduce((sum, ev) => sum + (ev.type === 'wardHit' ? ev.absorbed : 0), 0);
   return {
-    hpLoss: Math.max(0, theirs.hp - foeAfter),
-    foeHpAfter: foeAfter,
-    selfLoss: Math.max(0, mine.hp - selfAfter),
-    selfHpAfter: selfAfter,
+    hpLoss: Math.max(0, theirs.hp - foePlayer.hp),
+    foeHpAfter: foePlayer.hp,
+    selfLoss: Math.max(0, mine.hp - selfPlayer.hp),
+    selfHpAfter: selfPlayer.hp,
     absorbed,
-    lethal: foeAfter <= 0,
-    selfLethal: selfAfter <= 0,
+    lethal: foePlayer.hp <= 0,
+    selfLethal: selfPlayer.hp <= 0,
     winner: state.winner,
+    selfStatus: statusOf(selfPlayer),
+    foeStatus: statusOf(foePlayer),
   };
 }

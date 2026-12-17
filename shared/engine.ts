@@ -798,6 +798,51 @@ function resolveFirstRound(state: GameState, events: GameEvent[]): void {
   beginTurn(state, 0, events);
 }
 
+/** Resolve one normal End Turn on a draft state: queue, hand discard, status ticks, then the opponent's turn start. */
+function resolveEndTurn(state: GameState, side: PlayerIndex, events: GameEvent[]): void {
+  // Cards drawn during resolution stay in hand; only pre-resolution hand cards discard.
+  const preResolutionHandUids = new Set(state.players[side].hand.map(c => c.uid));
+  // Resolve every queued card in placement order before the turn passes.
+  resolveQueue(state, side, events);
+  if (state.status !== 'playing') return;
+  const p = state.players[side];
+  const toDiscard = p.hand.filter(c => preResolutionHandUids.has(c.uid));
+  const kept = p.hand.filter(c => !preResolutionHandUids.has(c.uid));
+  p.discard.push(...toDiscard.map(c => ({ ...c })));
+  p.hand = kept;
+  events.push({ type: 'handDiscarded', player: side, count: toDiscard.length });
+  // Vulnerable ticks down at the end of the afflicted player's own turn.
+  if (p.vuln > 0) {
+    const from = p.vuln;
+    p.vuln = Math.max(0, from - 1);
+    events.push({ type: 'vulnTicked', player: side, from, to: p.vuln });
+  }
+  if (p.weak > 0) {
+    const from = p.weak;
+    p.weak = Math.max(0, from - 1);
+    events.push({ type: 'weakTicked', player: side, from, to: p.weak });
+  }
+  beginTurn(state, otherPlayer(side), events);
+}
+
+/**
+ * Preview a full End Turn for `side` on a clone (input never mutated): queue
+ * resolution, hand discard, own status ticks and the opponent's turn-start
+ * aside ticks. Used by the client HP/status forecast.
+ */
+export function previewEndTurnResolution(
+  state: GameState,
+  side: PlayerIndex,
+): { state: GameState; events: GameEvent[] } {
+  const draft = cloneState(state);
+  const events: GameEvent[] = [];
+  if (draft.status !== 'playing' || draft.planning || draft.active !== side) {
+    return { state: draft, events };
+  }
+  resolveEndTurn(draft, side, events);
+  return { state: draft, events };
+}
+
 /**
  * Apply one action to the game state. Pure: never mutates the input state.
  * Returns a fresh state plus the ordered events describing what changed.
@@ -839,29 +884,7 @@ export function applyAction(prev: GameState, action: GameAction): ActionResult {
         return { ok: true, state, events };
       }
       if (state.active !== side) return fail('NOT_ACTIVE', 'It is not your turn.');
-      // Cards drawn during resolution stay in hand; only pre-resolution hand cards discard.
-      const preResolutionHandUids = new Set(state.players[side].hand.map(c => c.uid));
-      // Resolve every queued card in placement order before the turn passes.
-      resolveQueue(state, side, events);
-      if (state.status !== 'playing') return { ok: true, state, events };
-      const p = state.players[side];
-      const toDiscard = p.hand.filter(c => preResolutionHandUids.has(c.uid));
-      const kept = p.hand.filter(c => !preResolutionHandUids.has(c.uid));
-      p.discard.push(...toDiscard.map(c => ({ ...c })));
-      p.hand = kept;
-      events.push({ type: 'handDiscarded', player: side, count: toDiscard.length });
-      // Vulnerable ticks down at the end of the afflicted player's own turn.
-      if (p.vuln > 0) {
-        const from = p.vuln;
-        p.vuln = Math.max(0, from - 1);
-        events.push({ type: 'vulnTicked', player: side, from, to: p.vuln });
-      }
-      if (p.weak > 0) {
-        const from = p.weak;
-        p.weak = Math.max(0, from - 1);
-        events.push({ type: 'weakTicked', player: side, from, to: p.weak });
-      }
-      beginTurn(state, otherPlayer(side), events);
+      resolveEndTurn(state, side, events);
       return { ok: true, state, events };
     }
     case 'surrender':

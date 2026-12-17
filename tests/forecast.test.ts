@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { CARDS, HAND_SIZE, MAX_HP } from '../shared/cards';
-import { forecastQueue, forecastStateFromSnapshot } from '../client/forecast';
-import { applyAction, createMatch, previewQueueResolution } from '../shared/engine';
+import { forecastQueue } from '../client/forecast';
+import { applyAction, createMatch } from '../shared/engine';
 import { toSnapshot } from '../shared/view';
 import type { GameState, PlayerIndex } from '../shared/types';
 
@@ -76,56 +76,42 @@ describe('forecast vs actual resolution (50 random hands)', () => {
 
       // 1) Client forecast from snapshot alone.
       const fc = forecastQueue(snap);
-      // 2) Engine preview on the snapshot-derived clone (what forecast uses internally).
-      const preview = previewQueueResolution(forecastStateFromSnapshot(snap, actor), actor);
 
-      // 3) Authoritative resolution on the real state: End Turn resolves the
-      // queue, discards hand, ticks statuses and begins foe turn. HP of the
-      // actor must equal the preview (no foe-turn start effects touch actor
-      // HP except none - asides beside foe tick on foe, included below).
-      const resolved = must(applyAction(s, { type: 'endTurn', side: actor }));
+      // 2) Authoritative End Turn on the real state: resolves the queue,
+      // discards the hand, ticks own statuses and begins the foe's turn
+      // (including the foe's turn-start aside ticks).
+      const endRes = applyAction(s, { type: 'endTurn', side: actor });
+      if (!endRes.ok) throw new Error(`endTurn rejected: ${endRes.code}`);
+      const resolved = endRes.state;
 
-      // The foe HP right after queue resolution (before their turn-start aside
-      // ticks, which are NOT part of the preview contract) is the preview HP.
-      // Re-derive it from events-free preview on the real state instead:
-      const truth = previewQueueResolution(s, actor);
-      expect(truth.state.players[foe].hp, `trial ${trial} foe preview`).toBe(fc.foeHpAfter);
-      expect(truth.state.players[actor].hp, `trial ${trial} self preview`).toBe(fc.selfHpAfter);
-      expect(preview.state.players[foe].hp).toBe(truth.state.players[foe].hp);
-      expect(preview.state.players[actor].hp).toBe(truth.state.players[actor].hp);
-
+      expect(fc.foeHpAfter, `trial ${trial} foe hp`).toBe(resolved.players[foe].hp);
+      expect(fc.selfHpAfter, `trial ${trial} self hp`).toBe(resolved.players[actor].hp);
       expect(fc.hpLoss).toBe(Math.max(0, foeHpBefore - fc.foeHpAfter));
       expect(fc.selfLoss).toBeGreaterThanOrEqual(0);
       expect(fc.selfHpAfter).toBeLessThanOrEqual(s.players[actor].maxHp);
       expect(fc.foeHpAfter).toBeLessThanOrEqual(s.players[foe].maxHp);
 
-      // Lethal flags agree with the authoritative preview.
-      expect(fc.lethal).toBe(truth.state.players[foe].hp <= 0);
-      expect(fc.selfLethal).toBe(truth.state.players[actor].hp <= 0);
-      expect(fc.winner).toBe(truth.state.winner);
+      expect(fc.selfStatus).toEqual({
+        strength: resolved.players[actor].strength,
+        vuln: resolved.players[actor].vuln,
+        weak: resolved.players[actor].weak,
+      });
+      expect(fc.foeStatus).toEqual({
+        strength: resolved.players[foe].strength,
+        vuln: resolved.players[foe].vuln,
+        weak: resolved.players[foe].weak,
+      });
+
+      expect(fc.lethal).toBe(resolved.players[foe].hp <= 0);
+      expect(fc.selfLethal).toBe(resolved.players[actor].hp <= 0);
+      expect(fc.winner).toBe(resolved.winner);
 
       // Absorbed (ward hits) matches the authoritative events.
-      const truthAbsorbed = truth.events.reduce((n, e) => n + (e.type === 'wardHit' ? e.absorbed : 0), 0);
+      const truthAbsorbed = endRes.events.reduce((n, e) => n + (e.type === 'wardHit' ? e.absorbed : 0), 0);
       expect(fc.absorbed).toBe(truthAbsorbed);
-
-      // Authoritative End Turn: if the queue itself was not lethal, foe may
-      // still lose HP to their own turn-start asides placed by this queue
-      // (poison tick) - that is outside the preview, so only assert the
-      // actor HP (never touched by foe turn start) matches exactly, and the
-      // foe HP is <= preview (ticks only remove HP) unless healed... poison
-      // ticks only damage, heals only foe-side 'healSelf' asides beside foe
-      // could raise it. Assert actor exactness as the strong invariant.
-      if (resolved.status === 'playing' || truth.state.status === 'over') {
-        // Actor HP after full End Turn equals preview actor HP when game
-        // continued past resolution (beginTurn of foe does not damage actor).
-        if (resolved.status === 'playing') {
-          expect(resolved.players[actor].hp, `trial ${trial} actor hp after endTurn`).toBe(fc.selfHpAfter);
-          expect(resolved.players[actor].maxHp).toBeGreaterThan(0);
-          void selfHpBefore;
-          void HAND_SIZE;
-          void CARDS;
-        }
-      }
+      void selfHpBefore;
+      void HAND_SIZE;
+      void CARDS;
     }
     // Sanity: the 50 trials actually queued cards (not all empty queues).
     expect(queueCount).toBeGreaterThan(50);
@@ -153,5 +139,34 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     const fc2 = forecastQueue(snapshotOf(s2, 0));
     expect(fc2.selfHpAfter).toBe(45);
     expect(fc2.selfLoss).toBe(0);
+  });
+
+  it('includes foe turn-start poison ticks and queued Weak/Strength/Vulnerable', () => {
+    let s = createMatch({ seed: 99, names: ['A', 'B'] });
+    s.active = 0;
+    s.players[0].energy = 4;
+    s.players[0].weak = 1;
+    s.players[1].vuln = 1;
+    s.players[0].hand = [
+      { uid: 'v1', cardId: 'venom' },
+      { uid: 'sh1', cardId: 'sharpen' },
+      { uid: 'st1', cardId: 'strike' },
+    ];
+    s.players[0].draw = [];
+    for (const uid of ['v1', 'sh1', 'st1']) {
+      s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: uid }));
+    }
+    const fc = forecastQueue(snapshotOf(s, 0));
+    // Strike: (6 + 2 Strength) halved by Weak = 4, then 1.5x vs Vulnerable = 6.
+    // Venom's poison ticks at the foe's turn start for 2 in the same End Turn.
+    expect(fc.foeHpAfter).toBe(MAX_HP - 6 - 2);
+    expect(fc.hpLoss).toBe(8);
+    expect(fc.selfStatus).toEqual({ strength: 2, vuln: 0, weak: 0 });
+    expect(fc.foeStatus).toEqual({ strength: 0, vuln: 1, weak: 0 });
+
+    const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
+    expect(resolved.players[1].hp).toBe(fc.foeHpAfter);
+    expect(resolved.players[0].strength).toBe(2);
+    expect(resolved.players[1].vuln).toBe(1);
   });
 });

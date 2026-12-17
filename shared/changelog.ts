@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.6.2',
+    date: '2026-12-17',
+    changes: [
+      'Strength, Vulnerable and Weak now appear on the HUD as soon as you queue cards that apply them.',
+      'The damage preview now matches End Turn: it includes the opponent’s turn-start poison, curse and regrowth ticks.',
+      'The damage preview is hidden during round 1 selection, where the opponent’s queued cards are secret.',
+    ],
+  },
+  {
     version: '0.6.1',
     date: '2026-12-17',
     changes: [
