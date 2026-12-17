@@ -265,6 +265,14 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     await migrations.runMigrations();
     ensureBotUser(db);
     ensureAdmin(db);
+    // Email verification is disabled: clear legacy verified flags so changeEmail works without a mailer.
+    const verificationReset = db
+      .prepare("SELECT 1 AS ok FROM app_meta WHERE key = 'email_verification_off'")
+      .get();
+    if (!verificationReset) {
+      db.exec('UPDATE user SET emailVerified = 0');
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('email_verification_off', '1')").run();
+    }
   })();
 
   const rooms = new RoomManager({
@@ -474,7 +482,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       }
       ensureAdmin(db);
       sendJson(res, 200, {
-        user: { id: session.user.id, name: session.user.name, email: session.user.email },
+        user: { id: session.user.id, name: session.user.name },
         stats: getUserStats(db, session.user.id),
         avatarUrl: avatarUrlFor(db, session.user.id),
         isAdmin: isAdmin(db, session.user.id),

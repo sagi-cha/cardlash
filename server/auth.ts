@@ -21,6 +21,13 @@ export function createAuth(db: DatabaseSync, options: AuthOptions) {
       maxPasswordLength: 128,
       requireEmailVerification: false,
     },
+    user: {
+      // No mailer: let signed-in users change their email immediately.
+      changeEmail: {
+        enabled: true,
+        updateEmailWithoutVerification: true,
+      },
+    },
     session: {
       expiresIn: 60 * 60 * 24 * 7,
       updateAge: 60 * 60 * 24,

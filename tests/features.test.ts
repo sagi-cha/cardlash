@@ -142,9 +142,8 @@ describe('accounts and profile', () => {
 
     const me = await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: account.cookie } });
     expect(me.status).toBe(200);
-    const body = (await me.json()) as { user: { name: string; email: string }; stats: { gamesPlayed: number }; avatarUrl: string | null };
+    const body = (await me.json()) as { user: { name: string }; stats: { gamesPlayed: number }; avatarUrl: string | null };
     expect(body.user.name).toBe('Alice');
-    expect(body.user.email).toBe('alice@example.com');
     expect(body.stats.gamesPlayed).toBe(0);
     expect(body.avatarUrl).toBeNull();
 
@@ -192,6 +191,39 @@ describe('accounts and profile', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: h.httpUrl },
       body: JSON.stringify({ email: 'verify@example.com', password: 'password123' }),
+    });
+    expect(signIn.status).toBe(200);
+  });
+
+  it('lets a signed-in user update their name, email and password', async () => {
+    const h = await startServer();
+    const account = await signUp(h, 'profile@example.com', 'Profile');
+    const authed = (path: string, body: unknown) =>
+      fetch(`${h.httpUrl}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: h.httpUrl, cookie: account.cookie },
+        body: JSON.stringify(body),
+      });
+
+    const renamed = await authed('/api/auth/update-user', { name: 'Renamed' });
+    expect(renamed.status).toBe(200);
+    const me = await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: account.cookie } });
+    expect(((await me.json()) as { user: { name: string } }).user.name).toBe('Renamed');
+
+    const emailChange = await authed('/api/auth/change-email', { newEmail: 'renamed@example.com' });
+    expect(emailChange.status).toBe(200);
+    const row = h.app.db.prepare('SELECT email FROM user WHERE id = ?').get(account.user.id) as { email: string };
+    expect(row.email).toBe('renamed@example.com');
+
+    const passwordChange = await authed('/api/auth/change-password', {
+      currentPassword: 'password123',
+      newPassword: 'newpassword123',
+    });
+    expect(passwordChange.status).toBe(200);
+    const signIn = await fetch(`${h.httpUrl}/api/auth/sign-in/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ email: 'renamed@example.com', password: 'newpassword123' }),
     });
     expect(signIn.status).toBe(200);
   });
