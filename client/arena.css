@@ -690,9 +690,6 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .aside-side--self{left:1304px; top:392px}
 .aside-wrap{position:absolute; left:0; top:0; width:104px; height:146px; transform-origin:0 0; pointer-events:auto}
 .aside-card{cursor:default}
-.aside-card.is-queued{outline:2px dashed rgba(255,226,148,.85); outline-offset:3px; cursor:grab; touch-action:none}
-.ward-card.is-queued{outline:2px dashed rgba(255,226,148,.85); outline-offset:3px; cursor:grab; touch-action:none; box-shadow:0 0 0 3px rgba(255,226,148,.12), 0 6px 14px rgba(0,0,0,.55)}
-.ward-card.is-queued:hover,.ward-card.is-queued.is-enlarged{transform:scale(1.18); z-index:70 !important; cursor:grab}
 .aside-rounds{
   position:absolute; top:-9px; right:-9px; z-index:8; min-width:26px; height:26px; padding:0 5px;
   border-radius:13px; display:flex; align-items:center; justify-content:center;

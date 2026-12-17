@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefCallback } from 'react';
 import { CARDS, wardTotal } from '../shared/cards';
-import { ASIDE_DEFAULTS, asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat } from '../shared/view';
+import { asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat } from '../shared/view';
 import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
 import { buildCardEl } from './cardDom';
@@ -319,36 +319,11 @@ export function Match({
   };
   const suppressClickRef = useRef(false);
 
-  // Cards physically lying in each side column: resolved asides (public, face-up)
-  // plus MY queued asides (visible only to me until they resolve; the opponent
-  // sees queued cards as backs on the mat).
-  type SideItem = { uid: string; cardId: CardId; amount: number; rounds: number; queued: boolean; mine: boolean };
-  const queuedAsideItem = (c: { uid: string; cardId: CardId }, index: number, mine: boolean): SideItem => {
-    const effect = queuedAsideEffect(myView.queued, index, myView.lastAside);
-    const d = effect ?? ASIDE_DEFAULTS[c.cardId] ?? { amount: 0, rounds: 0 };
-    return { uid: c.uid, cardId: c.cardId, amount: d.amount, rounds: d.rounds, queued: true, mine };
-  };
-  const myQueuedAsides = myView.queued
-    .map((c, index) => ({ c, index }))
-    .filter(({ c }) => CARDS[c.cardId].type === 'aside');
-  // Own queued defense cards show immediately as pending ward cards in the ward row.
-  const myQueuedDefense = myView.queued.filter(c => CARDS[c.cardId].type === 'skill');
-  const isQueueRowCard = (cardId: CardId) => {
-    const type = CARDS[cardId].type;
-    return type !== 'aside' && type !== 'skill';
-  };
-  const foeSideItems: SideItem[] = [
-    ...foeView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: false })),
-    ...myQueuedAsides
-      .filter(({ index }) => queuedAsideHolderSeat(myView.queued, index, me, myView.lastAside) === foeSeat)
-      .map(({ c, index }) => queuedAsideItem(c, index, true)),
-  ];
-  const selfSideItems: SideItem[] = [
-    ...myView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft, queued: false, mine: true })),
-    ...myQueuedAsides
-      .filter(({ index }) => queuedAsideHolderSeat(myView.queued, index, me, myView.lastAside) === me)
-      .map(({ c, index }) => queuedAsideItem(c, index, true)),
-  ];
+  // Cards physically lying in each side column: resolved asides only (public, face-up).
+  // Queued cards, including wards and asides, wait in the middle queue row until End Turn.
+  type SideItem = { uid: string; cardId: CardId; amount: number; rounds: number };
+  const foeSideItems: SideItem[] = foeView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft }));
+  const selfSideItems: SideItem[] = myView.asides.map(a => ({ uid: a.uid, cardId: a.cardId, amount: a.amount, rounds: a.roundsLeft }));
   const setPeeking = (uid: string, on: boolean) =>
     setEnlargedUid(prev => {
       if (on) return prev === uid ? prev : uid;
@@ -374,33 +349,14 @@ export function Match({
       >
         <CardView
           cardId={item.cardId}
-          className={`aside-card${item.queued ? ' is-queued' : ''}`}
+          className="aside-card"
           uid={item.uid}
           style={{ '--card-w': `${ASIDE_W}px` } as CSSProperties}
           pillValue={item.amount}
-          label={
-            item.queued
-              ? `${CARDS[item.cardId].name} placed — activates on End Turn${item.mine ? '; tap or drag back to hand to take back' : ''}`
-              : `${CARDS[item.cardId].name} aside, ${item.rounds} rounds left`
-          }
-          onPointerDown={item.queued && item.mine ? beginPointerDrag('aside', item.uid, item.cardId) : undefined}
-          onPointerEnter={() => { setPeeking(item.uid, true); if (item.queued && item.mine) setTargetPreviewUid(item.uid); }}
-          onPointerLeave={() => { setPeeking(item.uid, false); setTargetPreviewUid(prev => (prev === item.uid ? null : prev)); }}
-          onClick={() => {
-            if (item.queued && item.mine) {
-              if (suppressClickRef.current) {
-                suppressClickRef.current = false;
-                return;
-              }
-              if (canAct) {
-                onUnplace(item.uid);
-                return;
-              }
-            }
-            toggleEnlarged(item.uid);
-          }}
+          label={`${CARDS[item.cardId].name} aside, ${item.rounds} rounds left${targetAsideUids.has(item.uid) ? '; targeted by inspected card' : ''}`}
+          onClick={() => toggleEnlarged(item.uid)}
         />
-        <span className="aside-rounds" title={item.queued ? 'Activates on End Turn' : 'Rounds remaining'}>
+        <span className="aside-rounds" title="Rounds remaining">
           x{item.rounds}
         </span>
       </div>
@@ -519,7 +475,7 @@ export function Match({
 
   /** Balatro-style pointer dragging: hand -> mat places, queue -> hand unplaces, queue sideways reorders. */
   const beginPointerDrag =
-    (kind: 'hand' | 'queue' | 'aside' | 'pendingWard', uid: string, cardId: CardId) =>
+    (kind: 'hand' | 'queue', uid: string, cardId: CardId) =>
     (event: ReactPointerEvent<HTMLDivElement>): void => {
       const stage = dom.stage;
       const fly = dom.fly;
@@ -557,6 +513,10 @@ export function Match({
         setTargetPreviewUid(prev => (prev === uid ? null : prev));
         if (!moved) return; // plain click handles placement/unplace via onClick
         suppressClickRef.current = true;
+        // Clear after the click event that follows this pointerup so a later click is not swallowed.
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
         const pt = pointerToStage(stage, ev.clientX, ev.clientY);
         if (kind === 'hand') {
           if (dom.field && pointInRect(pt, rectInStage(stage, dom.field))) onPlace(uid);
@@ -566,32 +526,18 @@ export function Match({
           onUnplace(uid);
           return;
         }
-        if (kind === 'aside' || kind === 'pendingWard') return; // only unplace back to hand; no reordering
-        if (dom.queueRow) {
-          const others = [...dom.queueRow.children].filter(el => el !== sourceEl);
-          let idx = 0;
-          for (const child of others) {
-            const r = rectInStage(stage, child);
-            if (pt.x > r.x + r.w / 2) idx += 1;
-          }
-          const visible = myView.queued.filter(c => isQueueRowCard(c.cardId));
-          const currentIdx = visible.findIndex(c => c.uid === uid);
-          if (idx === currentIdx) return;
-          // Translate the visible-row index into the full queue index (asides and skills
-          // are hidden from the queue row but still occupy queue positions).
-          let toIndex = myView.queued.length;
-          let seen = 0;
-          for (let i = 0; i < myView.queued.length; i++) {
-            const c = myView.queued[i]!;
-            if (!isQueueRowCard(c.cardId)) continue;
-            if (seen === idx) {
-              toIndex = i;
-              break;
-            }
-            seen += 1;
-          }
-          onMoveQueued(uid, toIndex);
+        const rowEl = snapshot.planning ? dom.selfRow : dom.queueRow;
+        if (!rowEl) return;
+        const currentIdx = myView.queued.findIndex(c => c.uid === uid);
+        if (currentIdx < 0) return;
+        const others = [...rowEl.children].filter(el => el !== sourceEl);
+        let idx = 0;
+        for (const child of others) {
+          const r = rectInStage(stage, child);
+          if (pt.x > r.x + r.w / 2) idx += 1;
         }
+        if (idx === currentIdx) return;
+        onMoveQueued(uid, idx);
       };
 
       window.addEventListener('pointermove', onMove);
@@ -985,7 +931,6 @@ export function Match({
                       </span>
                       <div className="queue-row-cards" ref={setRef<'selfRow'>('selfRow')}>
                         {myView.queued
-                          .filter(c => isQueueRowCard(c.cardId))
                           .map(c => (
                             <CardView
                               key={c.uid}
@@ -1012,7 +957,6 @@ export function Match({
                   <div className="queue-row" ref={setRef<'queueRow'>('queueRow')}>
                     {myView.queued.length > 0 && myTurn
                       ? myView.queued
-                          .filter(c => isQueueRowCard(c.cardId))
                           .map((c, i) => (
                           <CardView
                             key={c.uid}
@@ -1067,24 +1011,6 @@ export function Match({
                       cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
                       label={`${CARDS[w.cardId].name} ward, ${w.hp} block — click to enlarge`}
                       onClick={() => toggleEnlarged(w.uid)}
-                    />
-                  ))}
-                  {myQueuedDefense.map(c => (
-                    <CardView
-                      key={`pending-${c.uid}`}
-                      cardId={c.cardId}
-                      className={`ward-card is-queued${targetPreviewUid === c.uid ? ' is-target-source' : ''}`}
-                      uid={c.uid}
-                      label={`${CARDS[c.cardId].name} placed — pending ward; tap or drag back to hand to take back`}
-                      onPointerDown={beginPointerDrag('pendingWard', c.uid, c.cardId)}
-                      {...handTargetProps(c.uid)}
-                      onClick={() => {
-                        if (suppressClickRef.current) {
-                          suppressClickRef.current = false;
-                          return;
-                        }
-                        if (canAct) onUnplace(c.uid);
-                      }}
                     />
                   ))}
                 </div>
