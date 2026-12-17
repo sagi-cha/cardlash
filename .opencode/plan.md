@@ -26,7 +26,7 @@ Tasks (approved 2026-12-17):
 ## Status
 - [x] Step 1 — plan + map stubs
 - [x] Step 2 — discard button/confirm popover
-- [ ] Step 3 — first-round regression test
+- [x] Step 3 — first-round regression test
 - [ ] Step 4 — instant HP updates
 - [ ] Step 5 — persistent ward/aside visibility
 - [ ] Step 6 — bot pause
