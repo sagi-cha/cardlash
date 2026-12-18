@@ -86,26 +86,26 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- Starter six (kept, stats unchanged) ----
   strike: { id: 'strike', name: 'Strike', cost: 1, type: 'attack', text: 'Deal 6 damage.', play: ctx => { ctx.dealDamage(6); } },
   sunder: { id: 'sunder', name: 'Sunder', cost: 2, type: 'attack', text: 'Deal 8 damage. Apply 2 Vulnerable.', play: ctx => { const r = ctx.dealDamage(8); if (!r.lethal) ctx.applyVulnerable(2); } },
-  defend: { id: 'defend', name: 'Defend', cost: 1, type: 'skill', text: 'Leave a 5 Block ward on the table.', play: ctx => { ctx.leaveWard(5); } },
-  sharpen: { id: 'sharpen', name: 'Sharpen', cost: 1, type: 'power', text: 'Gain 2 Strength for the rest of the duel.', play: ctx => { ctx.gainStrength(2); } },
-  venom: { id: 'venom', name: 'Venom', cost: 1, type: 'aside', text: 'Poison the enemy for 2 rounds (2 damage at their turn start).', play: ctx => { ctx.poisonAside(2, 2); } },
-  regrowth: { id: 'regrowth', name: 'Regrowth', cost: 1, type: 'aside', text: 'Heal 2 HP at the start of your turn for 3 rounds.', play: ctx => { ctx.leaveAside(2, 3); } },
+  defend: { id: 'defend', name: 'Defend', cost: 1, type: 'skill', text: 'Leave a 5 Block ward.', play: ctx => { ctx.leaveWard(5); } },
+  sharpen: { id: 'sharpen', name: 'Sharpen', cost: 1, type: 'power', text: 'Gain 2 Strength.', play: ctx => { ctx.gainStrength(2); } },
+  venom: { id: 'venom', name: 'Venom', cost: 1, type: 'aside', text: 'Poison 2 rounds: 2 damage at enemy turn start.', play: ctx => { ctx.poisonAside(2, 2); } },
+  regrowth: { id: 'regrowth', name: 'Regrowth', cost: 1, type: 'aside', text: 'Heal 2 HP at your turn start for 3 rounds.', play: ctx => { ctx.leaveAside(2, 3); } },
 
   // ---- New attacks ----
   cleave: { id: 'cleave', name: 'Cleave', cost: 1, type: 'attack', text: 'Deal 4 damage. Shatter the enemy\u2019s oldest ward.', play: ctx => { ctx.dealDamage(4); ctx.shatterOldestWard(); } },
-  executioner: { id: 'executioner', name: 'Executioner', cost: 3, type: 'attack', text: 'Deal 14 damage. If the enemy is Vulnerable, deal 10 more.', play: ctx => { const wasVuln = ctx.targetVuln > 0; ctx.dealDamage(wasVuln ? 24 : 14); } },
-  flurry: { id: 'flurry', name: 'Flurry', cost: 1, type: 'attack', text: 'Deal 2 damage three times.', play: ctx => { for (let i = 0; i < 3; i++) { if (ctx.dealDamage(2).lethal) break; } } },
-  lunge: { id: 'lunge', name: 'Lunge', cost: 0, type: 'attack', text: 'Deal 9 damage. You become Vulnerable for 2 turns.', play: ctx => { const r = ctx.dealDamage(9); if (!r.lethal) ctx.applyVulnerableToSelf(2); } },
+  executioner: { id: 'executioner', name: 'Executioner', cost: 3, type: 'attack', text: 'Deal 14 damage. +10 if enemy is Vulnerable.', play: ctx => { const wasVuln = ctx.targetVuln > 0; ctx.dealDamage(wasVuln ? 24 : 14); } },
+  flurry: { id: 'flurry', name: 'Flurry', cost: 1, type: 'attack', text: 'Deal 2 damage 3 times.', play: ctx => { for (let i = 0; i < 3; i++) { if (ctx.dealDamage(2).lethal) break; } } },
+  lunge: { id: 'lunge', name: 'Lunge', cost: 0, type: 'attack', text: 'Deal 9 damage. Apply 2 Vulnerable to yourself.', play: ctx => { const r = ctx.dealDamage(9); if (!r.lethal) ctx.applyVulnerableToSelf(2); } },
   bloodletting: { id: 'bloodletting', name: 'Bloodletting', cost: 0, type: 'instant', text: 'Lose 3 HP. Gain 2 Energy. Draw a card.', play: ctx => { ctx.loseHpSelf(3); ctx.gainEnergy(2); ctx.drawCards(1); } },
-  venomstrike: { id: 'venomstrike', name: 'Venomstrike', cost: 2, type: 'attack', text: 'Deal 5 damage and poison for 2 rounds (3 per tick).', play: ctx => { const r = ctx.dealDamage(5); if (!r.lethal) ctx.poisonAside(3, 2); } },
-  doomstrike: { id: 'doomstrike', name: 'Doomstrike', cost: 2, type: 'attack', text: 'Deal 4 damage. Curse them: 3 damage at their turn start for 2 rounds.', play: ctx => { const r = ctx.dealDamage(4); if (!r.lethal) ctx.leaveAsideOnTarget(3, 2, 'curseTarget'); } },
+  venomstrike: { id: 'venomstrike', name: 'Venomstrike', cost: 2, type: 'attack', text: 'Deal 5 damage. Poison 2 rounds: 3 damage at enemy turn start.', play: ctx => { const r = ctx.dealDamage(5); if (!r.lethal) ctx.poisonAside(3, 2); } },
+  doomstrike: { id: 'doomstrike', name: 'Doomstrike', cost: 2, type: 'attack', text: 'Deal 4 damage. Curse 2 rounds: 3 damage at enemy turn start.', play: ctx => { const r = ctx.dealDamage(4); if (!r.lethal) ctx.leaveAsideOnTarget(3, 2, 'curseTarget'); } },
   sabotage: { id: 'sabotage', name: 'Sabotage', cost: 1, type: 'attack', text: 'Deal 3 damage. Apply 1 Weak and 1 Vulnerable.', play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) { ctx.applyWeak(1); ctx.applyVulnerable(1); } } },
-  ruin: { id: 'ruin', name: 'Ruin', cost: 1, type: 'attack', text: 'Deal 5 damage. Shatter ALL enemy wards.', play: ctx => { const r = ctx.dealDamage(5); if (!r.lethal) { while (ctx.shatterOldestWard() > 0) { /* shatter rest */ } } } },
+  ruin: { id: 'ruin', name: 'Ruin', cost: 1, type: 'attack', text: 'Deal 5 damage. Shatter all enemy wards.', play: ctx => { const r = ctx.dealDamage(5); if (!r.lethal) { while (ctx.shatterOldestWard() > 0) { /* shatter rest */ } } } },
 
   // ---- New skills ----
   bulwark: { id: 'bulwark', name: 'Bulwark', cost: 0, type: 'skill', text: 'Leave a 3 Block ward.', play: ctx => { ctx.leaveWard(3); } },
   barricade: { id: 'barricade', name: 'Barricade', cost: 2, type: 'skill', text: 'Leave a 9 Block ward.', play: ctx => { ctx.leaveWard(9); } },
-  tonic: { id: 'tonic', name: 'Tonic', cost: 1, type: 'skill', text: 'Heal 5 HP. Remove all your Vulnerable.', play: ctx => { ctx.healSelf(5); ctx.removeVulnerable(); } },
+  tonic: { id: 'tonic', name: 'Tonic', cost: 1, type: 'skill', text: 'Heal 5 HP. Remove your Vulnerable.', play: ctx => { ctx.healSelf(5); ctx.removeVulnerable(); } },
   hearthfire: { id: 'hearthfire', name: 'Hearthfire', cost: 1, type: 'skill', text: 'Heal 3 HP. Leave a 4 Block ward.', play: ctx => { ctx.healSelf(3); ctx.leaveWard(4); } },
   pilfer: { id: 'pilfer', name: 'Pilfer', cost: 1, type: 'skill', text: 'Steal the enemy\u2019s oldest ward as your own.', play: ctx => { ctx.stealOldestWard(); } },
   mirrorward: { id: 'mirrorward', name: 'Mirror Ward', cost: 1, type: 'skill', text: 'Duplicate your newest ward.', play: ctx => { ctx.duplicateNewestWard(); } },
@@ -115,18 +115,18 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- New powers ----
   juggernaut: { id: 'juggernaut', name: 'Juggernaut', cost: 2, type: 'power', text: 'Gain 3 Strength.', play: ctx => { ctx.gainStrength(3); } },
   whetstone: { id: 'whetstone', name: 'Whetstone', cost: 0, type: 'instant', text: 'Gain 1 Strength. Draw a card.', play: ctx => { ctx.gainStrength(1); ctx.drawCards(1); } },
-  frenzy: { id: 'frenzy', name: 'Frenzy', cost: 1, type: 'power', text: 'Gain 2 Strength. Become Vulnerable for 1 turn.', play: ctx => { ctx.gainStrength(2); ctx.applyVulnerableToSelf(1); } },
+  frenzy: { id: 'frenzy', name: 'Frenzy', cost: 1, type: 'power', text: 'Gain 2 Strength. Apply 1 Vulnerable to yourself.', play: ctx => { ctx.gainStrength(2); ctx.applyVulnerableToSelf(1); } },
 
   // ---- New asides ----
-  embercurse: { id: 'embercurse', name: 'Ember Curse', cost: 1, type: 'aside', text: 'Curse yourself: lose 2 HP at your turn start for 3 rounds, gain 1 Energy each turn.', play: ctx => { ctx.leaveAside(2, 3, 'curseSelf'); } },
-  thornbond: { id: 'thornbond', name: 'Thornbond', cost: 1, type: 'aside', text: 'Thorns for 3 rounds: when your wards absorb damage, the attacker loses 1 HP.', play: ctx => { ctx.leaveAside(1, 3, 'thornsSelf'); } },
-  warbanner: { id: 'warbanner', name: 'War Banner', cost: 1, type: 'aside', text: 'Gain 1 Strength at the start of your turn for 2 rounds.', play: ctx => { ctx.leaveAside(1, 2, 'strengthSelf'); } },
-  echo: { id: 'echo', name: 'Echo', cost: 1, type: 'aside', text: 'Repeat your most recent aside effect as a fresh aside.', play: ctx => { ctx.echoLastAside(); } },
+  embercurse: { id: 'embercurse', name: 'Ember Curse', cost: 1, type: 'aside', text: 'Curse yourself 3 rounds: lose 2 HP and gain 1 Energy at your turn start.', play: ctx => { ctx.leaveAside(2, 3, 'curseSelf'); } },
+  thornbond: { id: 'thornbond', name: 'Thornbond', cost: 1, type: 'aside', text: 'Thorns 3 rounds: when a ward absorbs damage, the attacker loses 1 HP.', play: ctx => { ctx.leaveAside(1, 3, 'thornsSelf'); } },
+  warbanner: { id: 'warbanner', name: 'War Banner', cost: 1, type: 'aside', text: 'Gain 1 Strength at your turn start for 2 rounds.', play: ctx => { ctx.leaveAside(1, 2, 'strengthSelf'); } },
+  echo: { id: 'echo', name: 'Echo', cost: 1, type: 'aside', text: 'Repeat your last aside effect as a fresh aside.', play: ctx => { ctx.echoLastAside(); } },
 
   // ---- Expansion attacks ----
   ricochet: {
     id: 'ricochet', name: 'Ricochet', cost: 1, type: 'attack',
-    text: 'Deal 3 damage. Deal 3 more for each ward you have on the table (max +9).',
+    text: 'Deal 3 damage. +3 per ward you have (max +9).',
     play: ctx => { ctx.dealDamage(3 + 3 * Math.min(3, ctx.selfWardCount)); },
   },
   hamstring: {
@@ -136,12 +136,12 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   opportunist: {
     id: 'opportunist', name: 'Opportunist', cost: 1, type: 'attack',
-    text: 'Deal 5 damage. Deal 5 more if the enemy is Weak.',
+    text: 'Deal 5 damage. +5 if enemy is Weak.',
     play: ctx => { ctx.dealDamage(ctx.targetWeak > 0 ? 10 : 5); },
   },
   finisher: {
     id: 'finisher', name: 'Finisher', cost: 2, type: 'attack',
-    text: 'Deal 8 damage. If the enemy has 10 HP or less, deal 8 more.',
+    text: 'Deal 8 damage. +8 if enemy has 10 HP or less.',
     play: ctx => {
       const low = ctx.targetHp > 0 && ctx.targetHp <= 10;
       const r = ctx.dealDamage(8);
@@ -150,17 +150,17 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   shieldbash: {
     id: 'shieldbash', name: 'Shield Bash', cost: 1, type: 'attack',
-    text: 'Deal damage equal to the Block of your oldest ward (max 8). The ward stays.',
+    text: 'Deal damage equal to your oldest ward\u2019s Block (max 8). The ward stays.',
     play: ctx => { ctx.dealDamage(Math.min(8, ctx.selfOldestWardHp)); },
   },
   barrage: {
     id: 'barrage', name: 'Barrage', cost: 2, type: 'attack',
-    text: 'Deal 3 damage four times.',
+    text: 'Deal 3 damage 4 times.',
     play: ctx => { for (let i = 0; i < 4; i++) { if (ctx.dealDamage(3).lethal) break; } },
   },
   lifedrinker: {
     id: 'lifedrinker', name: 'Lifedrinker', cost: 1, type: 'attack',
-    text: 'Deal 4 damage. Heal HP equal to half the damage that reaches HP (rounded down).',
+    text: 'Deal 4 damage. Heal half the HP damage dealt.',
     play: ctx => {
       const r = ctx.dealDamage(4);
       const heal = Math.floor(r.hpLoss / 2);
@@ -169,12 +169,12 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   gambit: {
     id: 'gambit', name: 'Gambit', cost: 0, type: 'attack',
-    text: 'Deal 12 damage. You lose 4 HP.',
+    text: 'Deal 12 damage. Lose 4 HP.',
     play: ctx => { ctx.dealDamage(12); ctx.loseHpSelf(4); },
   },
   plaguedart: {
     id: 'plaguedart', name: 'Plague Dart', cost: 0, type: 'attack',
-    text: 'Deal 2 damage. Poison 2 for 2 rounds.',
+    text: 'Deal 2 damage. Poison 2 rounds: 2 damage at enemy turn start.',
     play: ctx => { const r = ctx.dealDamage(2); if (!r.lethal) ctx.poisonAside(2, 2); },
   },
   wreckingball: {
@@ -184,12 +184,12 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   riposte: {
     id: 'riposte', name: 'Riposte', cost: 1, type: 'attack',
-    text: 'Deal 3 damage. Deal 4 more if the enemy dealt damage to you last round.',
+    text: 'Deal 3 damage. +4 if the enemy hit you last turn.',
     play: ctx => { ctx.dealDamage(ctx.targetDealtDamageLastTurn ? 7 : 3); },
   },
   hemorrhage: {
     id: 'hemorrhage', name: 'Hemorrhage', cost: 2, type: 'attack',
-    text: 'Deal 3 damage. Curse: 4 damage at the enemy\u2019s turn start for 3 rounds.',
+    text: 'Deal 3 damage. Curse 3 rounds: 4 damage at enemy turn start.',
     play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.leaveAsideOnTarget(4, 3, 'curseTarget'); },
   },
 
@@ -201,12 +201,12 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   fortifyline: {
     id: 'fortifyline', name: 'Fortify Line', cost: 1, type: 'skill',
-    text: 'Leave a ward with Block = 3 + 2 per ward already on your table (max 9).',
+    text: 'Leave a 3 Block ward. +2 Block per ward you have (max 9).',
     play: ctx => { ctx.leaveWard(Math.min(9, 3 + 2 * ctx.selfWardCount)); },
   },
   reinforce: {
     id: 'reinforce', name: 'Reinforce', cost: 1, type: 'skill',
-    text: 'Add +4 Block to your oldest ward.',
+    text: 'Add 4 Block to your oldest ward.',
     play: ctx => { ctx.reinforceOldestWard(4); },
   },
   cleanse: {
@@ -221,61 +221,61 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   spikedward: {
     id: 'spikedward', name: 'Spiked Ward', cost: 1, type: 'skill',
-    text: 'Leave a 4 Block ward. When it is shattered, deal 4 damage to the attacker.',
+    text: 'Leave a 4 Block ward. When shattered: deal 4 damage.',
     play: ctx => { ctx.leaveWard(4, { spike: 4 }); },
   },
   capacitor: {
     id: 'capacitor', name: 'Capacitor', cost: 1, type: 'skill',
-    text: 'Next turn, gain 3 bonus energy.',
+    text: 'Next turn, gain 3 bonus Energy.',
     play: ctx => { ctx.gainEnergy(3); },
   },
 
   // ---- Expansion powers ----
   bloodpact: {
     id: 'bloodpact', name: 'Blood Pact', cost: 2, type: 'power',
-    text: 'At the start of your turn, lose 2 HP and gain 1 Strength for the rest of the duel.',
+    text: 'At your turn start: lose 2 HP and gain 1 Strength.',
     play: ctx => { ctx.gainBloodPact(); },
   },
   bulwarkdoctrine: {
     id: 'bulwarkdoctrine', name: 'Bulwark Doctrine', cost: 2, type: 'power',
-    text: 'Every ward you leave has +1 Block for the rest of the duel.',
+    text: 'Every ward you leave has +1 Block.',
     play: ctx => { ctx.gainBulwarkDoctrine(); },
   },
   glasscannon: {
     id: 'glasscannon', name: 'Glass Cannon', cost: 1, type: 'power',
-    text: 'Gain 4 Strength. Become Vulnerable for 3 turns.',
+    text: 'Gain 4 Strength. Apply 3 Vulnerable to yourself.',
     play: ctx => { ctx.gainStrength(4); ctx.applyVulnerableToSelf(3); },
   },
   ironskin: {
     id: 'ironskin', name: 'Iron Skin', cost: 2, type: 'power',
-    text: 'At the start of your turn, leave a 2 Block ward.',
+    text: 'At your turn start, leave a 2 Block ward.',
     play: ctx => { ctx.gainIronSkin(); },
   },
 
   // ---- Expansion asides ----
   wellspring: {
     id: 'wellspring', name: 'Wellspring', cost: 1, type: 'aside',
-    text: 'At your turn start for 2 rounds, gain 1 Energy.',
+    text: 'Gain 1 Energy at your turn start for 2 rounds.',
     play: ctx => { ctx.leaveAside(1, 2, 'energySelf'); },
   },
   lingeringfog: {
     id: 'lingeringfog', name: 'Lingering Fog', cost: 1, type: 'aside',
-    text: 'At the enemy\u2019s turn start for 3 rounds, apply 1 Weak to them.',
+    text: 'Apply 1 Weak at enemy turn start for 3 rounds.',
     play: ctx => { ctx.leaveAsideOnTarget(1, 3, 'weakHolder'); },
   },
   huntersmark: {
     id: 'huntersmark', name: 'Hunter\u2019s Mark', cost: 1, type: 'aside',
-    text: 'At your turn start for 2 rounds, apply 1 Vulnerable to the enemy.',
+    text: 'Apply 1 Vulnerable at your turn start for 2 rounds.',
     play: ctx => { ctx.leaveAside(1, 2, 'vulnTarget'); },
   },
   rampartrite: {
     id: 'rampartrite', name: 'Rampart Rite', cost: 1, type: 'aside',
-    text: 'At your turn start for 2 rounds, leave a 3 Block ward.',
+    text: 'Leave a 3 Block ward at your turn start for 2 rounds.',
     play: ctx => { ctx.leaveAside(3, 2, 'wardSelf'); },
   },
   sharedpyre: {
     id: 'sharedpyre', name: 'Shared Pyre', cost: 1, type: 'aside',
-    text: 'At your turn start for 3 rounds, deal 2 damage to the enemy and to you.',
+    text: 'At your turn start for 3 rounds, deal 2 damage to the enemy and yourself.',
     play: ctx => { ctx.leaveAside(2, 3, 'pyreBoth'); },
   },
   timebomb: {
@@ -297,7 +297,7 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   taunt: {
     id: 'taunt', name: 'Taunt', cost: 0, type: 'instant',
-    text: 'Apply 1 Vulnerable to the enemy. Draw a card.',
+    text: 'Apply 1 Vulnerable. Draw a card.',
     play: ctx => { ctx.applyVulnerable(1); ctx.drawCards(1); },
   },
   focus: {

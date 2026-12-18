@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.6',
+    date: '2026-12-18',
+    changes: [
+      'All 63 cards now use the redesigned card art, dedicated pill icons and clearer descriptions.',
+    ],
+  },
+  {
     version: '0.7.5',
     date: '2026-12-18',
     changes: [

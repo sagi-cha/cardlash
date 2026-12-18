@@ -66,7 +66,7 @@ function FittedText({ text }: { text: string }) {
 const TYPE_PILL: Record<CardType | 'untyped', PillIcon> = {
   attack: 'sword',
   skill: 'shield',
-  power: 'star',
+  power: 'strength',
   aside: 'leaf',
   instant: 'bolt',
   untyped: 'cards',
