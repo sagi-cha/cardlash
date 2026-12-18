@@ -23,7 +23,7 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
   quicks: {
     id: 'quicks',
     name: 'Quick play',
-    description: 'Random 32-card decks and a brisk 90-second turn timer.',
+    description: 'Damage-heavy random 32-card decks and a brisk 90-second turn timer.',
     turnTimeMs: 90_000,
   },
   duels: {
@@ -54,41 +54,30 @@ export function starterDeckTypeCounts(): Record<CardType, number> {
 }
 
 /**
- * Split `total` cards across the card types so each type stays as close as
- * possible to the full deck's proportions, with at least one card of every
- * type. Uses largest-remainder rounding (deterministic).
+ * Quick play gets a fixed attack-heavy mix: half the 32-card deck is attacks so
+ * games are damage-focused, with the remaining cards spread across the other
+ * types (at least one of each).
  */
-export function quickTypeQuotas(total: number = QUICK_DECK_SIZE): Record<CardType, number> {
-  const full = starterDeckTypeCounts();
-  const fullTotal = STARTER_DECK.length;
-  const quotas: Record<CardType, number> = { attack: 1, skill: 1, power: 1, aside: 1, instant: 1 };
-  const remaining = total - TYPE_ORDER.length;
-  if (remaining <= 0) return quotas;
-  const exact: Record<CardType, number> = { attack: 0, skill: 0, power: 0, aside: 0, instant: 0 };
-  for (const type of TYPE_ORDER) exact[type] = (full[type] / fullTotal) * remaining;
-  let left = remaining;
-  for (const type of TYPE_ORDER) {
-    const whole = Math.floor(exact[type]);
-    quotas[type] += whole;
-    left -= whole;
-  }
-  const byRemainder = [...TYPE_ORDER].sort((a, b) => {
-    const diff = exact[b] - Math.floor(exact[b]) - (exact[a] - Math.floor(exact[a]));
-    return diff !== 0 ? diff : TYPE_ORDER.indexOf(a) - TYPE_ORDER.indexOf(b);
-  });
-  for (let i = 0; i < left; i++) quotas[byRemainder[i % byRemainder.length]] += 1;
-  return quotas;
+export const QUICK_TYPE_QUOTAS: Record<CardType, number> = {
+  attack: 16,
+  skill: 6,
+  power: 3,
+  aside: 4,
+  instant: 3,
+};
+
+export function quickTypeQuotas(): Record<CardType, number> {
+  return { ...QUICK_TYPE_QUOTAS };
 }
 
 /**
- * Pick a balanced random 32-card deck for Quick play. Type counts follow the
- * full deck's proportions (largest-remainder quotas, ≥1 of each type); within
- * each type, cards are sampled from the full starter deck's copies (so
- * duplicate attacks/wards stay more common) without exceeding their full-deck
- * multiplicity. Deterministic for a given seed.
+ * Pick an attack-heavy random 32-card deck for Quick play. Type counts use the
+ * fixed QUICK_TYPE_QUOTAS mix; within each type, cards are sampled from the
+ * full starter deck's copies (so duplicate attacks/wards stay more common)
+ * without exceeding their full-deck multiplicity. Deterministic for a given seed.
  */
 export function buildQuickDeck(seed: number): CardId[] {
-  const quotas = quickTypeQuotas(QUICK_DECK_SIZE);
+  const quotas = quickTypeQuotas();
   const byType: Record<CardType, CardId[]> = { attack: [], skill: [], power: [], aside: [], instant: [] };
   for (const id of STARTER_DECK) byType[CARDS[id].type].push(id);
   let rngState = seed >>> 0;

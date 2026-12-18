@@ -14,7 +14,6 @@ import {
   buildQuickDeck,
   dealDraftOffer,
   quickTypeQuotas,
-  starterDeckTypeCounts,
 } from '../shared/modes';
 import { toSnapshot } from '../shared/view';
 import type { CardType, GameMode } from '../shared/types';
@@ -40,22 +39,21 @@ describe('game modes', () => {
     expect(MODE_INFO.duels.turnTimeMs).toBe(120_000);
   });
 
-  it('keeps quick-play type quotas proportional to the full deck, with at least one of each type', () => {
-    const full = starterDeckTypeCounts();
-    const quotas = quickTypeQuotas(QUICK_DECK_SIZE);
+  it('gives quick-play an attack-heavy 32-card mix', () => {
+    const quotas = quickTypeQuotas();
     const total = Object.values(quotas).reduce((a, b) => a + b, 0);
     expect(total).toBe(QUICK_DECK_SIZE);
     for (const type of Object.keys(quotas) as CardType[]) {
       expect(quotas[type]).toBeGreaterThanOrEqual(1);
-      const fullShare = full[type] / STARTER_DECK.length;
-      const quickShare = quotas[type] / QUICK_DECK_SIZE;
-      // Same proportions within rounding of one card.
-      expect(Math.abs(quickShare * QUICK_DECK_SIZE - fullShare * QUICK_DECK_SIZE)).toBeLessThanOrEqual(1.5);
+    }
+    expect(quotas.attack).toBeGreaterThanOrEqual(QUICK_DECK_SIZE / 2);
+    for (const type of Object.keys(quotas) as CardType[]) {
+      if (type !== 'attack') expect(quotas.attack).toBeGreaterThan(quotas[type]);
     }
   });
 
-  it('builds a balanced random 32-card quick deck from the full deck copies', () => {
-    const quotas = quickTypeQuotas(QUICK_DECK_SIZE);
+  it('builds an attack-heavy random 32-card quick deck from the full deck copies', () => {
+    const quotas = quickTypeQuotas();
     const seen = new Set<string>();
     for (const seed of [1, 2, 3, 42, 999, 123456]) {
       const deck = buildQuickDeck(seed);

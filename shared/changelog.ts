@@ -6,6 +6,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.3',
+    date: '2026-12-18',
+    changes: [
+      'Quick play: rebalanced the 32-card deck to be attack-heavy (16 attacks, 6 skills, 4 asides, 3 powers, 3 instants) so games have enough damage cards.',
+      'Mobile: the Drafts screen now scrolls when taller than the phone display, and the match overlays (surrender/end screens) now fit and scroll on small screens.',
+    ],
+  },
+  {
     version: '0.7.2',
     date: '2026-12-17',
     changes: [
