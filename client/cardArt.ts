@@ -3,315 +3,687 @@ import type { CardId, CardType } from '../shared/types';
 /** Static inline SVG art and presentation constants for cards (no image assets). */
 
 function artWrap(bg: string, inner: string): string {
-  return `<svg viewBox=\"0 0 120 80\" width=\"100%\" height=\"100%\"><circle cx=\"60\" cy=\"40\" r=\"33\" fill=\"${bg}\"/>${inner}</svg>`;
+  return `<svg viewBox="0 0 120 80" width="100%" height="100%"><circle cx="60" cy="40" r="34" fill="${bg}"/>${inner}</svg>`;
 }
-function swordArt(bg: string, c1: string, c2: string, rot = 42): string {
-  return artWrap(bg, `<g transform=\"rotate(${rot} 62 40)\"><polygon points=\"62,4 69,16 68,54 56,54 55,16\" fill=\"${c1}\"/><polygon points=\"62,4 69,16 68,54 62,54\" fill=\"${c2}\"/><rect x=\"48\" y=\"54\" width=\"28\" height=\"5\" rx=\"2.5\" fill=\"#e5bf62\"/><rect x=\"59\" y=\"59\" width=\"6\" height=\"12\" rx=\"1\" fill=\"#634522\"/></g>`);
-}
-function shieldArt(bg: string, fill: string, fill2: string, gem = '#ffe5a0'): string {
-  return artWrap(bg, `<path d=\"M60,8 L90,19 L90,42 C90,59 76,69 60,74 C44,69 30,59 30,42 L30,19 Z\" fill=\"${fill}\" stroke=\"#eef3fc\" stroke-width=\"2.8\" stroke-linejoin=\"round\"/><path d=\"M60,8 L90,19 L90,42 C90,59 76,69 60,74 Z\" fill=\"${fill2}\"/><path d=\"M60,26 L66,36 L60,50 L54,36 Z\" fill=\"${gem}\"/>`);
-}
-function flameArt(bg: string, core: string, tip: string): string {
-  return artWrap(bg, `<path d=\"M60,6 C72,22 78,34 72,50 C68,62 52,64 46,52 C40,40 48,30 54,24 C53,32 56,36 58,38 C58,28 59,16 60,6 Z\" fill=\"${core}\" stroke=\"${tip}\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/><circle cx=\"60\" cy=\"50\" r=\"7\" fill=\"${tip}\"/>`);
-}
-function starArt(bg: string, fill: string, r = 4): string {
-  const pt = (cx: number, cy: number, s: number) => `M${cx},${cy - s} l${s * 0.28},${s * 0.72} l${s * 0.72},${s * 0.28} l-${s * 0.72},${s * 0.28} l-${s * 0.28},${s * 0.72} l-${s * 0.28},-${s * 0.72} l-${s * 0.72},-${s * 0.28} l${s * 0.72},-${s * 0.28} Z`;
-  return artWrap(bg, `<path d=\"${pt(60, 40, 26)}\" fill=\"${fill}\" stroke=\"#fff3cf\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/><circle cx=\"60\" cy=\"40\" r=\"${r}\" fill=\"#291b04\"/>`);
-}
-function thornArt(bg: string): string {
-  return artWrap(bg, `<path d=\"M20,64 Q60,44 100,64\" stroke=\"#7fe0a0\" stroke-width=\"3\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M34,56 L28,34 L46,46 Z\" fill=\"#d2ffd9\"/><path d=\"M60,50 L60,22 L76,38 Z\" fill=\"#8fe3a0\"/><path d=\"M86,56 L92,34 L74,46 Z\" fill=\"#d2ffd9\"/>`);
-}
-function echoArt(bg: string): string {
-  return artWrap(bg, `<path d=\"M92,20 a34,34 0 1 0 8,30\" stroke=\"#b48ef0\" stroke-width=\"4\" fill=\"none\" stroke-linecap=\"round\"/><polygon points=\"92,8 100,22 84,24\" fill=\"#d6bcff\"/><text x=\"60\" y=\"50\" text-anchor=\"middle\" font-size=\"22\" font-weight=\"bold\" fill=\"#eafff0\">x2</text>`);
-}
-function bannerArt(bg: string): string {
-  return artWrap(bg, `<rect x=\"34\" y=\"8\" width=\"5\" height=\"64\" fill=\"#634522\"/><polygon points=\"39,10 92,18 92,40 39,32\" fill=\"#c94044\" stroke=\"#ffd9d2\" stroke-width=\"1.6\"/><path d=\"M66,20 l2,5 5,1 -4,3 1,5 -4,-3 -4,3 1,-5 -4,-3 5,-1 Z\" fill=\"#ffe9a8\"/>`);
-}
-function heartArt(bg: string, fill: string): string {
-  return artWrap(bg, `<path d=\"M60,68 C34,48 26,34 34,22 C42,12 56,16 60,28 C64,16 78,12 86,22 C94,34 86,48 60,68 Z\" fill=\"${fill}\" stroke=\"#ffd9d2\" stroke-width=\"2\" stroke-linejoin=\"round\"/><path d=\"M48,32 l4,4 M72,32 l-4,4\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\"/>`);
-}
-
 
 export const CARD_ART: Record<CardId, string> = {
+  // ---- Starter six ----
   strike: `<svg viewBox="0 0 120 80" width="100%" height="100%">
-    <circle cx="60" cy="42" r="32" fill="rgba(255,130,90,0.28)"/>
-    <path d="M16,62 L48,30 M24,70 L62,32 M12,50 L36,26" stroke="#ffd0c8" stroke-width="2.4" stroke-linecap="round" opacity="0.5" fill="none"/>
+    <circle cx="60" cy="40" r="34" fill="rgba(255,120,80,0.28)"/>
+    <path d="M18,60 Q40,40 62,18" stroke="#ffd0c8" stroke-width="3" fill="none" stroke-linecap="round" opacity="0.55"/>
+    <path d="M26,70 Q52,48 76,22" stroke="#ffd0c8" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.35"/>
     <g transform="rotate(42 62 40)">
-      <polygon points="62,4 69,16 68,54 56,54 55,16" fill="#fff1e8"/>
-      <polygon points="62,4 69,16 68,54 62,54" fill="#e3a79a"/>
-      <rect x="48" y="54" width="28" height="5" rx="2.5" fill="#e5bf62"/>
-      <rect x="59" y="59" width="6" height="12" rx="1" fill="#634522"/>
-      <circle cx="62" cy="73" r="4" fill="#e5bf62"/>
+      <polygon points="62,3 70,15 69,53 55,53 54,15" fill="#fff4ea"/>
+      <polygon points="62,3 70,15 69,53 62,53" fill="#e0a090"/>
+      <path d="M62,8 L62,50" stroke="#ffffff" stroke-width="1.4" opacity="0.7"/>
+      <rect x="47" y="53" width="30" height="5.5" rx="2.7" fill="#e5bf62"/>
+      <rect x="58.5" y="58.5" width="7" height="13" rx="1.5" fill="#634522"/>
+      <circle cx="62" cy="73.5" r="4.2" fill="#e5bf62"/>
     </g>
   </svg>`,
   sunder: `<svg viewBox="0 0 120 80" width="100%" height="100%">
-    <circle cx="60" cy="40" r="36" fill="rgba(255,190,90,0.26)"/>
-    <g transform="translate(-8 4) rotate(-9 56 40)">
-      <path d="M56,10 L28,20 L28,40 C28,56 41,66 56,71 Z" fill="#a7b3c9" stroke="#f3f7ff" stroke-width="2.4" stroke-linejoin="round"/>
-      <path d="M56,18 L36,25 L36,40 C36,51 45,58 56,62 Z" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.4"/>
+    <circle cx="60" cy="40" r="35" fill="rgba(255,190,90,0.26)"/>
+    <g transform="translate(-7 3) rotate(-8 56 42)">
+      <path d="M56,9 L29,19 L29,41 C29,57 41,66 56,71 L56,9 Z" fill="#9faec6" stroke="#f3f7ff" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M56,17 L36,24 L36,41 C36,52 44,58 56,63 Z" fill="#7d8ba3"/>
+      <path d="M46,32 L52,37 M44,47 L53,45" stroke="#ff8a70" stroke-width="2.2" stroke-linecap="round"/>
     </g>
-    <g transform="translate(9 5) rotate(10 64 40)">
-      <path d="M64,10 L92,20 L92,40 C92,56 79,66 64,71 Z" fill="#8e9ab1" stroke="#f3f7ff" stroke-width="2.4" stroke-linejoin="round"/>
-      <path d="M64,18 L84,25 L84,40 C84,51 75,58 64,62 Z" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.4"/>
+    <g transform="translate(8 4) rotate(8 64 42)">
+      <path d="M64,9 L91,19 L91,41 C91,57 79,66 64,71 L64,9 Z" fill="#8d9bb4" stroke="#f3f7ff" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M64,17 L84,24 L84,41 C84,52 76,58 64,63 Z" fill="#6c7994"/>
     </g>
-    <path d="M60,2 L65,22 L60,36 L55,22 Z" fill="#fff2c4"/>
-    <path d="M60,36 L64,52 L60,78 L56,52 Z" fill="#ffc65c"/>
-    <polygon points="24,58 30,56 27,63" fill="#dfe6f5"/>
-    <polygon points="92,52 99,56 93,60" fill="#c9d3e8"/>
-    <polygon points="78,66 85,68 81,74" fill="#dfe6f5"/>
+    <path d="M60,4 L66,20 L58,32 L67,42 L60,54 L65,73 L56,57 L63,45 L55,34 L62,22 Z" fill="#ffd166" stroke="#fff4c4" stroke-width="1.2"/>
   </svg>`,
   defend: `<svg viewBox="0 0 120 80" width="100%" height="100%">
-    <circle cx="60" cy="40" r="32" fill="rgba(120,190,255,0.25)"/>
-    <path d="M60,8 L90,19 L90,42 C90,59 76,69 60,74 C44,69 30,59 30,42 L30,19 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.8" stroke-linejoin="round"/>
-    <path d="M60,8 L90,19 L90,42 C90,59 76,69 60,74 Z" fill="#74809a"/>
-    <path d="M60,16 L82,24.5 L82,42 C82,54 72,62 60,66.5 C48,62 38,54 38,42 L38,24.5 Z" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.5"/>
-    <path d="M60,26 L66,36 L60,50 L54,36 Z" fill="#ffe5a0" stroke="#fff6d8" stroke-width="1.2"/>
+    <circle cx="60" cy="40" r="34" fill="rgba(120,190,255,0.25)"/>
+    <path d="M60,7 L90,18 L90,41 C90,58 76,68 60,73 C44,68 30,58 30,41 L30,18 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M60,7 L90,18 L90,41 C90,58 76,68 60,73 Z" fill="#74809a"/>
+    <path d="M60,15 L83,24 L83,41 C83,53 73,61 60,66 C47,61 37,53 37,41 L37,24 Z" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.5"/>
+    <path d="M60,25 L66,36 L60,50 L54,36 Z" fill="#ffe5a0" stroke="#fff6d8" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M36,26 L46,21" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
   </svg>`,
   sharpen: `<svg viewBox="0 0 120 80" width="100%" height="100%">
-    <circle cx="58" cy="38" r="32" fill="rgba(255,220,120,0.3)"/>
-    <path d="M22,68 Q42,58 58,64 L42,74 Z" fill="#8c98b3" stroke="#e9f0ff" stroke-width="1.8" stroke-linejoin="round"/>
-    <g transform="rotate(-38 62 40)">
-      <polygon points="45,58 73,50 79,54 47,64" fill="#ffe9a8" opacity="0.55"/>
-      <polygon points="62,2 69,14 68,56 56,56 55,14" fill="#fffbe8"/>
-      <polygon points="62,2 69,14 68,56 62,56" fill="#e9c97a"/>
-      <rect x="46" y="56" width="32" height="6" rx="3" fill="#f0cd78" stroke="#8a6a2a" stroke-width="1"/>
-      <rect x="59" y="62" width="6" height="13" rx="1.5" fill="#6b4a1f"/>
-      <circle cx="62" cy="76" r="4.5" fill="#f0cd78"/>
+    <circle cx="58" cy="38" r="34" fill="rgba(255,220,120,0.3)"/>
+    <g transform="rotate(-34 58 40)">
+      <polygon points="62,3 69,15 68,52 56,52 55,15" fill="#fffbe8"/>
+      <polygon points="62,3 69,15 68,52 62,52" fill="#e6c476"/>
+      <rect x="47" y="52" width="30" height="5.5" rx="2.7" fill="#f0cd78" stroke="#8a6a2a" stroke-width="0.8"/>
+      <rect x="58.5" y="57.5" width="7" height="13" rx="1.5" fill="#6b4a1f"/>
+      <circle cx="62" cy="73" r="4" fill="#f0cd78"/>
+      <path d="M62,8 L62,48" stroke="#ffffff" stroke-width="1.4" opacity="0.65"/>
     </g>
-    <g fill="#fff3c4">
-      <path d="M24,24 l2.2,5.8 5.8,2.2 -5.8,2.2 -2.2,5.8 -2.2-5.8 -5.8-2.2 5.8-2.2z"/>
-      <path d="M97,18 l1.6,4.2 4.2,1.6 -4.2,1.6 -1.6,4.2 -1.6-4.2 -4.2-1.6 4.2-1.6z" opacity=".9"/>
-      <circle cx="92" cy="52" r="2"/><circle cx="100" cy="58" r="1.5"/><circle cx="30" cy="46" r="1.8"/>
+    <path d="M30,62 L52,66 L48,73 L24,68 Z" fill="#7e8aa4" stroke="#e9f0ff" stroke-width="1.7" stroke-linejoin="round"/>
+    <g stroke="#fff3c4" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M90,32 L96,24 L102,32"/>
+      <path d="M90,23 L96,15 L102,23"/>
     </g>
+    <path d="M26,24 l1.8,4.6 4.6,1.8 -4.6,1.8 -1.8,4.6 -1.8,-4.6 -4.6,-1.8 4.6,-1.8 z" fill="#fff3c4"/>
   </svg>`,
   venom: `<svg viewBox="0 0 120 80" width="100%" height="100%">
     <circle cx="60" cy="40" r="34" fill="rgba(150,240,140,0.22)"/>
-    <path d="M52,12 h16 l-3,14 h-10 Z" fill="#c8a24a" stroke="#f3dfa0" stroke-width="1.6"/>
-    <rect x="50" y="7" width="20" height="6" rx="2" fill="#8a6a2a"/>
-    <path d="M55,26 C44,42 40,50 40,58 a20,16 0 0 0 40,0 C80,50 76,42 65,26 Z" fill="#7ed957" stroke="#d9ffb0" stroke-width="2.2" stroke-linejoin="round"/>
-    <path d="M55,26 C48,38 45,46 45,54 a15,12 0 0 0 15,12 Z" fill="#a8ef8a" opacity="0.7"/>
-    <circle cx="54" cy="54" r="4" fill="#eaffd9"/><circle cx="66" cy="62" r="2.6" fill="#eaffd9"/><circle cx="60" cy="46" r="2" fill="#eaffd9"/>
-    <path d="M28,20 q4,8 0,14 M84,16 q5,9 1,16" stroke="#b48ef0" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-    <circle cx="88" cy="52" r="2.4" fill="#b48ef0"/><circle cx="30" cy="58" r="2" fill="#b48ef0"/>
+    <rect x="52" y="7" width="16" height="6" rx="2" fill="#8a6a2a" stroke="#f3dfa0" stroke-width="1.2"/>
+    <rect x="54" y="13" width="12" height="10" fill="#3a6b35" stroke="#d9ffb0" stroke-width="1.8"/>
+    <rect x="44" y="23" width="32" height="42" rx="11" fill="#2f6b33" stroke="#d9ffb0" stroke-width="2.2"/>
+    <path d="M47,41 h26 v13 a8,8 0 0 1 -8,8 h-10 a8,8 0 0 1 -8,-8 z" fill="#7ed957" opacity="0.9"/>
+    <path d="M50,28 v20" stroke="#a8ef8a" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+    <circle cx="55" cy="47" r="3" fill="#eaffd9"/><circle cx="66" cy="54" r="2.2" fill="#eaffd9"/><circle cx="62" cy="42" r="1.8" fill="#eaffd9"/>
+    <path d="M28,22 q4,8 0,14 M90,26 q5,9 1,16" stroke="#b48ef0" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <circle cx="88" cy="54" r="2.2" fill="#b48ef0"/><circle cx="30" cy="56" r="1.8" fill="#b48ef0"/>
   </svg>`,
   regrowth: `<svg viewBox="0 0 120 80" width="100%" height="100%">
     <circle cx="60" cy="40" r="34" fill="rgba(120,255,170,0.2)"/>
-    <path d="M60,70 C60,52 60,42 60,32" stroke="#8ef0a8" stroke-width="3" fill="none" stroke-linecap="round"/>
-    <path d="M60,44 C48,40 40,30 40,20 C52,22 60,32 60,44 Z" fill="#6fce7e" stroke="#d2ffd9" stroke-width="1.8" stroke-linejoin="round"/>
-    <path d="M60,38 C72,34 80,24 80,14 C68,16 60,26 60,38 Z" fill="#8fe3a0" stroke="#d2ffd9" stroke-width="1.8" stroke-linejoin="round"/>
-    <path d="M60,24 C56,16 58,10 60,6 C62,10 64,16 60,24 Z" fill="#c9ffd2"/>
-    <path d="M38,68 Q60,58 82,68" stroke="#5da86a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-    <g fill="#ffe9f4"><circle cx="34" cy="30" r="2"/><circle cx="88" cy="36" r="2.2"/><circle cx="82" cy="58" r="1.8"/><circle cx="36" cy="56" r="1.8"/></g>
+    <path d="M60,70 C60,54 60,44 60,32" stroke="#8ef0a8" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+    <path d="M60,46 C47,42 39,32 39,20 C52,22 60,32 60,46 Z" fill="#6fce7e" stroke="#d2ffd9" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M60,40 C73,36 81,26 81,14 C68,16 60,26 60,40 Z" fill="#8fe3a0" stroke="#d2ffd9" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M60,25 C55,16 57,10 60,5 C63,10 65,16 60,25 Z" fill="#c9ffd2"/>
+    <circle cx="92" cy="21" r="11" fill="#2f7a4a" stroke="#b6ffc6" stroke-width="2"/>
+    <path d="M92,15 V27 M86,21 H98" stroke="#eafff0" stroke-width="3" stroke-linecap="round"/>
   </svg>`,
 
-  cleave: swordArt('rgba(255,130,90,0.28)', '#ffe9d2', '#d98a6a', 62),
-  executioner: artWrap('rgba(255,90,90,0.3)', '<path d="M60,4 L66,26 L60,40 L54,26 Z" fill="#fff2c4"/><path d="M60,40 L66,58 L60,76 L54,58 Z" fill="#ff5c5c"/><g stroke="#ffd0c8" stroke-width="2.4" stroke-linecap="round"><path d="M18,64 L44,36"/><path d="M102,64 L76,36"/></g>'),
-  flurry: artWrap('rgba(255,190,90,0.26)', '<path d="M20,58 L50,26 M32,66 L64,30 M14,44 L38,20" stroke="#ffd0c8" stroke-width="2.6" stroke-linecap="round" fill="none"/><path d="M82,54 L102,26 M88,64 L104,40" stroke="#ffe9a8" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="60" cy="40" r="10" fill="#fff1e8" stroke="#e5bf62" stroke-width="2"/>'),
-  lunge: swordArt('rgba(255,160,90,0.3)', '#ffffff', '#e8b08a', 78),
-  bloodletting: artWrap('rgba(220,40,60,0.3)', '<path d="M60,10 C72,28 78,38 78,50 a18,16 0 1 1 -36,0 C42,38 48,28 60,10 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="2"/><path d="M52,52 q8,8 16,0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>'),
-  venomstrike: artWrap('rgba(150,240,140,0.24)', '<g transform="rotate(42 52 40)"><polygon points="52,8 58,18 57,48 47,48 46,18" fill="#eaffd9"/><rect x="40" y="48" width="24" height="5" rx="2.5" fill="#c8a24a"/></g><path d="M78,14 C88,30 90,44 84,58 C80,66 70,64 70,54 C70,40 74,26 78,14 Z" fill="#7ed957" stroke="#d9ffb0" stroke-width="2"/>'),
-  doomstrike: artWrap('rgba(180,120,255,0.28)', '<g transform="rotate(42 54 40)"><polygon points="54,8 60,18 59,48 49,48 48,18" fill="#3a2b55" stroke="#d6bcff" stroke-width="1.6"/><rect x="42" y="48" width="24" height="5" rx="2.5" fill="#8a6fd6"/></g><circle cx="86" cy="26" r="11" fill="#241a3d" stroke="#b48ef0" stroke-width="2"/><path d="M82,22 l8,8 M90,22 l-8,8" stroke="#b48ef0" stroke-width="2" stroke-linecap="round"/>'),
-  sabotage: artWrap('rgba(140,220,255,0.22)', '<path d="M24,52 L52,28 L60,36 L36,62 Z" fill="#8e9ab1"/><path d="M52,28 L84,16 L88,30 L62,42 Z" fill="#39406b" stroke="#b8f7ff" stroke-width="1.6"/><circle cx="34" cy="30" r="4" fill="#b8f7ff"/><circle cx="88" cy="56" r="4" fill="#b8f7ff"/>'),
-  ruin: artWrap('rgba(255,120,90,0.3)', '<path d="M60,8 L90,19 L90,42 C90,59 76,69 60,74 C44,69 30,59 30,42 L30,19 Z" fill="#5a3a36" stroke="#ffd9d2" stroke-width="2.4"/><path d="M38,26 L54,40 L46,60 M62,18 L70,34 L84,30 M58,42 L74,58" stroke="#ff8a70" stroke-width="2.6" fill="none" stroke-linecap="round"/>'),
-  bulwark: shieldArt('rgba(120,190,255,0.25)', '#9aa6bd', '#74809a'),
-  barricade: shieldArt('rgba(120,190,255,0.3)', '#7d8aa5', '#55627d', '#b8f7ff'),
-  tonic: heartArt('rgba(255,140,170,0.28)', '#ff7d9c'),
-  hearthfire: flameArt('rgba(255,170,90,0.28)', '#ff8a3d', '#ffd9a8'),
-  pilfer: artWrap('rgba(180,140,255,0.26)', '<path d="M30,58 Q60,18 90,58" stroke="#d6bcff" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="1 7"/><polygon points="86,50 96,60 82,62" fill="#d6bcff"/><rect x="24" y="24" width="30" height="38" rx="4" fill="#39406b" stroke="#b48ef0" stroke-width="2" transform="rotate(-8 39 43)"/><rect x="66" y="24" width="30" height="38" rx="4" fill="#f0cf78" stroke="#fff3cf" stroke-width="2" transform="rotate(8 81 43)"/>'),
-  mirrorward: artWrap('rgba(150,200,255,0.26)', '<path d="M44,14 L74,24 L74,44 C74,58 60,66 44,70 C28,66 14,58 14,44 L14,24 Z" fill="#8fc6ff" stroke="#eef3fc" stroke-width="2" opacity="0.95"/><path d="M76,10 L102,20 L102,38 C102,50 90,57 76,60 C62,57 50,50 50,38 L50,20 Z" fill="#3a6fd6" stroke="#cfe8ff" stroke-width="2" opacity="0.85"/>'),
-  rally: artWrap('rgba(255,220,120,0.28)', '<path d="M60,8 L90,19 L90,42 C90,59 76,69 60,74 C44,69 30,59 30,42 L30,19 Z" fill="#c99a3a" stroke="#fff3cf" stroke-width="2.4"/><polygon points="60,30 66,40 60,54 54,40" fill="#fff7dc"/><path d="M96,18 l1.6,4.2 4.2,1.6 -4.2,1.6 -1.6,4.2 -1.6,-4.2 -4.2,-1.6 4.2,-1.6 Z" fill="#ffe9a8"/>'),
-  sap: artWrap('rgba(180,140,255,0.26)', '<circle cx="60" cy="40" r="26" fill="#4a2b7a" stroke="#d6bcff" stroke-width="2"/><path d="M44,52 L60,30 L76,52" stroke="#b8f7ff" stroke-width="3" fill="none" stroke-linecap="round"/><text x="60" y="68" text-anchor="middle" font-size="11" fill="#d6bcff" font-weight="bold">WEAK</text>'),
-  juggernaut: starArt('rgba(255,220,120,0.34)', '#f0cf78', 7),
-  whetstone: artWrap('rgba(255,230,160,0.3)', '<rect x="38" y="30" width="44" height="20" rx="6" fill="#8c98b3" stroke="#e9f0ff" stroke-width="2" transform="rotate(-14 60 40)"/><g fill="#fff3c4"><path d="M84,16 l1.8,4.6 4.6,1.8 -4.6,1.8 -1.8,4.6 -1.8,-4.6 -4.6,-1.8 4.6,-1.8 Z"/><path d="M28,58 l1.4,3.6 3.6,1.4 -3.6,1.4 -1.4,3.6 -1.4,-3.6 -3.6,-1.4 3.6,-1.4 Z"/></g>'),
-  frenzy: flameArt('rgba(255,90,60,0.32)', '#e5384d', '#ffd9a8'),
-  embercurse: flameArt('rgba(180,120,255,0.3)', '#7a3df0', '#d6bcff'),
-  thornbond: thornArt('rgba(120,255,170,0.24)'),
-  warbanner: bannerArt('rgba(255,220,120,0.28)'),
-  echo: echoArt('rgba(180,140,255,0.28)'),
+  // ---- Attacks ----
+  cleave: artWrap('rgba(255,120,80,0.28)', '<path d="M12,66 Q46,16 106,20" stroke="#ffe9dc" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M22,70 Q54,30 100,31" stroke="#ffb199" stroke-width="2.2" fill="none" stroke-linecap="round"/><g transform="translate(-7 4) rotate(-8 54 44)"><path d="M54,12 L32,21 L32,40 C32,54 42,62 54,67 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.2" stroke-linejoin="round"/><path d="M54,18 L38,25 L38,40 C38,49 45,55 54,60 Z" fill="#7d8ba3"/></g><g transform="translate(9 6) rotate(10 68 44)"><path d="M68,12 L90,21 L90,40 C90,54 80,62 68,67 Z" fill="#8393b0" stroke="#eef3fc" stroke-width="2.2" stroke-linejoin="round"/><path d="M68,18 L84,25 L84,40 C84,49 77,55 68,60 Z" fill="#68778f"/></g><polygon points="74,60 80,62 76,68" fill="#ffd9d2"/>'),
+  executioner: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <defs>
+      <radialGradient id="exBg" cx="45%" cy="40%" r="60%"><stop offset="0%" stop-color="#7d1a24"/><stop offset="100%" stop-color="#2c070c"/></radialGradient>
+      <linearGradient id="exBlade" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="45%" stop-color="#cbd5e6"/><stop offset="100%" stop-color="#77839e"/></linearGradient>
+      <linearGradient id="exWood" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#8a5a30"/><stop offset="100%" stop-color="#462810"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#exBg)"/>
+    <rect x="76" y="4" width="6.5" height="70" rx="3.2" fill="url(#exWood)" stroke="#d6a86a" stroke-width="1.2"/>
+    <path d="M79,16 V66" stroke="#c08c4e" stroke-width="1.2" opacity="0.6"/>
+    <rect x="76" y="48" width="6.5" height="3" fill="#2a1a10" opacity="0.45"/>
+    <rect x="76" y="54" width="6.5" height="3" fill="#2a1a10" opacity="0.45"/>
+    <path d="M76,4 C52,2 34,14 36,28 C38,40 54,44 76,36 Z" fill="url(#exBlade)" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M71,10 C54,10 42,18 42,28 C42,35 51,39 68,34 Z" fill="#94a1ba" opacity="0.55"/>
+    <path d="M76,4 C52,2 34,14 36,28 C38,40 54,44 76,36" fill="none" stroke="#ff6b6b" stroke-width="2.6" stroke-linecap="round" opacity="0.9"/>
+    <path d="M42,15 C50,9 60,6 70,6" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.8"/>
+    <rect x="72" y="4" width="10" height="34" rx="3" fill="#5a3a24" stroke="#d6a86a" stroke-width="1.4"/>
+    <g transform="translate(40 60) scale(0.68)">
+      <path d="M0,-19 a14,14 0 0 1 14,14 c0,5 -2,8 -5,11 v6 a2,2 0 0 1 -2,2 h-14 a2,2 0 0 1 -2,-2 v-6 c-3,-3 -5,-6 -5,-11 a14,14 0 0 1 14,-19 z" fill="#f4e8dc" stroke="#ffffff" stroke-width="2"/>
+      <circle cx="-5" cy="-5" r="3.6" fill="#3a1420"/><circle cx="5" cy="-5" r="3.6" fill="#3a1420"/>
+      <path d="M0,-1 l-2.4,3 h4.8 z" fill="#3a1420"/>
+      <path d="M-4,7 v4 M0,7 v4 M4,7 v4" stroke="#3a1420" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M-9,-11 A11,11 0 0 1 2,-17" stroke="#ffffff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity="0.8"/>
+    </g>
+    <path d="M60,62 l3,4 -2,4" stroke="#ff9d8f" stroke-width="2" fill="none" stroke-linecap="round"/>
+  </svg>`,
+  flurry: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(255,190,90,0.26)"/>
+    <g stroke="#ffe9a8" stroke-width="2.2" stroke-linecap="round" opacity="0.65">
+      <path d="M16,28 L40,36"/><path d="M14,42 L38,42"/><path d="M16,56 L40,48"/>
+    </g>
+    <g transform="translate(54 40)">
+      <g transform="rotate(-32)">
+        <polygon points="0,-4 26,-3 36,0 26,3 0,4" fill="#fff1e8" stroke="#e5bf62" stroke-width="1.1" stroke-linejoin="round"/>
+        <rect x="-9" y="-4.5" width="6" height="9" rx="2" fill="#e5bf62"/>
+        <rect x="-15" y="-2.5" width="6" height="5" rx="2" fill="#8a5a2a"/>
+      </g>
+      <g>
+        <polygon points="0,-4 26,-3 36,0 26,3 0,4" fill="#fff1e8" stroke="#e5bf62" stroke-width="1.1" stroke-linejoin="round"/>
+        <rect x="-9" y="-4.5" width="6" height="9" rx="2" fill="#e5bf62"/>
+        <rect x="-15" y="-2.5" width="6" height="5" rx="2" fill="#8a5a2a"/>
+      </g>
+      <g transform="rotate(32)">
+        <polygon points="0,-4 26,-3 36,0 26,3 0,4" fill="#fff1e8" stroke="#e5bf62" stroke-width="1.1" stroke-linejoin="round"/>
+        <rect x="-9" y="-4.5" width="6" height="9" rx="2" fill="#e5bf62"/>
+        <rect x="-15" y="-2.5" width="6" height="5" rx="2" fill="#8a5a2a"/>
+      </g>
+    </g>
+  </svg>`,
+  lunge: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(255,160,90,0.3)"/>
+    <g stroke="#ffe3c4" stroke-width="2.4" stroke-linecap="round" opacity="0.7">
+      <path d="M12,40 H34"/><path d="M18,29 H36"/><path d="M18,51 H36"/>
+    </g>
+    <g transform="translate(60 40) rotate(90) translate(-62 -40)">
+      <polygon points="62,3 69,15 68,53 56,53 55,15" fill="#ffffff"/>
+      <polygon points="62,3 69,15 68,53 62,53" fill="#e8b08a"/>
+      <rect x="47" y="53" width="30" height="5.5" rx="2.7" fill="#e5bf62"/>
+      <rect x="58.5" y="58.5" width="7" height="13" rx="1.5" fill="#634522"/>
+      <circle cx="62" cy="73.5" r="4.2" fill="#e5bf62"/>
+    </g>
+  </svg>`,
+  bloodletting: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(220,40,60,0.3)"/>
+    <path d="M42,10 C52,26 58,36 58,47 a16,15 0 1 1 -32,0 C26,36 32,26 42,10 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M36,42 C36,50 38,56 42,58" stroke="#ff9aa6" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    <path d="M82,10 L72,30 H80 L72,52 L94,26 H84 Z" fill="#ffd166" stroke="#fff3c4" stroke-width="1.6" stroke-linejoin="round"/>
+    <g transform="rotate(10 100 58)"><rect x="88" y="44" width="24" height="32" rx="4" fill="#eef3fc" stroke="#8fa0c0" stroke-width="1.6"/><path d="M94,53 h12 M94,60 h12 M94,67 h7" stroke="#7d8ba3" stroke-width="2" stroke-linecap="round"/></g>
+  </svg>`,
+  venomstrike: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <defs>
+      <radialGradient id="vsBg" cx="50%" cy="42%" r="58%"><stop offset="0%" stop-color="#2f6b3f"/><stop offset="100%" stop-color="#0c2318"/></radialGradient>
+      <linearGradient id="vsBlade" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f6ffe8"/><stop offset="50%" stop-color="#a8e68a"/><stop offset="100%" stop-color="#3f8f3a"/></linearGradient>
+      <linearGradient id="vsGold" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ffe187"/><stop offset="100%" stop-color="#b07a26"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#vsBg)"/>
+    <g transform="rotate(38 58 40)">
+      <polygon points="58,3 66,15 64,50 52,50 50,15" fill="url(#vsBlade)" stroke="#eaffd9" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M58,7 V50" stroke="#ffffff" stroke-width="1.6" opacity="0.65"/>
+      <polygon points="58,3 66,15 64,50 58,50" fill="#2f6b33" opacity="0.22"/>
+      <rect x="42" y="50" width="32" height="6" rx="3" fill="url(#vsGold)" stroke="#fff3c4" stroke-width="1.2"/>
+      <rect x="54" y="56" width="8" height="14" rx="2" fill="#5a3a1c" stroke="#c08c4e" stroke-width="1"/>
+      <path d="M55,60 h6 M55,64 h6" stroke="#c08c4e" stroke-width="1.2"/>
+      <circle cx="58" cy="72" r="4" fill="url(#vsGold)" stroke="#fff3c4" stroke-width="1.2"/>
+    </g>
+    <path d="M84,30 C88,35 90,38 90,41 a5.5,4.5 0 1 1 -11,0 C79,38 81,35 84,30 Z" fill="#7ed957" stroke="#eaffd9" stroke-width="1.4"/>
+    <path d="M92,48 C95,52 97,54 97,57 a4.5,3.5 0 1 1 -9,0 C88,54 90,52 92,48 Z" fill="#7ed957" stroke="#eaffd9" stroke-width="1.4"/>
+    <circle cx="72" cy="64" r="3.4" fill="#7ed957" stroke="#eaffd9" stroke-width="1.2"/>
+    <circle cx="84" cy="63" r="2.2" fill="#b6f79d"/>
+    <path d="M32,22 q5,8 1,15 M26,48 q4,7 0,13" stroke="#b6f79d" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.65"/>
+  </svg>`,
+  doomstrike: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(180,120,255,0.28)"/>
+    <g transform="rotate(42 52 40) translate(-6 0)">
+      <polygon points="62,3 69,15 68,51 56,51 55,15" fill="#4a376b"/>
+      <polygon points="62,3 69,15 68,51 62,51" fill="#2c1e48"/>
+      <path d="M62,8 L62,48" stroke="#b48ef0" stroke-width="1.2" opacity="0.7"/>
+      <rect x="47" y="51" width="30" height="5" rx="2.5" fill="#8a6fd6"/>
+      <rect x="58.5" y="56" width="7" height="11" rx="1.5" fill="#2a1e42"/>
+    </g>
+    <path d="M90,20 a13,13 0 0 1 13,13 c0,5 -2,8 -5,11 v6 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-6 c-3,-3 -5,-6 -5,-11 a13,13 0 0 1 13,-13 z" fill="#241a3d" stroke="#b48ef0" stroke-width="2"/>
+    <circle cx="85" cy="34" r="3" fill="#d6bcff"/><circle cx="95" cy="34" r="3" fill="#d6bcff"/>
+    <path d="M86,44 v4 M90,44 v4 M94,44 v4" stroke="#d6bcff" stroke-width="1.6" stroke-linecap="round"/>
+  </svg>`,
+  sabotage: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(140,220,255,0.22)"/>
+    <g transform="rotate(38 50 38)">
+      <polygon points="50,4 56,15 55,32 45,32 44,15" fill="#b9c4da" stroke="#eef3fc" stroke-width="1.6"/>
+      <polygon points="46,42 54,42 55,54 50,62 45,54" fill="#8491ab" stroke="#eef3fc" stroke-width="1.6"/>
+      <rect x="38" y="60" width="24" height="5" rx="2.5" fill="#e5bf62"/>
+      <rect x="47.5" y="65" width="5" height="9" rx="1.2" fill="#634522"/>
+      <path d="M45,34 L49,38 L46,41" stroke="#b8f7ff" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </g>
+    <path d="M92,20 V56 M83,46 L92,58 L101,46" stroke="#b8f7ff" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M78,22 L84,28 M104,32 L98,36" stroke="#b8f7ff" stroke-width="2.2" stroke-linecap="round"/>
+  </svg>`,
+  ruin: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(255,100,80,0.3)"/>
+    <g stroke="#ffd9d2" stroke-width="2.2" stroke-linecap="round" opacity="0.6">
+      <path d="M60,44 L60,10"/><path d="M60,44 L92,18"/><path d="M60,44 L104,42"/><path d="M60,44 L88,68"/>
+      <path d="M60,44 L32,68"/><path d="M60,44 L16,42"/><path d="M60,44 L28,18"/>
+    </g>
+    <g stroke="#ffd9d2" stroke-width="1.8" stroke-linejoin="round">
+      <path d="M44,18 L58,13 L54,34 L38,32 Z" fill="#9aa6bd"/>
+      <path d="M62,13 L78,19 L80,34 L64,34 Z" fill="#8d9bb4"/>
+      <path d="M36,38 L54,40 L50,60 L38,53 Z" fill="#7d8ba3"/>
+      <path d="M64,40 L82,38 L76,53 L64,60 Z" fill="#9aa6bd"/>
+      <path d="M60,36 L65,42 L60,48 L55,42 Z" fill="#ffe5a0"/>
+    </g>
+  </svg>`,
+  ricochet: artWrap('rgba(255,150,90,0.28)', '<path d="M18,60 L38,36 L56,50 L76,22 L98,40" stroke="#ffd9c2" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polygon points="100,42 88,40 95,30" fill="#ffe9dc"/><g fill="#9aa6bd" stroke="#eef3fc"><path d="M28,30 L38,33 L38,42 C38,48 33,51 28,53 C23,51 18,48 18,42 L18,33 Z"/><path d="M64,14 L74,17 L74,26 C74,32 69,35 64,37 C59,35 54,32 54,26 L54,17 Z"/><path d="M88,50 L98,53 L98,62 C98,68 93,71 88,73 C83,71 78,68 78,62 L78,53 Z"/></g><circle cx="38" cy="36" r="2.4" fill="#fff4ea"/><circle cx="76" cy="22" r="2.4" fill="#fff4ea"/>'),
+  hamstring: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <defs>
+      <radialGradient id="hmBg" cx="50%" cy="42%" r="58%"><stop offset="0%" stop-color="#4a2f7a"/><stop offset="100%" stop-color="#1a0f30"/></radialGradient>
+      <linearGradient id="hmCord" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff0f4"/><stop offset="100%" stop-color="#d9a6b8"/></linearGradient>
+      <linearGradient id="hmBlade" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="#c2ccde"/><stop offset="100%" stop-color="#77839e"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#hmBg)"/>
+    <path d="M22,48 C32,40 44,40 54,44" stroke="url(#hmCord)" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <path d="M22,46 C32,38 44,38 54,42" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.5"/>
+    <path d="M66,40 C76,34 88,34 98,40" stroke="url(#hmCord)" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <path d="M66,38 C76,32 88,32 98,38" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.5"/>
+    <g stroke="#ffe9f0" stroke-width="2" stroke-linecap="round">
+      <path d="M55,41 L62,36 M55,44 L63,43 M55,47 L61,50"/>
+      <path d="M65,38 L58,33 M65,41 L57,41 M65,44 L58,48"/>
+    </g>
+    <g transform="rotate(24 64 40)">
+      <polygon points="64,2 71,13 69,42 59,42 57,13" fill="url(#hmBlade)" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M64,6 V42" stroke="#ffffff" stroke-width="1.2" opacity="0.7"/>
+      <rect x="52" y="42" width="24" height="5.5" rx="2.7" fill="#c99a3a" stroke="#fff3c4" stroke-width="1.2"/>
+      <rect x="61.5" y="47.5" width="5" height="12" rx="1.5" fill="#4a2f1c"/>
+      <circle cx="64" cy="62" r="3.4" fill="#c99a3a" stroke="#fff3c4" stroke-width="1.2"/>
+    </g>
+    <path d="M60,38 l3,-7 3,7 7,3 -7,3 -3,7 -3,-7 -7,-3 Z" fill="#fff7dc" stroke="#ffe9a8" stroke-width="1"/>
+    <path d="M90,52 V68 M83,61 L90,70 L97,61" stroke="#c9b8ff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
+  opportunist: artWrap('rgba(255,200,90,0.26)', '<circle cx="80" cy="40" r="17" fill="#4a2b7a" stroke="#d6bcff" stroke-width="2.2"/><path d="M73,32 L80,40 L74,45 L82,51" stroke="#ffe9a8" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><g transform="rotate(-34 46 44)"><polygon points="30,42 62,40 76,44 62,48 30,46" fill="#fff4ea" stroke="#e5bf62" stroke-width="1.4" stroke-linejoin="round"/><rect x="20" y="38" width="8" height="12" rx="2.5" fill="#e5bf62"/><rect x="8" y="40" width="12" height="8" rx="3" fill="#6b4a1f"/></g><path d="M32,14 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#ffe9a8"/>'),
+  finisher: artWrap('rgba(40,10,20,0.55)', '<path d="M20,64 H38 L44,54 L50,70 L57,46 L64,66 L70,56 L78,64 H100" stroke="#ff6b6b" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="60" cy="32" r="17" fill="#1c1016" stroke="#ffd0c8" stroke-width="2"/><circle cx="53" cy="30" r="3.2" fill="#ff6b6b"/><circle cx="67" cy="30" r="3.2" fill="#ff6b6b"/><path d="M54,39 L60,43 L66,39" stroke="#ffd0c8" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M60,4 V14 M60,50 V58" stroke="#ffd0c8" stroke-width="2" stroke-linecap="round"/><path d="M48,32 H72" stroke="#ff6b6b" stroke-width="1.4" opacity="0.5"/>'),
+  shieldbash: artWrap('rgba(120,190,255,0.3)', '<g transform="translate(46 40) rotate(-12)"><path d="M0,-24 L22,-16 L22,2 C22,15 12,22 0,27 C-12,22 -22,15 -22,2 L-22,-16 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.4"/><path d="M0,-24 L22,-16 L22,2 C22,15 12,22 0,27 Z" fill="#74809a"/><path d="M0,-13 L7,-4 L0,10 L-7,-4 Z" fill="#ffe5a0"/></g><g stroke="#ffe3a8" stroke-width="3" stroke-linecap="round"><path d="M72,24 L84,16 M78,40 L94,40 M72,56 L84,64"/></g><path d="M86,18 L78,22 M92,40 L82,40 M86,62 L78,58" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>'),
+  barrage: artWrap('rgba(255,160,80,0.26)', '<g fill="#fff1e0" stroke="#c98a4a" stroke-width="1"><g transform="rotate(38 60 40)"><polygon points="20,36 34,38 44,40 34,42 20,44"/><polygon points="48,34 62,38 74,40 62,42 48,46"/><polygon points="78,36 92,38 102,40 92,42 78,44"/></g></g><g stroke="#ffe3c4" stroke-width="1.8" stroke-linecap="round" opacity="0.65"><path d="M18,20 L40,28 M26,58 L48,52 M72,18 L90,26 M76,62 L94,54"/></g><circle cx="60" cy="40" r="5" fill="#ffd166" opacity="0.8"/>'),
+  lifedrinker: artWrap('rgba(200,40,70,0.32)', '<g transform="rotate(38 46 42)"><polygon points="46,6 54,17 53,50 39,50 38,17" fill="#fff0ea" stroke="#e0a090" stroke-width="1.4"/><polygon points="46,6 54,17 53,50 46,50" fill="#e0a090"/><rect x="32" y="50" width="28" height="5.5" rx="2.7" fill="#e5bf62"/><rect x="43" y="55.5" width="6" height="12" rx="1.5" fill="#634522"/><circle cx="46" cy="69" r="3.4" fill="#e5bf62"/></g><path d="M86,12 C94,24 98,32 98,40 a11,9 0 1 1 -22,0 C76,32 80,24 86,12 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="2"/><path d="M82,36 q3,4 0,8" stroke="#ff9aa6" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M72,52 C64,58 56,60 48,58" stroke="#ff9aa6" stroke-width="2.2" fill="none" stroke-linecap="round"/><polygon points="42,53 52,55 46,63" fill="#ff9aa6"/>'),
+  gambit: artWrap('rgba(255,90,90,0.3)', '<g transform="translate(42 42) rotate(-12)"><rect x="-16" y="-16" width="32" height="32" rx="5" fill="#f4e8d0" stroke="#fff8e0" stroke-width="2"/><circle cx="-7" cy="-7" r="3.2" fill="#c94044"/><circle cx="7" cy="7" r="3.2" fill="#c94044"/><circle cx="7" cy="-7" r="3.2" fill="#c94044"/><circle cx="-7" cy="7" r="3.2" fill="#c94044"/><circle cx="0" cy="0" r="3.2" fill="#5a1a1a"/></g><g transform="translate(82 42) rotate(18)"><rect x="-13" y="-13" width="26" height="26" rx="4" fill="#e8d8bc" stroke="#fff8e0" stroke-width="1.8"/><circle cx="0" cy="0" r="4" fill="#c94044"/></g><path d="M56,16 C60,22 62,26 62,30 a6,5 0 1 1 -12,0 C50,26 52,22 56,16 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="1.4"/>'),
+  plaguedart: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <defs>
+      <radialGradient id="pdBg" cx="50%" cy="42%" r="58%"><stop offset="0%" stop-color="#3d5c2a"/><stop offset="100%" stop-color="#12200e"/></radialGradient>
+      <linearGradient id="pdTip" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#eaffd9"/><stop offset="100%" stop-color="#58b04a"/></linearGradient>
+      <linearGradient id="pdShaft" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#f4e6c0"/><stop offset="100%" stop-color="#b79a5c"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#pdBg)"/>
+    <g transform="rotate(-22 60 40)">
+      <path d="M14,34 L30,30 L26,24 Z" fill="#b6f79d" stroke="#eaffd9" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M14,46 L30,50 L26,56 Z" fill="#7ed957" stroke="#eaffd9" stroke-width="1.4" stroke-linejoin="round"/>
+      <rect x="26" y="38" width="46" height="4.5" rx="2" fill="url(#pdShaft)" stroke="#fff8e0" stroke-width="1"/>
+      <rect x="36" y="37" width="4" height="6.5" rx="1.5" fill="#3f8f3a"/>
+      <rect x="46" y="37" width="4" height="6.5" rx="1.5" fill="#3f8f3a"/>
+      <path d="M72,34 L96,40 L72,47 Z" fill="url(#pdTip)" stroke="#eaffd9" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M77,36 L90,40 L77,44 Z" fill="#3f8f3a" opacity="0.45"/>
+      <circle cx="72" cy="40" r="5" fill="#2f6b33" stroke="#d9ffb0" stroke-width="1.4"/>
+    </g>
+    <path d="M86,50 C90,56 92,59 92,62 a5.5,4.5 0 1 1 -11,0 C81,59 83,56 86,50 Z" fill="#7ed957" stroke="#eaffd9" stroke-width="1.6"/>
+    <circle cx="72" cy="64" r="3" fill="#7ed957" stroke="#eaffd9" stroke-width="1.2"/>
+    <circle cx="97" cy="44" r="2.2" fill="#b6f79d"/><circle cx="99" cy="56" r="1.8" fill="#eaffd9"/>
+    <path d="M24,56 q-4,6 0,12 M33,60 q-3,5 0,10" stroke="#b6f79d" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>
+  </svg>`,
+  wreckingball: artWrap('rgba(255,130,80,0.3)', '<path d="M10,14 L48,30" stroke="#d6dbe6" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="1 6"/><g transform="translate(78 44)"><circle cx="0" cy="0" r="19" fill="#55627d" stroke="#eef3fc" stroke-width="2.6"/><path d="M-13,-8 A14,14 0 0 1 0,-15" stroke="#c7d2e8" stroke-width="2.4" fill="none" stroke-linecap="round"/><rect x="-6" y="-17" width="10" height="34" rx="3" fill="#3a4560" transform="rotate(24 0 0)"/><circle cx="0" cy="-19" r="3.4" fill="#8f9bb5" stroke="#eef3fc" stroke-width="1.4"/></g><g fill="#9aa6bd" stroke="#eef3fc" stroke-width="1.4"><rect x="14" y="40" width="16" height="9" rx="1.5"/><rect x="32" y="34" width="16" height="9" rx="1.5" transform="rotate(8 40 38)"/><rect x="12" y="54" width="16" height="9" rx="1.5" transform="rotate(-10 20 58)"/><rect x="30" y="52" width="14" height="8" rx="1.5" transform="rotate(14 37 56)"/></g><path d="M46,26 L52,32 L47,38 M44,46 L50,52" stroke="#ff8a70" stroke-width="2.2" fill="none" stroke-linecap="round"/>'),
+  riposte: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <defs>
+      <radialGradient id="rpBg" cx="50%" cy="44%" r="58%"><stop offset="0%" stop-color="#6d5420"/><stop offset="100%" stop-color="#241a08"/></radialGradient>
+      <linearGradient id="rpBright" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="#e8d9b0"/><stop offset="100%" stop-color="#9c8a5e"/></linearGradient>
+      <linearGradient id="rpDark" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#c3cde0"/><stop offset="55%" stop-color="#8a97b2"/><stop offset="100%" stop-color="#55617c"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#rpBg)"/>
+    <g transform="translate(60 42) rotate(-48)">
+      <polygon points="0,-36 5,-26 4,10 -4,10 -5,-26" fill="url(#rpDark)" stroke="#eef3fc" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M0,-31 V10" stroke="#ffffff" stroke-width="1.2" opacity="0.5"/>
+      <rect x="-11" y="10" width="22" height="5" rx="2" fill="#7a899f" stroke="#eef3fc" stroke-width="1.2"/>
+      <rect x="-2.5" y="15" width="5" height="12" rx="1.5" fill="#3a2c20"/>
+      <circle cx="0" cy="29" r="3.2" fill="#7a899f" stroke="#eef3fc" stroke-width="1"/>
+    </g>
+    <g transform="translate(60 42) rotate(48)">
+      <polygon points="0,-36 5,-26 4,10 -4,10 -5,-26" fill="url(#rpBright)" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M0,-31 V10" stroke="#ffffff" stroke-width="1.3" opacity="0.8"/>
+      <polygon points="0,-36 5,-26 4,10 0,10" fill="#7d6a3a" opacity="0.25"/>
+      <rect x="-11" y="10" width="22" height="5" rx="2" fill="#f0cd78" stroke="#fff3c4" stroke-width="1.2"/>
+      <rect x="-2.5" y="15" width="5" height="12" rx="1.5" fill="#6b4a1f"/>
+      <circle cx="0" cy="29" r="3.2" fill="#f0cd78" stroke="#fff3c4" stroke-width="1"/>
+    </g>
+    <path d="M60,25 L64,36 L75,40 L64,44 L60,55 L56,44 L45,40 L56,36 Z" fill="#fff7dc" stroke="#ffe9a8" stroke-width="1.2"/>
+    <circle cx="60" cy="40" r="6" fill="#ffffff"/>
+    <path d="M36,22 L43,28 M84,58 L77,52 M84,22 L78,28" stroke="#ffe9a8" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M88,18 l1.6,4.2 4.2,1.6 -4.2,1.6 -1.6,4.2 -1.6,-4.2 -4.2,-1.6 4.2,-1.6 Z" fill="#fff3c4"/>
+  </svg>`,
+  hemorrhage: artWrap('rgba(200,40,70,0.3)', '<path d="M60,12 C67,24 71,32 71,40 a11,9 0 1 1 -22,0 C49,32 53,24 60,12 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="2"/><path d="M55,37 q5,6 10,0" stroke="#ffd0d8" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M34,24 C30,32 30,44 36,52 M86,24 C90,32 90,44 84,52" stroke="#b48ef0" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="30" cy="58" r="3" fill="#e5384d"/><circle cx="90" cy="58" r="3" fill="#e5384d"/><circle cx="42" cy="66" r="2.2" fill="#ff9aa6"/><circle cx="78" cy="66" r="2.2" fill="#ff9aa6"/>'),
 
-  ricochet: artWrap('rgba(255,150,90,0.28)', '<path d="M22,58 L46,34 L58,46 L84,20" stroke="#ffd9c2" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="22" cy="58" r="6" fill="#ffe9a8"/><circle cx="84" cy="20" r="7" fill="#fff1e8"/><circle cx="58" cy="46" r="3" fill="#ffb46a"/>'),
-  hamstring: artWrap('rgba(255,110,90,0.28)', '<g transform="rotate(48 58 40)"><polygon points="58,8 64,20 63,50 53,50 52,20" fill="#ffe9d2"/><rect x="46" y="50" width="24" height="5" rx="2" fill="#e5bf62"/></g><path d="M78,22 L94,36 M78,42 L94,50" stroke="#ff8a70" stroke-width="3" stroke-linecap="round"/>'),
-  opportunist: artWrap('rgba(255,190,90,0.28)', '<path d="M26,58 C40,38 60,40 72,20" stroke="#ffe9a8" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="74" cy="20" r="8" fill="#fff3cf"/><g transform="rotate(38 46 48)"><polygon points="46,26 52,36 51,58 41,58 40,36" fill="#fff1e8"/><rect x="36" y="58" width="20" height="4" rx="2" fill="#e5bf62"/></g>'),
-  finisher: artWrap('rgba(255,80,80,0.32)', '<circle cx="60" cy="40" r="26" fill="none" stroke="#ff6a5c" stroke-width="3" stroke-dasharray="6 5"/><path d="M60,14 L66,34 L60,48 L54,34 Z" fill="#fff2c4"/><path d="M60,48 L66,64 L60,74 L54,64 Z" fill="#ff5c5c"/><path d="M24,54 L42,42 M96,54 L78,42" stroke="#ffd0c8" stroke-width="2.6" stroke-linecap="round"/>'),
-  shieldbash: artWrap('rgba(255,170,90,0.28)', '<path d="M32,18 L62,27 L62,48 C62,62 49,70 32,75 C15,70 2,62 2,48 L2,27 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.4" transform="translate(10 0)"/><path d="M68,12 L96,34 L84,36 L92,58" stroke="#ffd9a8" stroke-width="3.2" fill="none" stroke-linecap="round"/>'),
-  barrage: artWrap('rgba(255,130,90,0.3)', '<g stroke="#ffe9d2" stroke-width="2.6" stroke-linecap="round" fill="none"><path d="M20,58 L50,26"/><path d="M34,66 L66,30"/><path d="M52,68 L84,30"/><path d="M70,66 L100,32"/></g><circle cx="60" cy="42" r="8" fill="#ffb46a" stroke="#fff1e8" stroke-width="2"/>'),
-  lifedrinker: artWrap('rgba(220,50,80,0.3)', '<path d="M60,12 C70,28 76,38 76,48 a16,15 0 1 1 -32,0 C44,38 50,28 60,12 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="2"/><path d="M44,56 Q60,68 76,56" stroke="#ffe9a8" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="84" cy="30" r="4" fill="#ff9a8a"/>'),
-  gambit: artWrap('rgba(200,50,60,0.3)', '<path d="M60,14 L62,44 L60,70 L58,44 Z" fill="#ffe9d2"/><path d="M42,64 L60,44 L78,64" stroke="#ff6a5c" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="60" cy="40" r="24" fill="none" stroke="#ffd0c8" stroke-width="2" stroke-dasharray="4 7"/>'),
-  plaguedart: artWrap('rgba(150,240,140,0.24)', '<path d="M24,58 L68,24" stroke="#eaffd9" stroke-width="3" stroke-linecap="round"/><polygon points="68,24 78,16 74,30" fill="#eaffd9"/><circle cx="82" cy="40" r="8" fill="#7ed957" stroke="#d9ffb0" stroke-width="2"/><circle cx="70" cy="58" r="4" fill="#a8ef8a"/><circle cx="90" cy="60" r="3" fill="#b48ef0"/>'),
-  wreckingball: artWrap('rgba(255,130,90,0.3)', '<path d="M22,30 L50,46" stroke="#8c98b3" stroke-width="4" stroke-linecap="round"/><circle cx="64" cy="48" r="22" fill="#55627d" stroke="#e9f0ff" stroke-width="2.6"/><path d="M50,42 L58,36 L70,46 L78,38 M52,58 L64,52 L74,62" stroke="#ffb46a" stroke-width="2.4" fill="none" stroke-linecap="round"/>'),
-  riposte: artWrap('rgba(255,190,90,0.28)', '<path d="M28,62 C44,54 54,40 56,20" stroke="#ffd9a8" stroke-width="3" fill="none" stroke-linecap="round"/><g transform="rotate(42 64 42)"><polygon points="64,12 70,24 69,52 59,52 58,24" fill="#fff7dc"/><rect x="52" y="52" width="24" height="5" rx="2" fill="#e5bf62"/></g><path d="M80,34 L98,26 M82,50 L100,52" stroke="#ffe9a8" stroke-width="2.4" stroke-linecap="round"/>'),
-  hemorrhage: artWrap('rgba(200,40,70,0.32)', '<path d="M60,12 C72,30 78,42 78,52 a18,16 0 1 1 -36,0 C42,42 48,30 60,12 Z" fill="#b81f36" stroke="#ffd9d2" stroke-width="2"/><path d="M46,58 Q60,48 74,58 M48,66 Q60,58 72,66" stroke="#ff6a5c" stroke-width="2.4" fill="none" stroke-linecap="round"/>'),
-  phalanx: artWrap('rgba(120,190,255,0.28)', '<path d="M18,20 L40,27 L40,48 C40,62 29,70 18,74 C7,70 -4,62 -4,48 L-4,27 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2" transform="translate(14 0)"/><path d="M58,20 L82,27 L82,48 C82,62 70,70 58,74 C46,70 34,62 34,48 L34,27 Z" fill="#74809a" stroke="#eef3fc" stroke-width="2"/><path d="M100,20 L122,27 L122,48 C122,62 111,70 100,74 C89,70 78,62 78,48 L78,27 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2"/>'),
-  fortifyline: artWrap('rgba(120,190,255,0.24)', '<path d="M16,64 L16,40 L30,40 L30,30 L44,30 L44,40 L58,40 L58,22 L72,22 L72,40 L86,40 L86,34 L100,34 L100,64 Z" fill="#8c98b3" stroke="#eef3fc" stroke-width="2" stroke-linejoin="round"/><path d="M28,50 L88,50" stroke="#b8f7ff" stroke-width="2" stroke-dasharray="4 4"/>'),
-  reinforce: artWrap('rgba(120,190,255,0.28)', '<path d="M60,10 L90,21 L90,44 C90,61 76,71 60,76 C44,71 30,61 30,44 L30,21 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.6"/><path d="M60,26 L60,58 M44,42 L76,42" stroke="#ffe9a8" stroke-width="5" stroke-linecap="round"/>'),
-  cleanse: artWrap('rgba(120,220,255,0.28)', '<circle cx="60" cy="40" r="28" fill="rgba(180,240,255,0.18)" stroke="#b8f7ff" stroke-width="2.4"/><path d="M44,40 L54,50 L78,26" stroke="#eafffd" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M28,60 Q40,50 48,62 M82,48 Q92,38 98,50" stroke="#8fc6ff" stroke-width="2.4" fill="none" stroke-linecap="round"/>'),
-  siphonward: artWrap('rgba(150,200,255,0.26)', '<path d="M24,22 L48,30 L48,48 C48,60 37,68 24,72 C11,68 0,60 0,48 L0,30 Z" fill="#55627d" stroke="#cfe8ff" stroke-width="2" transform="translate(14 0)"/><path d="M66,34 C76,46 80,54 74,64 C68,72 56,68 56,58 C56,48 60,40 66,34 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="2"/><path d="M54,28 Q68,18 82,26" stroke="#b8f7ff" stroke-width="2.6" fill="none" stroke-linecap="round"/>'),
-  spikedward: artWrap('rgba(120,255,170,0.22)', '<path d="M60,10 L88,21 L88,43 C88,59 75,68 60,73 C45,68 32,59 32,43 L32,21 Z" fill="#6b8aa5" stroke="#eef3fc" stroke-width="2.4"/><g fill="#d2ffd9"><polygon points="60,4 66,20 54,20"/><polygon points="90,34 76,38 84,50"/><polygon points="30,34 44,38 36,50"/><polygon points="60,78 54,62 66,62"/></g>'),
-  capacitor: artWrap('rgba(120,240,230,0.26)', '<rect x="38" y="20" width="44" height="42" rx="8" fill="#39406b" stroke="#8ff0e4" stroke-width="2.4"/><path d="M68,24 L52,44 L62,44 L54,62 L76,38 L64,38 Z" fill="#ffe9a8"/><path d="M26,32 L18,32 M94,32 L102,32 M26,50 L18,50 M94,50 L102,50" stroke="#5fe0d0" stroke-width="3" stroke-linecap="round"/>'),
-  bloodpact: artWrap('rgba(220,40,70,0.32)', '<path d="M60,12 C72,30 78,40 78,50 a18,16 0 1 1 -36,0 C42,40 48,30 60,12 Z" fill="#c92038" stroke="#ffd9d2" stroke-width="2.2"/><path d="M60,28 L60,62 M44,46 L76,46" stroke="#ffe9a8" stroke-width="4" stroke-linecap="round"/><circle cx="82" cy="22" r="4" fill="#ff9a8a"/>'),
-  bulwarkdoctrine: artWrap('rgba(255,210,110,0.26)', '<path d="M60,10 L90,21 L90,44 C90,61 76,71 60,76 C44,71 30,61 30,44 L30,21 Z" fill="#c99a3a" stroke="#fff3cf" stroke-width="2.6"/><path d="M42,44 L54,42 L60,34 L66,42 L78,44 L66,50 L60,58 L54,50 Z" fill="#fff7dc"/>'),
-  glasscannon: artWrap('rgba(255,90,120,0.3)', '<path d="M32,60 L60,16 L88,60 Z" fill="rgba(180,240,255,0.4)" stroke="#eafffd" stroke-width="2.4" stroke-linejoin="round"/><path d="M60,16 L60,60 M44,42 L76,42" stroke="#8ff0e4" stroke-width="2"/><path d="M78,16 L84,26 M86,26 L94,32" stroke="#ffd0c8" stroke-width="2.4" stroke-linecap="round"/>'),
-  ironskin: artWrap('rgba(255,220,120,0.26)', '<path d="M60,10 L88,21 L88,43 C88,59 75,69 60,74 C45,69 32,59 32,43 L32,21 Z" fill="#6b738f" stroke="#ffe9a8" stroke-width="2.6"/><path d="M42,32 L78,32 M48,50 L72,50 M60,22 L60,64" stroke="#ffd76a" stroke-width="2.2" stroke-linecap="round"/>'),
-  wellspring: artWrap('rgba(120,240,170,0.24)', '<ellipse cx="60" cy="62" rx="30" ry="8" fill="#2f6b57" stroke="#a8efc2" stroke-width="2"/><path d="M60,58 C60,44 54,36 60,20 M72,56 C72,46 68,40 72,30" stroke="#8ff0c2" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="46" cy="44" r="3" fill="#d2ffe6"/>'),
-  lingeringfog: artWrap('rgba(150,140,220,0.28)', '<path d="M22,36 Q36,22 54,34 Q70,22 86,34 Q96,38 92,46 Q48,52 22,44 Z" fill="rgba(210,200,255,0.6)" stroke="#e2dcff" stroke-width="1.6"/><path d="M30,58 Q46,50 60,58 Q76,64 90,56" stroke="#b4a8ef" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M38,68 Q52,62 68,68" stroke="#d6bcff" stroke-width="2" fill="none" stroke-linecap="round"/>'),
-  huntersmark: artWrap('rgba(255,200,110,0.26)', '<circle cx="60" cy="40" r="24" fill="none" stroke="#ffe9a8" stroke-width="3"/><path d="M60,16 L60,64 M36,40 L84,40" stroke="#ffd9a8" stroke-width="2.4" stroke-linecap="round"/><circle cx="60" cy="40" r="8" fill="#ff7a66" stroke="#fff1e8" stroke-width="1.6"/><path d="M30,64 L90,16" stroke="#ffd0c8" stroke-width="2" opacity="0.6"/>'),
-  rampartrite: artWrap('rgba(120,200,255,0.24)', '<path d="M20,64 L20,42 L32,42 L32,32 L44,32 L44,42 L56,42 L56,26 L68,26 L68,42 L80,42 L80,34 L92,34 L92,64 Z" fill="#74809a" stroke="#eef3fc" stroke-width="2" stroke-linejoin="round"/><circle cx="60" cy="20" r="7" fill="#b8f7ff" stroke="#eafffd" stroke-width="1.6"/>'),
-  sharedpyre: artWrap('rgba(255,140,90,0.3)', '<path d="M44,64 C30,52 38,40 46,30 C48,42 54,42 56,20 C68,36 76,50 66,62 C60,70 50,70 44,64 Z" fill="#ff8a3d" stroke="#fff1c4" stroke-width="2"/><path d="M86,64 C76,56 82,46 88,40 C90,48 94,48 96,34 C104,46 108,56 102,64 C98,70 90,70 86,64 Z" fill="#ffb46a" stroke="#fff1c4" stroke-width="2" opacity="0.85"/>'),
-  timebomb: artWrap('rgba(255,170,90,0.3)', '<circle cx="60" cy="46" r="21" fill="#39406b" stroke="#ffd9a8" stroke-width="2.6"/><rect x="52" y="20" width="16" height="7" rx="2" fill="#8c98b3"/><path d="M66,22 Q78,10 88,18" stroke="#ffd9a8" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="90" cy="16" r="4" fill="#ffe9a8"/><path d="M60,46 L60,34 M60,46 L70,50" stroke="#ffe9a8" stroke-width="3" stroke-linecap="round"/>'),
-  adrenaline: artWrap('rgba(120,240,230,0.26)', '<path d="M60,12 L44,42 L58,42 L52,70 L76,34 L62,34 Z" fill="#ffe9a8" stroke="#8ff0e4" stroke-width="2"/><path d="M24,54 L36,40 M96,54 L84,40" stroke="#5fe0d0" stroke-width="2.6" stroke-linecap="round"/>'),
-  flashward: artWrap('rgba(120,240,230,0.26)', '<path d="M60,12 L86,22 L86,44 C86,60 74,69 60,74 C46,69 34,60 34,44 L34,22 Z" fill="#5fb8c9" stroke="#eafffd" stroke-width="2.4"/><path d="M60,26 L66,38 L60,52 L54,38 Z" fill="#fff7dc"/><path d="M22,34 L32,34 M88,34 L98,34" stroke="#8ff0e4" stroke-width="2.6" stroke-linecap="round"/>'),
-  taunt: artWrap('rgba(180,140,255,0.28)', '<circle cx="60" cy="38" r="25" fill="rgba(90,60,160,0.5)" stroke="#d6bcff" stroke-width="2.4"/><path d="M46,42 L60,26 L74,42" stroke="#ffb3a3" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M44,58 Q60,66 76,58" stroke="#d6bcff" stroke-width="2.4" fill="none" stroke-linecap="round"/>'),
-  focus: artWrap('rgba(255,190,90,0.28)', '<circle cx="60" cy="40" r="28" fill="none" stroke="#ffe9a8" stroke-width="2.6"/><circle cx="60" cy="40" r="16" fill="rgba(255,220,120,0.28)" stroke="#ffd9a8" stroke-width="2.4"/><circle cx="60" cy="40" r="6" fill="#fff7dc"/><path d="M60,4 L60,16 M60,64 L60,76 M24,40 L36,40 M84,40 L96,40" stroke="#ffe9a8" stroke-width="2.4" stroke-linecap="round"/>'),
+  // ---- Skills ----
+  bulwark: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(120,190,255,0.25)"/>
+    <circle cx="60" cy="40" r="30" fill="#74809a" stroke="#eef3fc" stroke-width="2.8"/>
+    <circle cx="60" cy="40" r="23" fill="#9aa6bd" stroke="rgba(255,255,255,.45)" stroke-width="1.6"/>
+    <circle cx="60" cy="40" r="8" fill="#ffe5a0" stroke="#fff6d8" stroke-width="1.4"/>
+    <circle cx="60" cy="18" r="2.6" fill="#dbe6ff"/><circle cx="78" cy="50" r="2.6" fill="#dbe6ff"/><circle cx="42" cy="50" r="2.6" fill="#dbe6ff"/>
+    <path d="M42,28 A24,24 0 0 1 52,22" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.55"/>
+  </svg>`,
+  barricade: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="35" fill="rgba(120,190,255,0.3)"/>
+    <path d="M30,66 V22 H42 V30 H54 V22 H66 V30 H78 V22 H90 V66 Z" fill="#55627d" stroke="#cfe8ff" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M30,42 H90 M30,54 H90 M44,30 V42 M76,30 V42 M60,30 V42 M38,42 V54 M58,42 V54 M80,42 V54 M48,54 V66 M70,54 V66" stroke="#8fa0c0" stroke-width="1.5" opacity="0.85"/>
+    <path d="M60,35 l8,3 v6 c0,5 -3.5,8 -8,9.5 c-4.5,-1.5 -8,-4.5 -8,-9 v-6 z" fill="#ffe5a0" opacity="0.92"/>
+  </svg>`,
+  tonic: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(255,140,170,0.28)"/>
+    <rect x="52" y="8" width="16" height="7" rx="2.5" fill="#b86a78" stroke="#ffd9e2" stroke-width="1.2"/>
+    <rect x="55" y="15" width="10" height="7" fill="#d9e6f2" stroke="#9aa9bd" stroke-width="1"/>
+    <circle cx="60" cy="46" r="22" fill="#a83250" stroke="#ffd9e2" stroke-width="2.2"/>
+    <path d="M44,46 a16,16 0 0 1 16,-16 v6 a10,10 0 0 0 -10,10 z" fill="#ff8fa8" opacity="0.55"/>
+    <path d="M60,36 V56 M50,46 H70" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  </svg>`,
+  hearthfire: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(255,170,90,0.28)"/>
+    <path d="M60,7 L88,17 L88,40 C88,56 75,66 60,72 C45,66 32,56 32,40 L32,17 Z" fill="rgba(255,170,90,0.22)" stroke="#ffe3bd" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M60,16 C68,27 74,35 70,47 C67,56 53,57 49,48 C46,40 52,33 56,28 C56,34 58,37 60,38 C60,31 60,23 60,16 Z" fill="#ff8a3d" stroke="#ffd9a8" stroke-width="1.6" stroke-linejoin="round"/>
+    <circle cx="60" cy="48" r="5.5" fill="#ffe3a8"/>
+  </svg>`,
+  pilfer: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <defs>
+      <radialGradient id="pfBg" cx="52%" cy="42%" r="58%"><stop offset="0%" stop-color="#43287a"/><stop offset="100%" stop-color="#180c30"/></radialGradient>
+      <linearGradient id="pfGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff3bd"/><stop offset="50%" stop-color="#e8bd52"/><stop offset="100%" stop-color="#9c6a16"/></linearGradient>
+      <linearGradient id="pfArrow" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#8a5fe0"/><stop offset="100%" stop-color="#d6bcff"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#pfBg)"/>
+    <path d="M92,62 C78,74 50,74 26,56" stroke="url(#pfArrow)" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <polygon points="16,44 38,56 14,66" fill="#d6bcff" stroke="#f0e8ff" stroke-width="1.6" stroke-linejoin="round"/>
+    <g transform="translate(74 36) rotate(10)">
+      <path d="M0,-23 L21,-16 L21,2 C21,15 11,22 0,27 C-11,22 -21,15 -21,2 L-21,-16 Z" fill="url(#pfGold)" stroke="#fff6d8" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M0,-16 L14,-11 L14,1 C14,10 7,15 0,19 C-7,15 -14,10 -14,1 L-14,-11 Z" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/>
+      <path d="M0,-10 L6,-1 L0,10 L-6,-1 Z" fill="#fff8e0" stroke="#fffdf0" stroke-width="1"/>
+      <path d="M-19,-10 L-8,-19" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+    </g>
+    <path d="M28,20 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#ffe9a8"/>
+    <circle cx="90" cy="18" r="2.4" fill="#d6bcff"/><circle cx="38" cy="40" r="2" fill="#d6bcff"/>
+  </svg>`,
+  mirrorward: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(150,200,255,0.26)"/>
+    <g transform="translate(42 40) rotate(-10)">
+      <path d="M0,-26 L20,-18 L20,2 C20,15 10,22 0,26 C-10,22 -20,15 -20,2 L-20,-18 Z" fill="#8fc6ff" stroke="#eef3fc" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M0,-26 L20,-18 L20,2 C20,15 10,22 0,26 Z" fill="#5a8fd6"/>
+      <path d="M0,-16 L10,-12 L10,0 C10,8 5,12 0,15 Z" fill="#d6ecff" opacity="0.7"/>
+    </g>
+    <g transform="translate(78 40) rotate(10)">
+      <path d="M0,-26 L20,-18 L20,2 C20,15 10,22 0,26 C-10,22 -20,15 -20,2 L-20,-18 Z" fill="#b8dcff" stroke="#eef3fc" stroke-width="2.2" stroke-linejoin="round" opacity="0.85"/>
+      <path d="M0,-26 L20,-18 L20,2 C20,15 10,22 0,26 Z" fill="#7fb2f0" opacity="0.85"/>
+      <path d="M-8,-12 L-2,-15" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+    </g>
+  </svg>`,
+  rally: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(255,220,120,0.28)"/>
+    <path d="M60,7 L88,17 L88,40 C88,56 75,66 60,72 C45,66 32,56 32,40 L32,17 Z" fill="#c99a3a" stroke="#fff3cf" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M60,53 V29 M51,38 L60,27 L69,38" stroke="#fff7dc" stroke-width="4.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M97,14 l1.8,4.6 4.6,1.8 -4.6,1.8 -1.8,4.6 -1.8,-4.6 -4.6,-1.8 4.6,-1.8 z" fill="#ffe9a8"/>
+  </svg>`,
+  sap: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(180,140,255,0.26)"/>
+    <g transform="translate(38 44) rotate(-14)"><rect x="-12" y="-17" width="24" height="34" rx="3.5" fill="#39406b" stroke="#b8f7ff" stroke-width="1.8"/></g>
+    <g transform="translate(48 42) rotate(8)">
+      <rect x="-12" y="-17" width="24" height="34" rx="3.5" fill="#5a4a9a" stroke="#d6bcff" stroke-width="1.8"/>
+      <path d="M-6,-8 h12 M-6,-2 h12 M-6,4 h8" stroke="#d6bcff" stroke-width="1.6" opacity="0.75"/>
+    </g>
+    <path d="M88,20 V54 M76,42 L88,58 L100,42" stroke="#d6bcff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
+  phalanx: artWrap('rgba(120,190,255,0.28)', '<g stroke="#ffe9a8" stroke-width="2.6" stroke-linecap="round"><path d="M28,8 V64"/><path d="M92,8 V64"/></g><path d="M28,2 L32,10 H24 Z M92,2 L96,10 H88 Z" fill="#ffe9a8"/><g transform="translate(40 44)"><path d="M0,-24 L18,-17 L18,0 C18,13 9,20 0,25 C-9,20 -18,13 -18,0 L-18,-17 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.2"/><path d="M0,-24 L18,-17 L18,0 C18,13 9,20 0,25 Z" fill="#74809a"/><path d="M0,-12 L7,-4 L0,9 L-7,-4 Z" fill="#ffe5a0"/></g><g transform="translate(80 44)"><path d="M0,-24 L18,-17 L18,0 C18,13 9,20 0,25 C-9,20 -18,13 -18,0 L-18,-17 Z" fill="#a9b8d4" stroke="#eef3fc" stroke-width="2.2"/><path d="M0,-24 L18,-17 L18,0 C18,13 9,20 0,25 Z" fill="#8393b0"/><path d="M0,-12 L7,-4 L0,9 L-7,-4 Z" fill="#ffe5a0"/></g>'),
+  fortifyline: artWrap('rgba(120,190,255,0.26)', '<rect x="20" y="58" width="80" height="8" rx="3" fill="#55627d" stroke="#cfe8ff" stroke-width="1.8"/><g transform="translate(82 42) scale(.72)"><path d="M0,-24 L18,-17 L18,0 C18,13 9,20 0,25 C-9,20 -18,13 -18,0 L-18,-17 Z" fill="#8393b0" stroke="#eef3fc" stroke-width="2.4"/><path d="M0,-12 L7,-4 L0,9 L-7,-4 Z" fill="#ffe5a0"/></g><g transform="translate(38 42) scale(.72)"><path d="M0,-24 L18,-17 L18,0 C18,13 9,20 0,25 C-9,20 -18,13 -18,0 L-18,-17 Z" fill="#8393b0" stroke="#eef3fc" stroke-width="2.4"/><path d="M0,-12 L7,-4 L0,9 L-7,-4 Z" fill="#ffe5a0"/></g><g transform="translate(60 38)"><path d="M0,-27 L21,-19 L21,1 C21,15 11,23 0,28 C-11,23 -21,15 -21,1 L-21,-19 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.2"/><path d="M0,-27 L21,-19 L21,1 C21,15 11,23 0,28 Z" fill="#74809a"/><path d="M0,-14 L8,-4 L0,10 L-8,-4 Z" fill="#ffe5a0"/></g><path d="M60,4 V14 M54,9 H66" stroke="#ffe5a0" stroke-width="2.6" stroke-linecap="round"/>'),
+  reinforce: artWrap('rgba(140,200,255,0.28)', '<g transform="translate(42 42)"><path d="M0,-27 L23,-19 L23,1 C23,15 12,23 0,28 C-12,23 -23,15 -23,1 L-23,-19 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.4"/><path d="M0,-27 L23,-19 L23,1 C23,15 12,23 0,28 Z" fill="#74809a"/><rect x="-12" y="-4" width="24" height="8" rx="2" fill="#ffe5a0"/><rect x="-12" y="-14" width="24" height="5" rx="2" fill="#ffe5a0" opacity="0.35"/></g><g transform="translate(84 26) rotate(-18)"><rect x="-4" y="-4" width="8" height="36" rx="2" fill="#8a5a2a" stroke="#d6a86a" stroke-width="1.2"/><rect x="-14" y="-18" width="28" height="14" rx="3" fill="#e5bf62" stroke="#fff3cf" stroke-width="1.4"/></g><path d="M84,58 h12 M90,52 v12" stroke="#ffe9a8" stroke-width="3.2" stroke-linecap="round"/>'),
+  cleanse: artWrap('rgba(160,240,255,0.26)', '<circle cx="60" cy="40" r="20" fill="rgba(255,255,255,0.16)" stroke="#eaffff" stroke-width="2.4"/><path d="M60,24 V56 M44,40 H76" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/><g fill="#eaffff"><path d="M60,8 l2.4,6 6,2.4 -6,2.4 -2.4,6 -2.4,-6 -6,-2.4 6,-2.4 Z"/><path d="M92,50 l1.6,4 4,1.6 -4,1.6 -1.6,4 -1.6,-4 -4,-1.6 4,-1.6 Z"/><path d="M26,48 l1.4,3.4 3.4,1.4 -3.4,1.4 -1.4,3.4 -1.4,-3.4 -3.4,-1.4 3.4,-1.4 Z"/></g><path d="M20,28 q6,-6 12,0 M88,22 q6,-6 12,0" stroke="#9fe8c8" stroke-width="2.2" fill="none" stroke-linecap="round"/>'),
+  siphonward: artWrap('rgba(120,255,190,0.26)', '<g transform="translate(44 40) rotate(-10)"><path d="M0,-25 L21,-18 L21,1 C21,15 11,22 0,26 C-11,22 -21,15 -21,1 L-21,-18 Z" fill="#7a8aa6" stroke="#eef3fc" stroke-width="2.2"/><path d="M-6,-12 L4,0 L-4,4 L6,15" stroke="#ffd0c8" stroke-width="2.6" fill="none" stroke-linecap="round"/></g><path d="M66,34 C74,30 82,32 88,38 M88,26 V40 H74" stroke="#8ff0b8" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M86,50 h14 M93,43 v14" stroke="#8ff0b8" stroke-width="3.4" stroke-linecap="round"/>'),
+  spikedward: artWrap('rgba(120,220,180,0.26)', '<g stroke="#d2ffd9" stroke-width="2.4" stroke-linecap="round"><path d="M60,6 V16 M33,14 L40,22 M87,14 L80,22 M20,36 L30,38 M100,36 L90,38 M24,60 L33,56 M96,60 L87,56"/></g><path d="M60,12 L84,21 L84,41 C84,56 73,65 60,70 C47,65 36,56 36,41 L36,21 Z" fill="#3f9e63" stroke="#d2ffd9" stroke-width="2.4"/><path d="M60,12 L84,21 L84,41 C84,56 73,65 60,70 Z" fill="#2e7a4a"/><path d="M60,26 L67,36 L60,50 L53,36 Z" fill="#ffe5a0"/>'),
+  capacitor: artWrap('rgba(255,220,120,0.3)', '<rect x="44" y="18" width="32" height="46" rx="6" fill="#39406b" stroke="#b8f7ff" stroke-width="2.2"/><rect x="50" y="10" width="8" height="8" rx="2" fill="#8c98b3"/><rect x="62" y="10" width="8" height="8" rx="2" fill="#8c98b3"/><path d="M64,24 L50,42 H58 L54,58 L72,36 H63 Z" fill="#ffe9a8" stroke="#fff7dc" stroke-width="1.2"/><circle cx="86" cy="24" r="3" fill="#ffe9a8"/><circle cx="90" cy="52" r="2.4" fill="#b8f7ff"/><path d="M26,30 H36 M24,48 H36" stroke="#b8f7ff" stroke-width="2.6" stroke-linecap="round"/>'),
+
+  // ---- Powers ----
+  juggernaut: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(255,220,120,0.34)"/>
+    <g transform="rotate(-32 60 40)">
+      <rect x="55" y="24" width="10" height="46" rx="3.5" fill="#634522" stroke="#c99a3a" stroke-width="1.2"/>
+      <rect x="30" y="10" width="60" height="24" rx="7" fill="#c9d3e6" stroke="#ffffff" stroke-width="2"/>
+      <rect x="30" y="10" width="60" height="12" rx="6" fill="#e8eef8" opacity="0.7"/>
+      <rect x="40" y="14" width="7" height="16" rx="2" fill="#8e9ab1"/>
+      <rect x="56.5" y="14" width="7" height="16" rx="2" fill="#8e9ab1"/>
+      <rect x="73" y="14" width="7" height="16" rx="2" fill="#8e9ab1"/>
+      <circle cx="60" cy="66" r="5" fill="#f0cd78" stroke="#fff3cf" stroke-width="1.2"/>
+    </g>
+    <path d="M98,14 l1.6,4.2 4.2,1.6 -4.2,1.6 -1.6,4.2 -1.6,-4.2 -4.2,-1.6 4.2,-1.6 z" fill="#ffe9a8"/>
+  </svg>`,
+  whetstone: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(255,230,160,0.3)"/>
+    <g transform="translate(86 22) rotate(12)"><rect x="-9" y="-12" width="18" height="24" rx="2.5" fill="#f4e6c0" stroke="#fff8e0" stroke-width="1.4"/><path d="M-4,-4 h8 M-4,1 h8 M-4,6 h5" stroke="#a6833a" stroke-width="1.4"/></g>
+    <g transform="rotate(-12 56 48)"><rect x="26" y="38" width="56" height="20" rx="7" fill="#8c98b3" stroke="#e9f0ff" stroke-width="2.2"/><path d="M32,44 h44" stroke="#c7d2e8" stroke-width="2" stroke-linecap="round" opacity="0.7"/></g>
+    <g fill="#fff3c4"><path d="M32,14 l2.4,6.2 6.2,2.4 -6.2,2.4 -2.4,6.2 -2.4,-6.2 -6.2,-2.4 6.2,-2.4 z"/><circle cx="24" cy="58" r="2"/><circle cx="98" cy="58" r="1.8"/></g>
+  </svg>`,
+  frenzy: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(255,90,60,0.32)"/>
+    <path d="M36,70 C24,56 28,42 40,34 C38,42 42,46 46,48 C42,32 52,18 62,8 C62,22 76,30 80,46 C84,60 74,70 60,70 Z" fill="#e5384d" stroke="#ffd9a8" stroke-width="2" stroke-linejoin="round" opacity="0.92"/>
+    <g transform="rotate(42 62 40) translate(-6 0)">
+      <polygon points="62,8 68,19 67,48 57,48 56,19" fill="#fff4ea"/>
+      <polygon points="62,8 68,19 67,48 62,48" fill="#e0a090"/>
+      <rect x="50" y="48" width="24" height="5" rx="2.5" fill="#f0cd78"/>
+      <rect x="59" y="53" width="6" height="10" rx="1.4" fill="#6b4a1f"/>
+    </g>
+  </svg>`,
+  bloodpact: artWrap('rgba(200,40,70,0.32)', '<path d="M34,22 C41,33 45,40 45,47 a11,9 0 1 1 -22,0 C23,40 27,33 34,22 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="2"/><path d="M86,22 C93,33 97,40 97,47 a11,9 0 1 1 -22,0 C75,40 79,33 86,22 Z" fill="#b3243a" stroke="#ffd9d2" stroke-width="2"/><path d="M52,56 H68" stroke="#ffd9a8" stroke-width="3" stroke-linecap="round"/><path d="M60,60 V30 M51,39 L60,28 L69,39" stroke="#ffd9a8" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'),
+  bulwarkdoctrine: artWrap('rgba(255,220,120,0.28)', '<rect x="30" y="20" width="42" height="48" rx="4" fill="#e8dcc0" stroke="#fff8e0" stroke-width="2" transform="rotate(-8 51 44)"/><path d="M38,32 h24 M38,40 h24 M38,48 h16" stroke="#a6833a" stroke-width="2.2" stroke-linecap="round" transform="rotate(-8 51 44)"/><g transform="translate(76 42)"><path d="M0,-24 L21,-17 L21,1 C21,15 11,22 0,26 C-11,22 -21,15 -21,1 L-21,-17 Z" fill="#c99a3a" stroke="#fff3cf" stroke-width="2.2"/><path d="M0,-10 V10 M-10,0 H10" stroke="#fff7dc" stroke-width="3.4" stroke-linecap="round"/></g>'),
+  glasscannon: artWrap('rgba(120,220,255,0.28)', '<g transform="rotate(-18 60 42)"><rect x="30" y="30" width="50" height="22" rx="6" fill="rgba(150,230,255,0.55)" stroke="#eafffd" stroke-width="2.2"/><path d="M40,30 V52 M52,30 V52 M64,30 V52" stroke="#eafffd" stroke-width="1.4" opacity="0.6"/><ellipse cx="80" cy="41" rx="5" ry="11" fill="#3f93b0" stroke="#eafffd" stroke-width="2"/><rect x="18" y="36" width="14" height="10" rx="3" fill="#8c98b3" stroke="#eef3fc" stroke-width="1.6"/></g><g stroke="#ffd9a8" stroke-width="2.4" stroke-linecap="round"><path d="M86,14 L92,8 M94,26 L102,24 M20,64 L26,58 M30,68 L34,62"/></g><path d="M88,44 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#ffe9a8"/>'),
+  ironskin: artWrap('rgba(150,180,220,0.3)', '<path d="M38,16 L60,10 L82,16 L86,30 L78,34 V66 H42 V34 L34,30 Z" fill="#7d8ba3" stroke="#eef3fc" stroke-width="2.4" stroke-linejoin="round"/><path d="M48,16 L60,22 L72,16 M60,22 V66" stroke="#c7d2e8" stroke-width="2" fill="none"/><path d="M40,40 H80 M40,54 H80" stroke="#55627d" stroke-width="2.4"/><path d="M46,28 l6,3 -6,3 M74,28 l-6,3 6,3" stroke="#ffe5a0" stroke-width="2" fill="none" stroke-linecap="round"/>'),
+  wellspring: artWrap('rgba(120,240,200,0.28)', '<ellipse cx="60" cy="64" rx="30" ry="7" fill="#1f7a7a" stroke="#8ff0e4" stroke-width="2"/><ellipse cx="60" cy="64" rx="18" ry="4" fill="none" stroke="#8ff0e4" stroke-width="1.4" opacity="0.7"/><path d="M60,64 C60,52 54,44 54,32 C54,24 57,18 60,10 C63,18 66,24 66,32 C66,44 60,52 60,64 Z" fill="#5fe0d0" stroke="#eafffd" stroke-width="2"/><path d="M42,62 C42,52 36,46 36,36 C36,30 39,24 42,20" stroke="#8ff0e4" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M78,62 C78,52 84,46 84,36 C84,30 81,24 78,20" stroke="#8ff0e4" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M86,10 l1.6,4.2 4.2,1.6 -4.2,1.6 -1.6,4.2 -1.6,-4.2 -4.2,-1.6 4.2,-1.6 Z" fill="#ffe9a8"/>'),
+  lingeringfog: artWrap('rgba(150,120,220,0.3)', '<path d="M24,46 C18,36 26,24 40,24 C44,12 64,10 72,22 C84,20 94,30 90,40 C98,46 94,58 82,58 H32 C22,58 18,52 24,46 Z" fill="rgba(160,130,230,0.55)" stroke="#d6bcff" stroke-width="2"/><path d="M42,34 C48,28 58,28 64,34 M50,46 C56,40 66,40 72,46" stroke="#f0e8ff" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.7"/><path d="M60,62 V74 M52,68 L60,76 L68,68" stroke="#d6bcff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'),
+  huntersmark: artWrap('rgba(255,120,90,0.3)', '<circle cx="60" cy="40" r="26" fill="none" stroke="#ffd0c8" stroke-width="2.6"/><circle cx="60" cy="40" r="16" fill="rgba(255,90,90,0.25)" stroke="#ff8a70" stroke-width="2.2"/><path d="M60,6 V22 M60,58 V74 M26,40 H42 M78,40 H94" stroke="#ffe9dc" stroke-width="2.6" stroke-linecap="round"/><circle cx="60" cy="40" r="5" fill="#ff5c5c"/><path d="M84,14 L74,24 M78,12 L86,18" stroke="#ffd9d2" stroke-width="2.4" stroke-linecap="round"/>'),
+  rampartrite: artWrap('rgba(120,255,170,0.26)', '<path d="M60,10 L84,19 L84,39 C84,54 73,63 60,68 C47,63 36,54 36,39 L36,19 Z" fill="rgba(63,158,99,0.5)" stroke="#d2ffd9" stroke-width="2.4"/><circle cx="60" cy="40" r="11" fill="none" stroke="#eafff0" stroke-width="2.4"/><path d="M60,32 L66,44 H54 Z" fill="#eafff0"/><path d="M34,70 H86 M42,76 H78" stroke="#7fe0a0" stroke-width="2.8" stroke-linecap="round"/><path d="M52,6 V12 M60,4 V12 M68,6 V12" stroke="#d2ffd9" stroke-width="2.2" stroke-linecap="round"/>'),
+  sharedpyre: artWrap('rgba(255,140,80,0.3)', '<path d="M46,68 C34,58 34,44 44,36 C44,44 48,46 50,48 C48,34 56,22 60,10 C64,22 72,34 70,48 C72,46 76,44 76,36 C86,44 86,58 74,68 Z" fill="#ff8a3d" stroke="#ffe3bd" stroke-width="2"/><path d="M60,68 C52,60 52,50 60,38 C68,50 68,60 60,68 Z" fill="#ffe9a8"/><path d="M22,52 C26,44 34,42 40,46 M98,52 C94,44 86,42 80,46" stroke="#b48ef0" stroke-width="2.6" fill="none" stroke-linecap="round"/>'),
+  timebomb: artWrap('rgba(255,100,90,0.3)', '<circle cx="56" cy="46" r="22" fill="#2a2030" stroke="#ffd0c8" stroke-width="2.6"/><circle cx="56" cy="46" r="15" fill="none" stroke="#ff9d8f" stroke-width="1.8"/><path d="M56,36 V46 L64,50" stroke="#ffe9dc" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M68,26 Q78,16 86,20" stroke="#ffe3bd" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M84,10 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#ffe9a8"/><path d="M34,20 L38,26 M26,32 L32,34" stroke="#ffd0c8" stroke-width="2.4" stroke-linecap="round"/>'),
+
+  // ---- Asides ----
+  embercurse: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(180,120,255,0.3)"/>
+    <path d="M60,8 C71,25 79,37 72,52 C68,61 52,62 47,52 C43,43 49,35 54,29 C54,36 57,40 59,41 C59,31 59,19 60,8 Z" fill="#7a3df0" stroke="#d6bcff" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="58" cy="50" r="5" fill="#2a1555" stroke="#d6bcff" stroke-width="1.4"/>
+    <g transform="translate(84 22)"><path d="M8,0 L0,16 H6 L2,32 L16,12 H8 Z" fill="#ffd166" stroke="#fff3c4" stroke-width="1.2" stroke-linejoin="round"/></g>
+    <path d="M22,52 H34 M22,40 H30" stroke="#d6bcff" stroke-width="3" stroke-linecap="round"/>
+  </svg>`,
+  thornbond: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(120,255,170,0.24)"/>
+    <path d="M60,10 L86,19 L86,41 C86,56 74,65 60,70 C46,65 34,56 34,41 L34,19 Z" fill="rgba(63,158,99,0.35)" stroke="#d2ffd9" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M22,60 Q42,40 60,48 T98,34" stroke="#7fe0a0" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+    <path d="M34,50 L28,34 L44,44 Z" fill="#d2ffd9"/>
+    <path d="M56,46 L58,24 L70,40 Z" fill="#8fe3a0"/>
+    <path d="M76,44 L86,26 L92,42 Z" fill="#d2ffd9"/>
+    <path d="M46,54 L40,68 L56,60 Z" fill="#8fe3a0"/>
+  </svg>`,
+  warbanner: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(255,220,120,0.28)"/>
+    <rect x="34" y="8" width="5.5" height="64" rx="2.5" fill="#634522" stroke="#c99a3a" stroke-width="1"/>
+    <circle cx="36.8" cy="7" r="4.5" fill="#f0cd78" stroke="#fff3cf" stroke-width="1.2"/>
+    <path d="M39.5,12 L94,20 L94,44 L39.5,36 Z" fill="#c94044" stroke="#ffd9d2" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M39.5,12 L94,20 L94,26 L39.5,18 Z" fill="#e25a5e" opacity="0.8"/>
+    <path d="M64,34 V22 M57,28 L64,20 L71,28" stroke="#ffe9a8" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
+  echo: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <circle cx="60" cy="40" r="34" fill="rgba(180,140,255,0.28)"/>
+    <g transform="translate(48 42) rotate(-10)">
+      <rect x="-13" y="-19" width="26" height="38" rx="4" fill="#4d3a8a" stroke="#b48ef0" stroke-width="2"/>
+      <path d="M-7,-10 h14 M-7,-4 h14 M-7,2 h9" stroke="#d6bcff" stroke-width="1.6" opacity="0.7"/>
+    </g>
+    <g transform="translate(66 40) rotate(8)">
+      <rect x="-13" y="-19" width="26" height="38" rx="4" fill="#7a5fd0" stroke="#e0d0ff" stroke-width="2"/>
+      <path d="M-7,-10 h14 M-7,-4 h14 M-7,2 h9" stroke="#f0e8ff" stroke-width="1.6" opacity="0.85"/>
+    </g>
+    <path d="M96,18 A36,36 0 0 1 104,48" stroke="#d6bcff" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+    <polygon points="104,56 96,46 108,44" fill="#d6bcff"/>
+    <path d="M24,62 A36,36 0 0 1 16,32" stroke="#d6bcff" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+    <polygon points="16,24 24,34 12,36" fill="#d6bcff"/>
+  </svg>`,
+
+  // ---- Expansion instants ----
+  adrenaline: artWrap('rgba(120,240,230,0.26)', '<path d="M46,10 L30,42 L44,42 L38,72 L64,34 L50,34 Z" fill="#ffe9a8" stroke="#8ff0e4" stroke-width="2"/><path d="M14,50 L26,40 M16,62 L24,56" stroke="#5fe0d0" stroke-width="2.4" stroke-linecap="round"/><g transform="rotate(-14 86 34)"><rect x="75" y="18" width="22" height="32" rx="3.5" fill="#eef3fc" stroke="#8fa0c0" stroke-width="1.6"/><path d="M80,27 h12 M80,33 h12 M80,39 h7" stroke="#7d8ba3" stroke-width="1.8" stroke-linecap="round"/></g><g transform="translate(8 8) rotate(10 86 44)"><rect x="75" y="26" width="22" height="32" rx="3.5" fill="#cfe8ff" stroke="#8fa0c0" stroke-width="1.6"/><path d="M80,35 h12 M80,41 h12 M80,47 h7" stroke="#7d8ba3" stroke-width="1.8" stroke-linecap="round"/></g>'),
+  flashward: artWrap('rgba(120,240,230,0.26)', '<path d="M60,12 L86,22 L86,44 C86,60 74,69 60,74 C46,69 34,60 34,44 L34,22 Z" fill="#5fb8c9" stroke="#eafffd" stroke-width="2.4"/><path d="M60,26 L66,38 L60,52 L54,38 Z" fill="#fff7dc"/><path d="M20,30 H36 M16,44 H32 M20,58 H36" stroke="#8ff0e4" stroke-width="2.6" stroke-linecap="round"/><path d="M84,16 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#eafffd"/>'),
+  taunt: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <defs>
+      <radialGradient id="tnBg" cx="48%" cy="42%" r="58%"><stop offset="0%" stop-color="#5a2030"/><stop offset="100%" stop-color="#1c0a12"/></radialGradient>
+      <linearGradient id="tnSteel" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#eef2fb"/><stop offset="50%" stop-color="#9fabc4"/><stop offset="100%" stop-color="#5c6885"/></linearGradient>
+      <linearGradient id="tnPlume" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff6b6b"/><stop offset="100%" stop-color="#a81f28"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#tnBg)"/>
+    <path d="M34,30 C32,14 48,4 66,8 C78,10 84,20 80,28 C68,18 48,18 34,30 Z" fill="url(#tnPlume)" stroke="#ffd0c8" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M34,42 C34,26 43,20 56,20 C69,20 78,26 78,42 V50 C78,58 71,63 64,61 V48 H48 V61 C41,63 34,58 34,50 Z" fill="url(#tnSteel)" stroke="#f4f7ff" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M36,34 C42,24 52,22 56,22 C62,22 72,25 77,34" stroke="#f0cd78" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <path d="M45,36 H67 V45 H61 V56 H51 V45 H45 Z" fill="#191322" stroke="#3a2a4a" stroke-width="1"/>
+    <ellipse cx="50" cy="40.5" rx="3" ry="1.8" fill="#ff6b6b"/>
+    <ellipse cx="62" cy="40.5" rx="3" ry="1.8" fill="#ff6b6b"/>
+    <circle cx="62" cy="40.5" r="1.2" fill="#ffffff"/>
+    <path d="M40,50 C40,42 43,36 48,32" stroke="#ffffff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity="0.5"/>
+    <path d="M84,30 q6,10 0,20 M91,24 q9,16 0,32" stroke="#ffb3a3" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+    <path d="M25,30 l6,4 M23,38 l6,-2" stroke="#ff8a70" stroke-width="2.4" stroke-linecap="round"/>
+  </svg>`,
+  focus: artWrap('rgba(255,190,90,0.28)', '<path d="M18,40 Q60,14 102,40 Q60,66 18,40 Z" fill="rgba(255,220,120,0.22)" stroke="#ffe9a8" stroke-width="2.6"/><circle cx="60" cy="40" r="13" fill="#fff7dc" stroke="#ffd9a8" stroke-width="2.2"/><circle cx="60" cy="40" r="6.5" fill="#3a2a0a"/><circle cx="62.5" cy="37.5" r="2" fill="#ffffff"/><path d="M60,4 V14 M60,66 V76 M24,40 H34 M86,40 H96" stroke="#ffe9a8" stroke-width="2.4" stroke-linecap="round"/><path d="M94,20 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#fff3c4"/>'),
 };
-
 
 export const CARD_DESC_HTML: Record<CardId, string> = {
   strike: 'Deal <b>6</b> damage.',
   sunder: 'Deal <b>8</b> damage.<br>Apply <b>2 Vulnerable</b>.',
-  defend: 'Leave a <b>5</b> Block ward on the table.',
-  sharpen: 'Gain <b>2 Strength</b> for the rest of the duel.',
-  venom: 'Poison <b>2 rounds</b>.<br><b>2</b> damage at their turn start.',
-  regrowth: 'Heal <b>2 HP</b> at your turn start for <b>3 rounds</b>.',
-  cleave: 'Deal <b>4</b> damage.<br>Shatter enemy oldest ward.',
-  executioner: 'Deal <b>14</b> damage.<br><b>+10</b> if enemy Vulnerable.',
+  defend: 'Leave a <b>5 Block</b> ward.',
+  sharpen: 'Gain <b>2 Strength</b>.',
+  venom: 'Poison <b>2 rounds</b>:<br><b>2</b> damage at enemy turn start.',
+  regrowth: 'Heal <b>2 HP</b> at your turn start<br>for <b>3 rounds</b>.',
+  cleave: 'Deal <b>4</b> damage.<br>Shatter the enemy’s <b>oldest ward</b>.',
+  executioner: 'Deal <b>14</b> damage.<br><b>+10</b> if enemy is Vulnerable.',
   flurry: 'Deal <b>2</b> damage <b>3 times</b>.',
-  lunge: 'Deal <b>9</b> damage.<br>You: <b>2 Vulnerable</b>.',
-  bloodletting: 'Lose <b>3 HP</b>.<br><b>+2 Energy</b>, draw a card.',
-  venomstrike: 'Deal <b>5</b> damage.<br>Poison <b>3</b> x <b>2 rounds</b>.',
-  doomstrike: 'Deal <b>4</b> damage.<br>Curse: <b>3</b> x <b>2 rounds</b>.',
-  sabotage: 'Deal <b>3</b> damage.<br><b>1 Weak, 1 Vulnerable</b>.',
-  ruin: 'Deal <b>5</b> damage.<br>Shatter <b>ALL</b> enemy wards.',
-  bulwark: 'Leave a <b>3</b> Block ward.',
-  barricade: 'Leave a <b>9</b> Block ward.',
+  lunge: 'Deal <b>9</b> damage.<br>Apply <b>2 Vulnerable</b> to yourself.',
+  bloodletting: 'Lose <b>3 HP</b>.<br>Gain <b>2 Energy</b>. Draw a card.',
+  venomstrike: 'Deal <b>5</b> damage.<br>Poison <b>2 rounds</b>: <b>3</b> damage<br>at enemy turn start.',
+  doomstrike: 'Deal <b>4</b> damage.<br>Curse <b>2 rounds</b>: <b>3</b> damage<br>at enemy turn start.',
+  sabotage: 'Deal <b>3</b> damage.<br>Apply <b>1 Weak</b> and <b>1 Vulnerable</b>.',
+  ruin: 'Deal <b>5</b> damage.<br>Shatter <b>all</b> enemy wards.',
+  bulwark: 'Leave a <b>3 Block</b> ward.',
+  barricade: 'Leave a <b>9 Block</b> ward.',
   tonic: 'Heal <b>5 HP</b>.<br>Remove your Vulnerable.',
-  hearthfire: 'Heal <b>3 HP</b>.<br><b>4</b> Block ward.',
-  pilfer: 'Steal enemy <b>oldest ward</b>.',
+  hearthfire: 'Heal <b>3 HP</b>.<br>Leave a <b>4 Block</b> ward.',
+  pilfer: 'Steal the enemy’s <b>oldest ward</b><br>as your own.',
   mirrorward: 'Duplicate your <b>newest ward</b>.',
-  rally: '<b>+1 Strength</b>.<br><b>3</b> Block ward.',
+  rally: 'Gain <b>1 Strength</b>.<br>Leave a <b>3 Block</b> ward.',
   sap: 'Apply <b>2 Weak</b>.<br>Draw a card.',
   juggernaut: 'Gain <b>3 Strength</b>.',
   whetstone: 'Gain <b>1 Strength</b>.<br>Draw a card.',
-  frenzy: 'Gain <b>2 Strength</b>.<br>You: <b>1 Vulnerable</b>.',
-  embercurse: 'Curse: <b>-2 HP</b> x3 rounds.<br><b>+1 Energy</b> / turn.',
-  thornbond: 'Thorns <b>3 rounds</b>.<br>Attackers lose <b>1 HP</b>.',
-  warbanner: '<b>+1 Strength</b> at turn start<br>for <b>2 rounds</b>.',
-  echo: 'Repeat your <b>last aside</b><br>effect fresh.',
+  frenzy: 'Gain <b>2 Strength</b>.<br>Apply <b>1 Vulnerable</b> to yourself.',
+  embercurse: 'Curse yourself <b>3 rounds</b>:<br>lose <b>2 HP</b> and gain <b>1 Energy</b><br>at your turn start.',
+  thornbond: 'Thorns <b>3 rounds</b>:<br>when a ward absorbs damage,<br>the attacker loses <b>1 HP</b>.',
+  warbanner: 'Gain <b>1 Strength</b> at your turn start<br>for <b>2 rounds</b>.',
+  echo: 'Repeat your <b>last aside</b> effect<br>as a fresh aside.',
   ricochet: 'Deal <b>3</b> damage.<br><b>+3</b> per ward you have (max <b>+9</b>).',
   hamstring: 'Deal <b>4</b> damage.<br>Apply <b>2 Weak</b>.',
   opportunist: 'Deal <b>5</b> damage.<br><b>+5</b> if enemy is Weak.',
-  finisher: 'Deal <b>8</b> damage.<br><b>+8</b> if enemy at <b>10 HP</b> or less.',
-  shieldbash: 'Deal your oldest ward’s Block<br>(max <b>8</b>). Ward stays.',
+  finisher: 'Deal <b>8</b> damage.<br><b>+8</b> if enemy has <b>10 HP</b> or less.',
+  shieldbash: 'Deal damage equal to your<br>oldest ward’s <b>Block</b> (max <b>8</b>).<br>The ward stays.',
   barrage: 'Deal <b>3</b> damage <b>4 times</b>.',
-  lifedrinker: 'Deal <b>4</b> damage.<br>Heal half the HP damage dealt.',
+  lifedrinker: 'Deal <b>4</b> damage.<br>Heal half the <b>HP</b> damage dealt.',
   gambit: 'Deal <b>12</b> damage.<br>Lose <b>4 HP</b>.',
-  plaguedart: 'Deal <b>2</b> damage.<br>Poison <b>2</b> x <b>2 rounds</b>.',
-  wreckingball: 'Deal <b>6</b> damage.<br>Deals <b>double</b> to wards.',
-  riposte: 'Deal <b>3</b> damage.<br><b>+4</b> if foe hit you last turn.',
-  hemorrhage: 'Deal <b>3</b> damage.<br>Curse: <b>4</b> x <b>3 rounds</b>.',
-  phalanx: 'Leave two <b>4</b> Block wards.',
-  fortifyline: 'Leave a <b>3</b> Block ward.<br><b>+2</b> per ward (max <b>9</b>).',
-  reinforce: 'Add <b>+4 Block</b> to your<br>oldest ward.',
-  cleanse: 'Remove Weak & Vulnerable.<br>Leave a <b>3</b> Block ward.',
-  siphonward: 'Shatter enemy newest ward.<br>Heal <b>3 HP</b>.',
-  spikedward: 'Leave a <b>4</b> Block ward.<br>When shattered: deal <b>4</b>.',
-  capacitor: 'Next turn, gain <b>3</b> bonus Energy.',
-  bloodpact: 'At your turn start: lose <b>2 HP</b>,<br>gain <b>1 Strength</b>.',
-  bulwarkdoctrine: 'Every ward you leave has<br><b>+1 Block</b> for the duel.',
-  glasscannon: 'Gain <b>4 Strength</b>.<br>Become Vulnerable for <b>3 turns</b>.',
-  ironskin: 'At your turn start,<br>leave a <b>2</b> Block ward.',
-  wellspring: 'Gain <b>+1 Energy</b> at your<br>turn start for <b>2 rounds</b>.',
-  lingeringfog: '<b>1 Weak</b> to enemy at their<br>turn start for <b>3 rounds</b>.',
-  huntersmark: '<b>1 Vulnerable</b> to enemy at<br>your turn start for <b>2 rounds</b>.',
-  rampartrite: 'At your turn start, leave a<br><b>3</b> Block ward for <b>2 rounds</b>.',
-  sharedpyre: 'At turn start, deal <b>2</b> to enemy<br>and you for <b>3 rounds</b>.',
+  plaguedart: 'Deal <b>2</b> damage.<br>Poison <b>2 rounds</b>: <b>2</b> damage<br>at enemy turn start.',
+  wreckingball: 'Deal <b>6</b> damage.<br>Deals <b>double</b> damage to wards.',
+  riposte: 'Deal <b>3</b> damage.<br><b>+4</b> if the enemy hit you<br>last turn.',
+  hemorrhage: 'Deal <b>3</b> damage.<br>Curse <b>3 rounds</b>: <b>4</b> damage<br>at enemy turn start.',
+  phalanx: 'Leave two <b>4 Block</b> wards.',
+  fortifyline: 'Leave a <b>3 Block</b> ward.<br><b>+2 Block</b> per ward you have<br>(max <b>9</b>).',
+  reinforce: 'Add <b>4 Block</b> to your<br>oldest ward.',
+  cleanse: 'Remove your Weak and Vulnerable.<br>Leave a <b>3 Block</b> ward.',
+  siphonward: 'Shatter the enemy’s <b>newest ward</b>.<br>Heal <b>3 HP</b>.',
+  spikedward: 'Leave a <b>4 Block</b> ward.<br>When shattered: deal <b>4</b> damage.',
+  capacitor: 'Next turn, gain<br><b>3 bonus Energy</b>.',
+  bloodpact: 'At your turn start:<br>lose <b>2 HP</b> and gain <b>1 Strength</b>.',
+  bulwarkdoctrine: 'Every ward you leave<br>has <b>+1 Block</b>.',
+  glasscannon: 'Gain <b>4 Strength</b>.<br>Apply <b>3 Vulnerable</b> to yourself.',
+  ironskin: 'At your turn start,<br>leave a <b>2 Block</b> ward.',
+  wellspring: 'Gain <b>1 Energy</b> at your turn start<br>for <b>2 rounds</b>.',
+  lingeringfog: 'Apply <b>1 Weak</b> at enemy turn start<br>for <b>3 rounds</b>.',
+  huntersmark: 'Apply <b>1 Vulnerable</b> at your turn start<br>for <b>2 rounds</b>.',
+  rampartrite: 'Leave a <b>3 Block</b> ward at your<br>turn start for <b>2 rounds</b>.',
+  sharedpyre: 'At your turn start for <b>3 rounds</b>,<br>deal <b>2</b> damage to the enemy<br>and yourself.',
   timebomb: 'After <b>3 rounds</b>, deal <b>15</b><br>damage to the enemy.',
   adrenaline: 'Lose <b>2 HP</b>.<br>Draw <b>2 cards</b>.',
-  flashward: 'Leave a <b>2</b> Block ward.<br>Draw a card.',
+  flashward: 'Leave a <b>2 Block</b> ward.<br>Draw a card.',
   taunt: 'Apply <b>1 Vulnerable</b>.<br>Draw a card.',
-  focus: 'Next attack this turn<br>deals <b>+3 damage</b>.<br>Draw a card.',
+  focus: 'Your next attack this turn<br>deals <b>+3</b> damage.<br>Draw a card.',
 };
 
-export type PillIcon = 'sword' | 'shield' | 'flame' | 'drop' | 'leaf' | 'heart' | 'star' | 'bolt' | 'cards' | 'thorn';
+export type PillIcon =
+  | 'sword'
+  | 'shield'
+  | 'strength'
+  | 'flame'
+  | 'drop'
+  | 'leaf'
+  | 'heart'
+  | 'skull'
+  | 'bolt'
+  | 'weak'
+  | 'vuln'
+  | 'cards'
+  | 'thorn'
+  | 'banner'
+  | 'echo'
+  | 'wardSteal'
+  | 'wardCopy'
+  | 'wardShatter'
+  | 'multiHit'
+  | 'drain'
+  | 'bomb'
+  | 'energy'
+  | 'cleanse'
+  | 'focus';
 
 export const PILL_INFO: Record<CardId, { icon: PillIcon; value: number }> = {
   strike: { icon: 'sword', value: 6 },
   sunder: { icon: 'sword', value: 8 },
   defend: { icon: 'shield', value: 5 },
-  sharpen: { icon: 'flame', value: 2 },
+  sharpen: { icon: 'strength', value: 2 },
   venom: { icon: 'drop', value: 2 },
   regrowth: { icon: 'leaf', value: 2 },
-  cleave: { icon: 'sword', value: 4 },
-  executioner: { icon: 'sword', value: 14 },
-  flurry: { icon: 'sword', value: 2 },
-  lunge: { icon: 'bolt', value: 9 },
+  cleave: { icon: 'wardShatter', value: 4 },
+  executioner: { icon: 'skull', value: 14 },
+  flurry: { icon: 'multiHit', value: 2 },
+  lunge: { icon: 'sword', value: 9 },
   bloodletting: { icon: 'drop', value: 3 },
   venomstrike: { icon: 'drop', value: 5 },
-  doomstrike: { icon: 'flame', value: 4 },
-  sabotage: { icon: 'bolt', value: 3 },
-  ruin: { icon: 'flame', value: 5 },
+  doomstrike: { icon: 'skull', value: 4 },
+  sabotage: { icon: 'vuln', value: 3 },
+  ruin: { icon: 'wardShatter', value: 5 },
   bulwark: { icon: 'shield', value: 3 },
   barricade: { icon: 'shield', value: 9 },
   tonic: { icon: 'heart', value: 5 },
-  hearthfire: { icon: 'heart', value: 3 },
-  pilfer: { icon: 'shield', value: 0 },
-  mirrorward: { icon: 'shield', value: 0 },
-  rally: { icon: 'star', value: 1 },
-  sap: { icon: 'bolt', value: 2 },
-  juggernaut: { icon: 'star', value: 3 },
-  whetstone: { icon: 'star', value: 1 },
+  hearthfire: { icon: 'flame', value: 3 },
+  pilfer: { icon: 'wardSteal', value: 0 },
+  mirrorward: { icon: 'wardCopy', value: 0 },
+  rally: { icon: 'banner', value: 1 },
+  sap: { icon: 'weak', value: 2 },
+  juggernaut: { icon: 'strength', value: 3 },
+  whetstone: { icon: 'strength', value: 1 },
   frenzy: { icon: 'flame', value: 2 },
   embercurse: { icon: 'flame', value: 2 },
   thornbond: { icon: 'thorn', value: 1 },
-  warbanner: { icon: 'star', value: 1 },
-  echo: { icon: 'cards', value: 0 },
-  ricochet: { icon: 'sword', value: 3 },
-  hamstring: { icon: 'sword', value: 4 },
+  warbanner: { icon: 'banner', value: 1 },
+  echo: { icon: 'echo', value: 0 },
+  ricochet: { icon: 'multiHit', value: 3 },
+  hamstring: { icon: 'weak', value: 4 },
   opportunist: { icon: 'sword', value: 5 },
-  finisher: { icon: 'sword', value: 8 },
-  shieldbash: { icon: 'sword', value: 8 },
-  barrage: { icon: 'sword', value: 3 },
-  lifedrinker: { icon: 'drop', value: 4 },
+  finisher: { icon: 'skull', value: 8 },
+  shieldbash: { icon: 'shield', value: 8 },
+  barrage: { icon: 'multiHit', value: 3 },
+  lifedrinker: { icon: 'drain', value: 4 },
   gambit: { icon: 'sword', value: 12 },
   plaguedart: { icon: 'drop', value: 2 },
-  wreckingball: { icon: 'sword', value: 6 },
+  wreckingball: { icon: 'wardShatter', value: 6 },
   riposte: { icon: 'sword', value: 3 },
-  hemorrhage: { icon: 'flame', value: 4 },
+  hemorrhage: { icon: 'drop', value: 3 },
   phalanx: { icon: 'shield', value: 4 },
   fortifyline: { icon: 'shield', value: 3 },
   reinforce: { icon: 'shield', value: 4 },
-  cleanse: { icon: 'shield', value: 3 },
-  siphonward: { icon: 'heart', value: 3 },
+  cleanse: { icon: 'cleanse', value: 3 },
+  siphonward: { icon: 'drain', value: 3 },
   spikedward: { icon: 'thorn', value: 4 },
-  capacitor: { icon: 'bolt', value: 3 },
-  bloodpact: { icon: 'star', value: 1 },
+  capacitor: { icon: 'energy', value: 3 },
+  bloodpact: { icon: 'drop', value: 2 },
   bulwarkdoctrine: { icon: 'shield', value: 1 },
-  glasscannon: { icon: 'star', value: 4 },
+  glasscannon: { icon: 'strength', value: 4 },
   ironskin: { icon: 'shield', value: 2 },
-  wellspring: { icon: 'bolt', value: 1 },
-  lingeringfog: { icon: 'bolt', value: 1 },
-  huntersmark: { icon: 'bolt', value: 1 },
+  wellspring: { icon: 'energy', value: 1 },
+  lingeringfog: { icon: 'weak', value: 1 },
+  huntersmark: { icon: 'vuln', value: 1 },
   rampartrite: { icon: 'shield', value: 3 },
   sharedpyre: { icon: 'flame', value: 2 },
-  timebomb: { icon: 'flame', value: 15 },
-  adrenaline: { icon: 'cards', value: 2 },
+  timebomb: { icon: 'bomb', value: 15 },
+  adrenaline: { icon: 'bolt', value: 2 },
   flashward: { icon: 'shield', value: 2 },
-  taunt: { icon: 'bolt', value: 1 },
-  focus: { icon: 'sword', value: 3 },
+  taunt: { icon: 'vuln', value: 1 },
+  focus: { icon: 'focus', value: 3 },
 };
 
 export const PILL_ICON_SVG: Record<PillIcon, string> = {
-  sword: '<svg viewBox="0 0 14 14"><use href="#sword-mini"/></svg>',
+  sword:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 3.5l-1.4 6.4-7.5 7.5-3.5-3.5 7.5-7.5 4.9-2.9z"/><rect x="5" y="13" width="9" height="3" rx="1.2" transform="rotate(45 9.5 14.5)"/><rect x="5" y="14.5" width="3" height="6" rx="1" transform="rotate(45 6.5 17.5)"/><circle cx="4" cy="20" r="1.8"/></svg>',
   shield:
-    '<svg viewBox="4 2 16 20" fill="currentColor"><path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/></svg>',
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/></svg>',
+  strength:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l7 7.5h-4V16H9v-5.5H5z"/><rect x="7" y="18.5" width="10" height="2.8" rx="1"/></svg>',
   flame:
-    '<svg viewBox="4 2 16 20" fill="currentColor"><path d="M12.6 2c.4 3.2 3 5.2 4.9 7.9 1.3 1.9 2.1 3.9 2.1 6.1 0 3.6-3.2 6-7.6 6s-7.6-2.4-7.6-6c0-2.2 1-4.2 2.6-5.8.1 1.6.7 2.8 1.8 3.6.5-4.2 1.7-8.1 3.8-11.8z"/></svg>',
-  drop: '<svg viewBox="5 2 14 20" fill="currentColor"><path d="M12 2C12 2 5 10.2 5 15a7 7 0 0 0 14 0C19 10.2 12 2 12 2z"/></svg>',
-  leaf: '<svg viewBox="4 4 16 16" fill="currentColor"><path d="M20 4C10 4 4 10 4 20c10 0 16-6 16-16zM6.5 17.5C9 11 13 7.5 18 5.5 15.5 11 12 15 6.5 17.5z"/></svg>',
-  heart: '<svg viewBox="3 4 18 17" fill="currentColor"><path d="M12 21C7 16.5 3 13.3 3 9.3 3 6.4 5.2 4 7.9 4c1.7 0 3.2.9 4.1 2.3C12.9 4.9 14.4 4 16.1 4 18.8 4 21 6.4 21 9.3c0 4-4 7.2-9 11.7z"/></svg>',
-  star: '<svg viewBox="3 2 18 16" fill="currentColor"><path d="M12 2l2.2 6.4L21 10l-6.8 1.6L12 18l-2.2-6.4L3 10l6.8-1.6z"/></svg>',
-  bolt: '<svg viewBox="4 2 15 20" fill="currentColor"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>',
-  cards: '<svg viewBox="1.5 2 19.5 20" fill="currentColor"><rect x="3" y="6" width="11" height="15" rx="2" transform="rotate(-12 8 13)"/><rect x="9" y="3" width="11" height="15" rx="2" transform="rotate(8 14 10)" opacity=".85"/></svg>',
-  thorn: '<svg viewBox="3 8 18 12" fill="currentColor"><path d="M4 20Q12 12 20 20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M8 14l-2-6 6 3zM16 14l2-6-6 3z"/></svg>',
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1.5 4.2 6 5.8 6 11a6 6 0 0 1-12 0c0-2.2 1-4.2 2.6-5.6.2 1.5.9 2.5 1.9 3C10 7.5 10.5 4.5 12 2z"/></svg>',
+  drop: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C12 2 5 10.2 5 15a7 7 0 0 0 14 0C19 10.2 12 2 12 2z"/></svg>',
+  leaf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4C10 4 4 10 4 20c10 0 16-6 16-16zM6.5 17.5C9 11 13 7.5 18 5.5 15.5 11 12 15 6.5 17.5z"/></svg>',
+  heart:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21C7 16.5 3 13.3 3 9.3 3 6.4 5.2 4 7.9 4c1.7 0 3.2.9 4.1 2.3C12.9 4.9 14.4 4 16.1 4 18.8 4 21 6.4 21 9.3c0 4-4 7.2-9 11.7z"/></svg>',
+  skull:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a8 8 0 0 0-8 8c0 2.6 1.2 4.6 3 5.8V19a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-3.2c1.8-1.2 3-3.2 3-5.8a8 8 0 0 0-8-8zm-3 10a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm6 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm-2 3h-2v4h2z"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>',
+  weak:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3h6v5l2 3H7l2-3V3z"/><path d="M4.5 13.5h15L12 22z"/></svg>',
+  vuln: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>',
+  cards:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="6" width="11" height="15" rx="2" transform="rotate(-12 8 13)"/><rect x="9" y="3" width="11" height="15" rx="2" transform="rotate(8 14 10)" opacity=".85"/></svg>',
+  thorn:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 21C6 12 10 9 21 3" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M6 15l-3-4 5 1zM11 10l-1-5 4 3zM15 7l2-5 1 5zM9 17l4 1-2 4z"/></svg>',
+  banner: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 2h2v20H5zM8 4h12l-3 4 3 4H8z"/></svg>',
+  echo: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4a8 8 0 1 1-7.4 5h2.2A6 6 0 1 0 12 6v3L6 5l6-4v3z"/></svg>',
+  wardSteal:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 2l-6 2.1v4.7c0 3.6 2.5 7 6 8.2 3.5-1.2 6-4.6 6-8.2V4.1L16 2z"/><path d="M18 18H6M10 14l-4 4 4 4" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  wardCopy:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 3 2 5.1v4.6c0 3.7 2.6 7.2 6 8.5 3.4-1.3 6-4.8 6-8.5V5.1L8 3z" opacity=".45"/><path d="M16 7l-6 2.1v4.6c0 3.7 2.6 7.2 6 8.5 3.4-1.3 6-4.8 6-8.5V9.1L16 7z" stroke="#ffffff" stroke-width="1" stroke-linejoin="round"/></svg>',
+  wardShatter:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.4 2L4 5v6c0 5 3.4 9.4 7.4 10.9V2z"/><path d="M12.6 2L20 5v6c0 5-3.4 9.4-7.4 10.9V2z" opacity=".75"/></svg>',
+  multiHit:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5l15 2-15 4 3-3zM3 11l15 2-15 4 3-3zM3 17l15 2-15 4 3-3z"/></svg>',
+  drain:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 2C9.5 2 3 9.5 3 14a6.5 6.5 0 0 0 10 5.6A6.5 6.5 0 0 0 16 14c0-4.5-6.5-12-6.5-12z"/><path d="M18 22v-9M14.8 16.2L18 13l3.2 3.2" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  bomb: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="10" cy="14" r="7"/><path d="M14 8l2-4 3 2M18 2l1.5 2.5M22 6l-2.5 1" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  energy:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l9 10-9 10-9-10 9-10z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M13 6.5L8.5 13H12l-1 4.5 4.5-6.5H12z"/></svg>',
+  cleanse:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8z"/><path d="M18 14l1 2.8L22 18l-3 1-1 3-1-3-3-1 3-1z" opacity=".7"/></svg>',
+  focus:
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M1.5 12S5 5.5 12 5.5 22.5 12 22.5 12 19 18.5 12 18.5 1.5 12 1.5 12z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="3.4"/></svg>',
 };
 
 const CRACK_PATHS = [
