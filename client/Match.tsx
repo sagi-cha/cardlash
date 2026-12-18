@@ -242,7 +242,7 @@ export function Match({
     const id = window.setTimeout(() => {
       introDismissedRef.current = true;
       setShowIntro(false);
-    }, 4000);
+    }, 2500);
     return () => window.clearTimeout(id);
   }, [showIntro]);
   const [confirmSurrender, setConfirmSurrender] = useState(false);

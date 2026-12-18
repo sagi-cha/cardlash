@@ -10,6 +10,7 @@ import { createMatch } from '../shared/engine';
 import pkg from '../package.json';
 import type { ServerMessage } from '../shared/protocol';
 import type { GameEvent } from '../shared/types';
+import type { AnalyticsMatchDetail, AnalyticsMatchesPayload, AnalyticsSummaryPayload } from '../shared/analytics';
 
 const servers: CardlashServer[] = [];
 const sockets: WebSocket[] = [];
@@ -1620,5 +1621,74 @@ describe('game modes: queues and timers', () => {
     expect(aliceMe.hand.length + aliceMe.drawCount + aliceMe.discardCount).toBe(28);
     const bobMe = initialB.snapshot.players[1];
     expect(bobMe.hand.length + bobMe.drawCount + bobMe.discardCount).toBe(28);
+  });
+});
+
+describe('anonymous gameplay analytics', () => {
+  it('records a bot match (human side only) and serves it to admins', async () => {
+    const h = await startServer(12345, 0);
+    const admin = await signUp(h, 'analytics-admin@example.com', 'Analytics Admin');
+    const client = await WsClient.connect(h.wsUrl, admin.cookie);
+    client.send({ type: 'playBot', mode: 'duels' });
+    await client.waitFor(isSession);
+    const initial = await client.waitFor(isUpdate);
+    await client.waitFor(isUpdateWhere(s => s.ready[1]));
+    client.send({ type: 'placeCard', cardUid: initial.snapshot.players[0].hand[0]!.uid });
+    await client.waitFor(isUpdateWhere(s => s.players[0].queuedCount > 0));
+    client.send({ type: 'endTurn' });
+    const round2 = await client.waitFor(isUpdateWhere(s => !s.planning));
+    client.send({ type: 'placeCard', cardUid: round2.snapshot.players[0].hand[0]!.uid });
+    await client.waitFor(isUpdateWhere(s => s.players[0].queuedCount > 0));
+    client.send({ type: 'endTurn' });
+    await client.waitFor(isUpdateWhere(s => s.turn === 3 && s.active === 0));
+    client.send({ type: 'surrender' });
+    await client.waitFor(isUpdateWhere(s => s.status === 'over'));
+
+    const sum = (await (await fetch(`${h.httpUrl}/api/admin/analytics`, { headers: { cookie: admin.cookie } })).json()) as AnalyticsSummaryPayload;
+    expect(sum.totals.matches).toBe(1);
+    expect(sum.totals.botMatches).toBe(1);
+    expect(sum.totals.endReasons.surrender).toBe(1);
+    expect(sum.cards.reduce((n, c) => n + c.plays, 0)).toBeGreaterThan(0);
+    // Bot-seat plays are excluded from the aggregate tables.
+    const seats = h.app.db.prepare('SELECT DISTINCT seat FROM analytics_plays').all() as Array<{ seat: number }>;
+    expect(seats.map(row => row.seat)).toEqual([0]);
+
+    const list = (await (await fetch(`${h.httpUrl}/api/admin/analytics/matches`, { headers: { cookie: admin.cookie } })).json()) as AnalyticsMatchesPayload;
+    expect(list.total).toBe(1);
+    expect(list.matches[0]!.seatTypes).toEqual(['human', 'bot']);
+    const detailRes = await fetch(`${h.httpUrl}/api/admin/analytics/matches/${list.matches[0]!.id}`, { headers: { cookie: admin.cookie } });
+    expect(detailRes.status).toBe(200);
+    const detail = (await detailRes.json()) as AnalyticsMatchDetail;
+    expect(detail.timeline.length).toBeGreaterThan(0);
+    expect(detail.match.seats[1].recorded).toBe(false);
+
+    const quick = (await (await fetch(`${h.httpUrl}/api/admin/analytics?mode=quicks`, { headers: { cookie: admin.cookie } })).json()) as AnalyticsSummaryPayload;
+    expect(quick.totals.matches).toBe(0);
+
+    expect((await fetch(`${h.httpUrl}/api/admin/analytics`)).status).toBe(401);
+    const other = await signUp(h, 'other-analytics@example.com', 'Other');
+    expect((await fetch(`${h.httpUrl}/api/admin/analytics`, { headers: { cookie: other.cookie } })).status).toBe(403);
+  });
+
+  it('records human draft picks and excludes bot picks', async () => {
+    const h = await startServer({ seed: 12345, botDelayMs: 5, realTimers: true });
+    const admin = await signUp(h, 'draft-analytics@example.com', 'Draft Analytics');
+    const client = await WsClient.connect(h.wsUrl, admin.cookie);
+    client.send({ type: 'playBot', mode: 'drafts' });
+    await client.waitFor(isSession);
+    const isDraft = (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> => m.type === 'draftState';
+    const isDraftAt = (round: number) => (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> =>
+      m.type === 'draftState' && m.draft.round === round;
+    let draft = (await client.waitFor(isDraft)).draft;
+    for (let round = 1; round <= 7; round++) {
+      client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 4) });
+      if (round < 7) draft = (await client.waitFor(isDraftAt(round + 1))).draft;
+    }
+    await client.waitFor(isUpdate);
+    const rows = h.app.db.prepare('SELECT seat, round, offer, picks FROM analytics_draft_picks').all() as Array<{ seat: number; round: number; offer: string; picks: string }>;
+    expect(rows).toHaveLength(7);
+    expect(new Set(rows.map(r => r.seat))).toEqual(new Set([0]));
+    expect(JSON.parse(rows[0]!.offer)).toHaveLength(9);
+    expect(JSON.parse(rows[0]!.picks)).toHaveLength(4);
   });
 });

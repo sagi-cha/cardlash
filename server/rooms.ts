@@ -14,6 +14,8 @@ import { redactEventsFor, toSnapshot } from '../shared/view';
 import type { BotDifficulty, ClientMessage, DraftView, ErrorCode, QueueCounts, ServerMessage } from '../shared/protocol';
 import type { CardId, GameEvent, GameMode, GameState, PlayerIndex } from '../shared/types';
 import { accumulateEvents, type MatchRecord, type MatchStats } from './stats';
+import { MatchAnalytics, type AnalyticsMatchInit, type AnalyticsMatchRecord, type StoredDraftPick } from './analytics';
+import type { AnalyticsSeatType } from '../shared/analytics';
 import { botPlan, botProfile } from './bot';
 
 export interface RoomManagerOptions {
@@ -25,6 +27,10 @@ export interface RoomManagerOptions {
   seed?: () => number;
   /** Persist completed match stats (authenticated seats only). */
   recordMatch?: (records: readonly MatchRecord[]) => void;
+  /** Anonymous gameplay analytics: one record per finished match (bot seats excluded from aggregates). */
+  recordAnalytics?: (record: AnalyticsMatchRecord) => void;
+  /** Anonymous draft pick: written as soon as a non-bot seat locks in its picks. */
+  recordDraftPick?: (pick: StoredDraftPick) => void;
   /** Resolve a user's avatar URL for match snapshots. */
   avatarUrl?: (userId: string) => string | null;
   /** Resolve a user's wins total and wins-leaderboard placement for match snapshots. */
@@ -120,6 +126,10 @@ interface Room {
   /** Per-seat damage totals for the current match. */
   stats: [MatchStats, MatchStats];
   statsRecorded: boolean;
+  /** Anonymous analytics session for the live match (null outside a live match). */
+  analytics: MatchAnalytics | null;
+  /** Anonymous id shared by a draft's picks and the match that follows it. */
+  analyticsDraftId: string | null;
 }
 
 /* ================= validation helpers ================= */
@@ -229,6 +239,8 @@ export class RoomManager {
   private readonly graceMs: number;
   private readonly seed: () => number;
   private readonly recordMatch: ((records: readonly MatchRecord[]) => void) | undefined;
+  private readonly recordAnalytics: ((record: AnalyticsMatchRecord) => void) | undefined;
+  private readonly recordDraftPick: ((pick: StoredDraftPick) => void) | undefined;
   private readonly avatarUrl: ((userId: string) => string | null) | undefined;
   private readonly playerRank: ((userId: string, mode: GameMode) => { rank: number; wins: number } | null) | undefined;
   private readonly botDelayMs: number;
@@ -240,6 +252,8 @@ export class RoomManager {
     this.graceMs = options.graceMs ?? RECONNECT_GRACE_MS;
     this.seed = options.seed ?? (() => randomBytes(4).readUInt32LE(0));
     this.recordMatch = options.recordMatch;
+    this.recordAnalytics = options.recordAnalytics;
+    this.recordDraftPick = options.recordDraftPick;
     this.avatarUrl = options.avatarUrl;
     this.playerRank = options.playerRank;
     this.botDelayMs = options.botDelayMs ?? 500;
@@ -447,6 +461,8 @@ export class RoomManager {
         { damageDealt: 0, damageBlocked: 0 },
       ],
       statsRecorded: false,
+      analytics: null,
+      analyticsDraftId: null,
     };
     this.rooms.set(code, room);
     this.bindSeat(room, 0, conn);
@@ -634,6 +650,8 @@ export class RoomManager {
         { damageDealt: 0, damageBlocked: 0 },
       ],
       statsRecorded: false,
+      analytics: null,
+      analyticsDraftId: null,
     };
     this.rooms.set(code, room);
     this.bindSeat(room, 0, a.conn);
@@ -714,6 +732,8 @@ export class RoomManager {
         { damageDealt: 0, damageBlocked: 0 },
       ],
       statsRecorded: false,
+      analytics: null,
+      analyticsDraftId: null,
     };
     this.rooms.set(code, room);
     this.bindSeat(room, 0, conn);
@@ -969,6 +989,7 @@ export class RoomManager {
     room.state.log.push({ kind: 'system', code: 'forfeit', actor: seatIndex });
     room.state.log.push({ kind: 'result', winner, reason: 'forfeit' });
     room.draft = null;
+    room.analytics = null;
     room.status = 'over';
     room.seq += 1;
     this.recordMatchStats(room, room.mode, winner);
@@ -1023,6 +1044,8 @@ export class RoomManager {
     const fresh = this.newDraft(room);
     room.draft = fresh;
     room.state = null;
+    room.analytics = null;
+    room.analyticsDraftId = randomUUID();
     room.status = 'playing';
     room.paused = false;
     room.pausedRemainingMs = null;
@@ -1122,6 +1145,21 @@ export class RoomManager {
       return false;
     }
     draft.decks[seat].push(...ids);
+    room.analyticsDraftId ??= randomUUID();
+    if (!room.seats[seat]?.isBot) {
+      try {
+        this.recordDraftPick?.({
+          draftId: room.analyticsDraftId,
+          seat,
+          round,
+          offer: offer.slice(),
+          picks: ids.slice(),
+          atMs: Date.now(),
+        });
+      } catch (err) {
+        console.error('Failed to record draft analytics:', err);
+      }
+    }
     draft.rounds[seat] = round + 1;
     if (draft.rounds[seat] > DRAFT_ROUNDS) draft.finished[seat] = true;
     return true;
@@ -1165,6 +1203,8 @@ export class RoomManager {
       seeds: draft.seeds.slice(),
       deckSize: DRAFT_ROUNDS * DRAFT_PICKS_PER_ROUND,
     };
+    room.analyticsDraftId = room.analyticsDraftId ?? randomUUID();
+    this.startAnalytics(room, room.state, room.analyticsDraftId, true);
     room.status = 'playing';
     room.paused = false;
     room.pausedRemainingMs = null;
@@ -1224,6 +1264,8 @@ export class RoomManager {
       firstRound: true,
       mode: room.mode,
     });
+    room.analyticsDraftId = null;
+    this.startAnalytics(room, room.state, randomUUID(), false);
     room.status = 'playing';
     room.paused = false;
     room.pausedRemainingMs = null;
@@ -1366,6 +1408,7 @@ export class RoomManager {
     const prevPlanning = room.state?.planning;
     room.state = newState;
     accumulateEvents(room.stats, events);
+    room.analytics?.ingest(events, Date.now());
     // Keep the room lifecycle in sync with the engine state (rematch and
     // cleanup both key off room.status === 'over').
     room.status = newState.status === 'over' ? 'over' : 'playing';
@@ -1377,6 +1420,7 @@ export class RoomManager {
       room.paused = false;
       room.pausedRemainingMs = null;
       this.recordMatchStats(room, room.mode, newState.winner);
+      this.finishAnalytics(room);
     } else if (prevActive !== newState.active || prevPlanning !== newState.planning) {
       this.startTurnTimer(room);
     }
@@ -1410,6 +1454,45 @@ export class RoomManager {
       this.recordMatch(records);
     } catch (err) {
       console.error('Failed to record match stats:', err);
+    }
+  }
+
+  /** Start an anonymous analytics session for a freshly started match. */
+  private startAnalytics(room: Room, state: GameState, id: string, draft: boolean): void {
+    if (!this.recordAnalytics) {
+      room.analytics = null;
+      return;
+    }
+    const seatFor = (i: PlayerIndex): AnalyticsMatchInit['seats'][number] => {
+      const seat = room.seats[i];
+      const type: AnalyticsSeatType = seat?.isBot ? 'bot' : seat?.userId ? 'human' : 'guest';
+      const p = state.players[i];
+      const deck: CardId[] = [...p.draw, ...p.hand, ...p.discard, ...p.queued].map(c => c.cardId);
+      return { type, deck };
+    };
+    room.analytics = new MatchAnalytics(
+      { id, mode: room.mode, seats: [seatFor(0), seatFor(1)], draft, startedAt: Date.now() },
+      state,
+    );
+  }
+
+  /** Finish and hand off the analytics record for a finished match (once). */
+  private finishAnalytics(room: Room): void {
+    const session = room.analytics;
+    if (!session) return;
+    room.analytics = null;
+    const state = room.state;
+    if (!state) return;
+    try {
+      const record = session.finish({
+        endedAt: Date.now(),
+        endReason: state.reason ?? 'hp',
+        winnerSeat: state.winner,
+        state,
+      });
+      this.recordAnalytics?.(record);
+    } catch (err) {
+      console.error('Failed to record match analytics:', err);
     }
   }
 
