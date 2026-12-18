@@ -212,7 +212,31 @@ export const CARD_ART: Record<CardId, string> = {
     </g>
   </svg>`,
   ricochet: artWrap('rgba(255,150,90,0.28)', '<path d="M18,60 L38,36 L56,50 L76,22 L98,40" stroke="#ffd9c2" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><polygon points="100,42 88,40 95,30" fill="#ffe9dc"/><g fill="#9aa6bd" stroke="#eef3fc"><path d="M28,30 L38,33 L38,42 C38,48 33,51 28,53 C23,51 18,48 18,42 L18,33 Z"/><path d="M64,14 L74,17 L74,26 C74,32 69,35 64,37 C59,35 54,32 54,26 L54,17 Z"/><path d="M88,50 L98,53 L98,62 C98,68 93,71 88,73 C83,71 78,68 78,62 L78,53 Z"/></g><circle cx="38" cy="36" r="2.4" fill="#fff4ea"/><circle cx="76" cy="22" r="2.4" fill="#fff4ea"/>'),
-  hamstring: artWrap('rgba(140,110,200,0.28)', '<path d="M42,10 H62 V42 H80 Q86,42 86,50 V60 H42 Q36,60 36,52 V10 Z" fill="#efe8ff" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M40,60 H76" stroke="#b9aee0" stroke-width="2.4" stroke-linecap="round"/><path d="M24,30 L48,24 M26,38 L46,32" stroke="#ff7d9c" stroke-width="3" stroke-linecap="round"/><path d="M92,24 V56 M84,46 L92,58 L100,46" stroke="#c9b8ff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'),
+  hamstring: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <defs>
+      <radialGradient id="hmBg" cx="50%" cy="42%" r="58%"><stop offset="0%" stop-color="#4a2f7a"/><stop offset="100%" stop-color="#1a0f30"/></radialGradient>
+      <linearGradient id="hmCord" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff0f4"/><stop offset="100%" stop-color="#d9a6b8"/></linearGradient>
+      <linearGradient id="hmBlade" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="#c2ccde"/><stop offset="100%" stop-color="#77839e"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#hmBg)"/>
+    <path d="M22,48 C32,40 44,40 54,44" stroke="url(#hmCord)" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <path d="M22,46 C32,38 44,38 54,42" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.5"/>
+    <path d="M66,40 C76,34 88,34 98,40" stroke="url(#hmCord)" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <path d="M66,38 C76,32 88,32 98,38" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.5"/>
+    <g stroke="#ffe9f0" stroke-width="2" stroke-linecap="round">
+      <path d="M55,41 L62,36 M55,44 L63,43 M55,47 L61,50"/>
+      <path d="M65,38 L58,33 M65,41 L57,41 M65,44 L58,48"/>
+    </g>
+    <g transform="rotate(24 64 40)">
+      <polygon points="64,2 71,13 69,42 59,42 57,13" fill="url(#hmBlade)" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M64,6 V42" stroke="#ffffff" stroke-width="1.2" opacity="0.7"/>
+      <rect x="52" y="42" width="24" height="5.5" rx="2.7" fill="#c99a3a" stroke="#fff3c4" stroke-width="1.2"/>
+      <rect x="61.5" y="47.5" width="5" height="12" rx="1.5" fill="#4a2f1c"/>
+      <circle cx="64" cy="62" r="3.4" fill="#c99a3a" stroke="#fff3c4" stroke-width="1.2"/>
+    </g>
+    <path d="M60,38 l3,-7 3,7 7,3 -7,3 -3,7 -3,-7 -7,-3 Z" fill="#fff7dc" stroke="#ffe9a8" stroke-width="1"/>
+    <path d="M90,52 V68 M83,61 L90,70 L97,61" stroke="#c9b8ff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
   opportunist: artWrap('rgba(255,200,90,0.26)', '<circle cx="80" cy="40" r="17" fill="#4a2b7a" stroke="#d6bcff" stroke-width="2.2"/><path d="M73,32 L80,40 L74,45 L82,51" stroke="#ffe9a8" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><g transform="rotate(-34 46 44)"><polygon points="30,42 62,40 76,44 62,48 30,46" fill="#fff4ea" stroke="#e5bf62" stroke-width="1.4" stroke-linejoin="round"/><rect x="20" y="38" width="8" height="12" rx="2.5" fill="#e5bf62"/><rect x="8" y="40" width="12" height="8" rx="3" fill="#6b4a1f"/></g><path d="M32,14 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#ffe9a8"/>'),
   finisher: artWrap('rgba(40,10,20,0.55)', '<path d="M20,64 H38 L44,54 L50,70 L57,46 L64,66 L70,56 L78,64 H100" stroke="#ff6b6b" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="60" cy="32" r="17" fill="#1c1016" stroke="#ffd0c8" stroke-width="2"/><circle cx="53" cy="30" r="3.2" fill="#ff6b6b"/><circle cx="67" cy="30" r="3.2" fill="#ff6b6b"/><path d="M54,39 L60,43 L66,39" stroke="#ffd0c8" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M60,4 V14 M60,50 V58" stroke="#ffd0c8" stroke-width="2" stroke-linecap="round"/><path d="M48,32 H72" stroke="#ff6b6b" stroke-width="1.4" opacity="0.5"/>'),
   shieldbash: artWrap('rgba(120,190,255,0.3)', '<g transform="translate(46 40) rotate(-12)"><path d="M0,-24 L22,-16 L22,2 C22,15 12,22 0,27 C-12,22 -22,15 -22,2 L-22,-16 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.4"/><path d="M0,-24 L22,-16 L22,2 C22,15 12,22 0,27 Z" fill="#74809a"/><path d="M0,-13 L7,-4 L0,10 L-7,-4 Z" fill="#ffe5a0"/></g><g stroke="#ffe3a8" stroke-width="3" stroke-linecap="round"><path d="M72,24 L84,16 M78,40 L94,40 M72,56 L84,64"/></g><path d="M86,18 L78,22 M92,40 L82,40 M86,62 L78,58" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>'),
@@ -441,27 +465,21 @@ export const CARD_ART: Record<CardId, string> = {
   flashward: artWrap('rgba(120,240,230,0.26)', '<path d="M60,12 L86,22 L86,44 C86,60 74,69 60,74 C46,69 34,60 34,44 L34,22 Z" fill="#5fb8c9" stroke="#eafffd" stroke-width="2.4"/><path d="M60,26 L66,38 L60,52 L54,38 Z" fill="#fff7dc"/><path d="M20,30 H36 M16,44 H32 M20,58 H36" stroke="#8ff0e4" stroke-width="2.6" stroke-linecap="round"/><path d="M84,16 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#eafffd"/>'),
   taunt: `<svg viewBox="0 0 120 80" width="100%" height="100%">
     <defs>
-      <radialGradient id="tnBg" cx="48%" cy="42%" r="58%"><stop offset="0%" stop-color="#5b3a9e"/><stop offset="100%" stop-color="#1e1038"/></radialGradient>
-      <linearGradient id="tnHead" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c9a6ff"/><stop offset="60%" stop-color="#8a5fe0"/><stop offset="100%" stop-color="#5a32a8"/></linearGradient>
-      <linearGradient id="tnTongue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff9fb4"/><stop offset="100%" stop-color="#e0507a"/></linearGradient>
+      <radialGradient id="tnBg" cx="48%" cy="42%" r="58%"><stop offset="0%" stop-color="#5a2030"/><stop offset="100%" stop-color="#1c0a12"/></radialGradient>
+      <linearGradient id="tnSteel" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#eef2fb"/><stop offset="50%" stop-color="#9fabc4"/><stop offset="100%" stop-color="#5c6885"/></linearGradient>
+      <linearGradient id="tnPlume" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff6b6b"/><stop offset="100%" stop-color="#a81f28"/></linearGradient>
     </defs>
     <circle cx="60" cy="40" r="35" fill="url(#tnBg)"/>
-    <g transform="translate(50 36)">
-      <circle r="24" fill="url(#tnHead)" stroke="#f0e8ff" stroke-width="2.2"/>
-      <path d="M-18,-16 A24,24 0 0 1 -4,-23" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>
-      <ellipse cx="-8" cy="-7" rx="5.5" ry="6.5" fill="#ffffff" stroke="#3a1a70" stroke-width="1.4"/>
-      <circle cx="-7" cy="-6" r="3" fill="#2a1555"/>
-      <circle cx="-8.2" cy="-7.4" r="1" fill="#ffffff"/>
-      <path d="M4,-8 q6,5 12,0" stroke="#2a1555" stroke-width="3.2" fill="none" stroke-linecap="round"/>
-      <path d="M-15,-16 q6,-4 12,-2" stroke="#3a1a70" stroke-width="2.6" fill="none" stroke-linecap="round"/>
-      <path d="M4,-17 q6,0 10,4" stroke="#3a1a70" stroke-width="2.6" fill="none" stroke-linecap="round"/>
-      <path d="M-11,5 q11,7 22,0 q0,10 -11,10 q-11,0 -11,-10 Z" fill="#2a1555" stroke="#2a1555" stroke-width="1.4" stroke-linejoin="round"/>
-      <path d="M-5,11 q5,-2 10,0 q1,11 -5,13 q-6,-2 -5,-13 Z" fill="url(#tnTongue)" stroke="#ffd0d8" stroke-width="1.5" stroke-linejoin="round"/>
-      <path d="M0,14 V20" stroke="#c4406a" stroke-width="1.4" stroke-linecap="round" opacity="0.7"/>
-    </g>
-    <path d="M84,24 q7,10 0,20 M92,17q10,15 0,30" stroke="#ffe9a8" stroke-width="2.8" fill="none" stroke-linecap="round"/>
-    <path d="M30,14 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#ffe9a8"/>
-    <circle cx="20" cy="44" r="2.2" fill="#d6bcff"/>
+    <path d="M34,30 C32,14 48,4 66,8 C78,10 84,20 80,28 C68,18 48,18 34,30 Z" fill="url(#tnPlume)" stroke="#ffd0c8" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M34,42 C34,26 43,20 56,20 C69,20 78,26 78,42 V50 C78,58 71,63 64,61 V48 H48 V61 C41,63 34,58 34,50 Z" fill="url(#tnSteel)" stroke="#f4f7ff" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M36,34 C42,24 52,22 56,22 C62,22 72,25 77,34" stroke="#f0cd78" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <path d="M45,36 H67 V45 H61 V56 H51 V45 H45 Z" fill="#191322" stroke="#3a2a4a" stroke-width="1"/>
+    <ellipse cx="50" cy="40.5" rx="3" ry="1.8" fill="#ff6b6b"/>
+    <ellipse cx="62" cy="40.5" rx="3" ry="1.8" fill="#ff6b6b"/>
+    <circle cx="62" cy="40.5" r="1.2" fill="#ffffff"/>
+    <path d="M40,50 C40,42 43,36 48,32" stroke="#ffffff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity="0.5"/>
+    <path d="M84,30 q6,10 0,20 M91,24 q9,16 0,32" stroke="#ffb3a3" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+    <path d="M25,30 l6,4 M23,38 l6,-2" stroke="#ff8a70" stroke-width="2.4" stroke-linecap="round"/>
   </svg>`,
   focus: artWrap('rgba(255,190,90,0.28)', '<path d="M18,40 Q60,14 102,40 Q60,66 18,40 Z" fill="rgba(255,220,120,0.22)" stroke="#ffe9a8" stroke-width="2.6"/><circle cx="60" cy="40" r="13" fill="#fff7dc" stroke="#ffd9a8" stroke-width="2.2"/><circle cx="60" cy="40" r="6.5" fill="#3a2a0a"/><circle cx="62.5" cy="37.5" r="2" fill="#ffffff"/><path d="M60,4 V14 M60,66 V76 M24,40 H34 M86,40 H96" stroke="#ffe9a8" stroke-width="2.4" stroke-linecap="round"/><path d="M94,20 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#fff3c4"/>'),
 };
