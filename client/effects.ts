@@ -617,6 +617,7 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
       }
 
       case 'weakTicked':
+      case 'strengthTicked':
         await sleep(60);
         break;
 
@@ -883,6 +884,7 @@ export async function playEvents(ctx: FxContext, events: readonly GameEvent[]): 
       }
 
       case 'vulnTicked':
+      case 'strengthTicked':
       case 'turnStart':
       case 'shuffle':
         await sleep(60);

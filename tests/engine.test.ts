@@ -61,12 +61,12 @@ function craft(opts: CraftOptions = {}): GameState {
   s.players[1].energy = opts.p1Energy ?? MAX_ENERGY;
   if (opts.p0Hp != null) s.players[0].hp = opts.p0Hp;
   if (opts.p1Hp != null) s.players[1].hp = opts.p1Hp;
-  if (opts.p0Strength != null) s.players[0].strength = opts.p0Strength;
-  if (opts.p1Strength != null) s.players[1].strength = opts.p1Strength;
-  if (opts.p0Vuln != null) s.players[0].vuln = opts.p0Vuln;
-  if (opts.p1Vuln != null) s.players[1].vuln = opts.p1Vuln;
-  if (opts.p0Weak != null) s.players[0].weak = opts.p0Weak;
-  if (opts.p1Weak != null) s.players[1].weak = opts.p1Weak;
+  if (opts.p0Strength != null) { s.players[0].strength = opts.p0Strength; s.players[0].strengthRound = s.turn; }
+  if (opts.p1Strength != null) { s.players[1].strength = opts.p1Strength; s.players[1].strengthRound = s.turn; }
+  if (opts.p0Vuln != null) { s.players[0].vuln = opts.p0Vuln; s.players[0].vulnRound = s.turn; }
+  if (opts.p1Vuln != null) { s.players[1].vuln = opts.p1Vuln; s.players[1].vulnRound = s.turn; }
+  if (opts.p0Weak != null) { s.players[0].weak = opts.p0Weak; s.players[0].weakRound = s.turn; }
+  if (opts.p1Weak != null) { s.players[1].weak = opts.p1Weak; s.players[1].weakRound = s.turn; }
   return s;
 }
 
@@ -487,20 +487,50 @@ describe('wards (block)', () => {
 });
 
 describe('turn flow and statuses', () => {
-  it('discards the hand at end of turn and ticks Vulnerable at the end of the owner’s turn', () => {
+  it('discards the hand at end of turn; statuses lose 1 per round starting a full round after applying', () => {
     let s = craft({ active: 1, p1: ['strike', 'defend'], p0Vuln: 2, p1Vuln: 2 });
-    // p1's hand is discarded, p1's own vuln ticks 2 -> 1
+    // Round 2 begins: both statuses were applied in round 1, so they stay full.
     let out = endTurn(s, 1);
     s = out.state;
     expect(out.events[0]).toEqual({ type: 'handDiscarded', player: 1, count: 2 });
-    expect(out.events[1]).toEqual({ type: 'vulnTicked', player: 1, from: 2, to: 1 });
-    expect(s.players[1].vuln).toBe(1);
-    expect(s.players[0].vuln).toBe(2); // the other player's vuln is untouched
+    expect(out.events.some(e => e.type === 'vulnTicked')).toBe(false);
+    expect(s.turn).toBe(2);
+    expect(s.players[0].vuln).toBe(2);
+    expect(s.players[1].vuln).toBe(2);
     expect(s.players[1].hand).toHaveLength(0);
 
-    // p0's own vuln ticks when p0 ends their turn
     out = endTurn(s, 0);
-    expect(out.events.find(e => e.type === 'vulnTicked')).toEqual({ type: 'vulnTicked', player: 0, from: 2, to: 1 });
+    expect(out.events.some(e => e.type === 'vulnTicked')).toBe(false);
+
+    // Round 3 begins: both statuses tick 2 -> 1.
+    out = endTurn(out.state, 1);
+    expect(out.events.filter(e => e.type === 'vulnTicked')).toEqual([
+      { type: 'vulnTicked', player: 0, from: 2, to: 1 },
+      { type: 'vulnTicked', player: 1, from: 2, to: 1 },
+    ]);
+    expect(out.state.players[0].vuln).toBe(1);
+    expect(out.state.players[1].vuln).toBe(1);
+  });
+
+  it('Strength applied in round 1 is still 2 in round 2 and drops to 1 in round 3', () => {
+    const s = craft({ p0: ['sharpen'] });
+    let state = playAndResolve(s, 0, s.players[0].hand[0]).state;
+    expect(state.players[0].strength).toBe(2); // round 1: applied
+
+    state = endTurn(state, 1).state; // round 2
+    expect(state.turn).toBe(2);
+    expect(state.players[0].strength).toBe(2);
+
+    state = endTurn(state, 0).state;
+    expect(state.players[0].strength).toBe(2);
+
+    state = endTurn(state, 1).state; // round 3
+    expect(state.turn).toBe(3);
+    expect(state.players[0].strength).toBe(1);
+
+    state = endTurn(state, 0).state;
+    state = endTurn(state, 1).state; // round 4: gone
+    expect(state.players[0].strength).toBe(0);
   });
 
   it('refills energy, draws a fresh hand, and increments the duel round only when seat 0 starts again', () => {
@@ -1157,9 +1187,9 @@ describe('expansion cards', () => {
     expect(out.state.players[0].wards[1]).toMatchObject({ hp: 3, maxHp: 5 });
   });
 
-  it('Cleanse costs 3, removes Weak and Vulnerable, and leaves a 3 Block ward', () => {
-    expect(CARDS.cleanse.cost).toBe(3);
-    const s = craft({ p0: ['cleanse'], p0Weak: 2, p0Vuln: 2, p0Energy: 3 });
+  it('Cleanse costs 2, removes Weak and Vulnerable, and leaves a 3 Block ward', () => {
+    expect(CARDS.cleanse.cost).toBe(2);
+    const s = craft({ p0: ['cleanse'], p0Weak: 2, p0Vuln: 2, p0Energy: 2 });
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
     expect(out.state.players[0].weak).toBe(0);
     expect(out.state.players[0].vuln).toBe(0);
@@ -1229,7 +1259,7 @@ describe('expansion cards', () => {
     const s = craft({ p0: ['glasscannon'] });
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
     expect(out.state.players[0].strength).toBe(4);
-    expect(out.state.players[0].vuln).toBe(2); // applied 3, one ticked at end of own turn
+    expect(out.state.players[0].vuln).toBe(3); // applied 3 in round 1, still full through round 2
   });
 
   it('Iron Skin leaves a 2 Block ward at turn start', () => {
@@ -1259,13 +1289,20 @@ describe('expansion cards', () => {
     // p1's turn already started and the fog ticked once
     expect(state.players[1].weak).toBe(1);
     expect(state.players[1].asides.find(a => a.kind === 'weakHolder')?.roundsLeft).toBe(2);
-    for (let i = 0; i < 2; i++) {
-      state = endTurn(state, 1).state;
-      expect(state.players[1].weak).toBe(0); // weak ticks off at end of p1's turn
-      state = endTurn(state, 0).state;
-      expect(state.players[1].weak).toBe(1);
-    }
+    state = endTurn(state, 1).state; // round 2: applied in round 1, still full
+    expect(state.players[1].weak).toBe(1);
+    state = endTurn(state, 0).state; // fog ticks again
+    expect(state.players[1].weak).toBe(2);
+    state = endTurn(state, 1).state; // round 3: topped up in round 2, still full
+    expect(state.players[1].weak).toBe(2);
+    state = endTurn(state, 0).state; // final fog tick
+    expect(state.players[1].weak).toBe(3);
     expect(state.players[1].asides.some(a => a.kind === 'weakHolder')).toBe(false);
+    state = endTurn(state, 1).state; // round 4: applied in round 3, still full
+    expect(state.players[1].weak).toBe(3);
+    state = endTurn(state, 0).state;
+    state = endTurn(state, 1).state; // round 5: 3 -> 2
+    expect(state.players[1].weak).toBe(2);
   });
 
   it('Hunter\'s Mark applies Vulnerable at your turn start for 2 rounds', () => {
@@ -1278,7 +1315,7 @@ describe('expansion cards', () => {
     expect(state.players[0].asides.find(a => a.kind === 'vulnTarget')?.roundsLeft).toBe(1);
     state = endTurn(state, 0).state;
     state = endTurn(state, 1).state;
-    expect(state.players[1].vuln).toBe(1);
+    expect(state.players[1].vuln).toBe(2); // 1 from round 2 plus 1 from round 3
     expect(state.players[0].asides.some(a => a.kind === 'vulnTarget')).toBe(false);
   });
 

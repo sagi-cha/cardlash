@@ -76,6 +76,10 @@ export interface PlayerState {
   strength: number;
   vuln: number;
   weak: number;
+  /** Round each status counter was last raised; a status loses 1 per round starting one full round later. */
+  strengthRound: number;
+  vulnRound: number;
+  weakRound: number;
   /** Most recent aside effect this player left (for Echo). */
   lastAside: { cardId?: CardId; kind: AsideKind; amount: number; rounds: number; onTarget: boolean } | null;
   /** Bonus damage applied to the next attack card played this turn (Focus). */
@@ -175,6 +179,7 @@ export type GameEvent =
   | { type: 'healed'; player: PlayerIndex; amount: number; hpAfter: number }
   | { type: 'weakApplied'; source: PlayerIndex; target: PlayerIndex; amount: number; weakAfter: number }
   | { type: 'weakTicked'; player: PlayerIndex; from: number; to: number }
+  | { type: 'strengthTicked'; player: PlayerIndex; from: number; to: number }
   | { type: 'selfDamaged'; player: PlayerIndex; amount: number; hpAfter: number; lethal: boolean }
   | { type: 'energyGained'; player: PlayerIndex; amount: number; energyAfter: number }
   | { type: 'wardShattered'; target: PlayerIndex; ward: Ward }
@@ -243,6 +248,10 @@ export interface PlayerView {
   strength: number;
   vuln: number;
   weak: number;
+  /** Round each status counter was last raised (for decay timing). */
+  strengthRound: number;
+  vulnRound: number;
+  weakRound: number;
   /** Bonus damage queued for this player's next attack this turn (Focus). */
   nextAttackBonus: number;
   /** Persistent powers active for this seat. */

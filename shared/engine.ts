@@ -33,6 +33,9 @@ function newPlayer(name: string, maxHp: number = MAX_HP): PlayerState {
     strength: 0,
     vuln: 0,
     weak: 0,
+    strengthRound: 0,
+    vulnRound: 0,
+    weakRound: 0,
     lastAside: null,
     nextAttackBonus: 0,
     bloodPact: 0,
@@ -401,6 +404,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
     }
     if (kind === 'strengthSelf') {
       p.strength += aside.amount;
+      p.strengthRound = state.turn;
       events.push({ type: 'strengthGained', player, amount: aside.amount, strengthAfter: p.strength });
       events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
       if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
@@ -413,6 +417,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
     }
     if (kind === 'weakHolder') {
       p.weak += aside.amount;
+      p.weakRound = state.turn;
       events.push({ type: 'weakApplied', source: aside.owner, target: player, amount: aside.amount, weakAfter: p.weak });
       events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
       if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
@@ -422,6 +427,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       const enemy = otherPlayer(player);
       const target = state.players[enemy];
       target.vuln += aside.amount;
+      target.vulnRound = state.turn;
       events.push({
         type: 'vulnApplied',
         source: aside.owner,
@@ -489,12 +495,40 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
   return false;
 }
 
+/**
+ * Statuses lose 1 level per round, starting one full round after they were last raised:
+ * applied in round N -> still full in round N+1 -> ticks at the start of round N+2.
+ */
+function tickStatusesFor(state: GameState, player: PlayerIndex, events: GameEvent[]): void {
+  const p = state.players[player];
+  const matured = (round: number) => round < state.turn - 1;
+  if (p.strength > 0 && matured(p.strengthRound)) {
+    const from = p.strength;
+    p.strength = from - 1;
+    events.push({ type: 'strengthTicked', player, from, to: p.strength });
+  }
+  if (p.vuln > 0 && matured(p.vulnRound)) {
+    const from = p.vuln;
+    p.vuln = from - 1;
+    events.push({ type: 'vulnTicked', player, from, to: p.vuln });
+  }
+  if (p.weak > 0 && matured(p.weakRound)) {
+    const from = p.weak;
+    p.weak = from - 1;
+    events.push({ type: 'weakTicked', player, from, to: p.weak });
+  }
+}
+
 /** Start `player`'s turn: tick poison/asides, refill energy, draw to a full hand. Wards persist until destroyed. */
 function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): void {
   // The duel round advances whenever seat 0 begins a turn again.
   if (player === 0) state.turn += 1;
   state.active = player;
   events.push({ type: 'turnStart', player, turn: state.turn });
+  if (player === 0) {
+    tickStatusesFor(state, 0, events);
+    tickStatusesFor(state, 1, events);
+  }
 
   const p = state.players[player];
   // Count Ember Curse and Wellspring before ticking: the final tick still grants its energy this turn.
@@ -513,6 +547,7 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
       return;
     }
     p.strength += p.bloodPact;
+    p.strengthRound = state.turn;
     events.push({ type: 'strengthGained', player, amount: p.bloodPact, strengthAfter: p.strength });
   }
   for (let i = 0; i < p.ironSkin; i++) {
@@ -793,6 +828,7 @@ function resolveCard(
     applyVulnerable(amount: number): void {
       const t = state.players[target];
       t.vuln += amount;
+      t.vulnRound = state.turn;
       outcome.vulnAmount = amount;
       events.push({
         type: 'vulnApplied',
@@ -807,6 +843,7 @@ function resolveCard(
     applyWeak(amount: number): void {
       const t = state.players[target];
       t.weak += amount;
+      t.weakRound = state.turn;
       outcome.weakAmount = amount;
       events.push({ type: 'weakApplied', source: side, target, amount, weakAfter: t.weak });
     },
@@ -814,6 +851,7 @@ function resolveCard(
     applyVulnerableToSelf(amount: number): void {
       const s = state.players[side];
       s.vuln += amount;
+      s.vulnRound = state.turn;
       events.push({ type: 'vulnApplied', source: side, target: side, amount, vulnAfter: s.vuln, absorbed: 0 });
     },
 
@@ -821,6 +859,7 @@ function resolveCard(
       const s = state.players[side];
       const removed = s.vuln;
       s.vuln = 0;
+      s.vulnRound = 0;
       if (removed > 0) events.push({ type: 'vulnRemoved', player: side, amount: removed });
     },
 
@@ -828,12 +867,14 @@ function resolveCard(
       const s = state.players[side];
       const removed = s.weak;
       s.weak = 0;
+      s.weakRound = 0;
       if (removed > 0) events.push({ type: 'weakRemoved', player: side, amount: removed });
     },
 
     gainStrength(amount: number): void {
       const s = state.players[side];
       s.strength += amount;
+      s.strengthRound = state.turn;
       outcome.strengthAmount = amount;
       events.push({ type: 'strengthGained', player: side, amount, strengthAfter: s.strength });
     },
@@ -1128,8 +1169,8 @@ export function previewQueueResolution(state: GameState, side: PlayerIndex): { s
 /**
  * Resolve the simultaneous first round: both players have locked in their
  * queues, so reveal and resolve one card at a time, alternating seats starting
- * with seat 0. Then discard both pre-resolution hands, tick statuses, and start
- * normal turn 2 with seat 0.
+ * with seat 0. Then discard both pre-resolution hands and start normal turn 2
+ * with seat 0.
  */
 function resolveFirstRound(state: GameState, events: GameEvent[]): void {
   const preHands: [Set<string>, Set<string>] = [
@@ -1157,16 +1198,6 @@ function resolveFirstRound(state: GameState, events: GameEvent[]): void {
     p.discard.push(...toDiscard.map(c => ({ ...c })));
     p.hand = kept;
     events.push({ type: 'handDiscarded', player: side, count: toDiscard.length });
-    if (p.vuln > 0) {
-      const from = p.vuln;
-      p.vuln = Math.max(0, from - 1);
-      events.push({ type: 'vulnTicked', player: side, from, to: p.vuln });
-    }
-    if (p.weak > 0) {
-      const from = p.weak;
-      p.weak = Math.max(0, from - 1);
-      events.push({ type: 'weakTicked', player: side, from, to: p.weak });
-    }
     p.dealtDamageLastTurn = p.dealtDamageThisTurn;
     p.dealtDamageThisTurn = false;
   }
@@ -1174,7 +1205,7 @@ function resolveFirstRound(state: GameState, events: GameEvent[]): void {
   beginTurn(state, 0, events);
 }
 
-/** Resolve one normal End Turn on a draft state: queue, hand discard, status ticks, then the opponent's turn start. */
+/** Resolve one normal End Turn on a draft state: queue, hand discard, then the opponent's turn start. */
 function resolveEndTurn(state: GameState, side: PlayerIndex, events: GameEvent[]): void {
   // Cards drawn during resolution stay in hand; only pre-resolution hand cards discard.
   const preResolutionHandUids = new Set(state.players[side].hand.map(c => c.uid));
@@ -1187,17 +1218,6 @@ function resolveEndTurn(state: GameState, side: PlayerIndex, events: GameEvent[]
   p.discard.push(...toDiscard.map(c => ({ ...c })));
   p.hand = kept;
   events.push({ type: 'handDiscarded', player: side, count: toDiscard.length });
-  // Vulnerable ticks down at the end of the afflicted player's own turn.
-  if (p.vuln > 0) {
-    const from = p.vuln;
-    p.vuln = Math.max(0, from - 1);
-    events.push({ type: 'vulnTicked', player: side, from, to: p.vuln });
-  }
-  if (p.weak > 0) {
-    const from = p.weak;
-    p.weak = Math.max(0, from - 1);
-    events.push({ type: 'weakTicked', player: side, from, to: p.weak });
-  }
   p.dealtDamageLastTurn = p.dealtDamageThisTurn;
   p.dealtDamageThisTurn = false;
   beginTurn(state, otherPlayer(side), events);
