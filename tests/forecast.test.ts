@@ -159,13 +159,13 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     const fc = forecastQueue(snapshotOf(s, 0));
     // Strike: 6 + 4 Strength + 3 Focus = 13. Riposte: 3 + 4 Strength + 4 reactive = 11.
     expect(fc.foeHpAfter).toBe(MAX_HP - 13 - 11);
-    // Glass Cannon applied 3 Vulnerable; one ticks at the end of my turn.
-    expect(fc.selfStatus).toEqual({ strength: 4, vuln: 2, weak: 0 });
+    // Glass Cannon applied 3 Vulnerable in round 1; still full after my end turn.
+    expect(fc.selfStatus).toEqual({ strength: 4, vuln: 3, weak: 0 });
     expect(fc.foeStatus).toEqual({ strength: 0, vuln: 0, weak: 0 });
     const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
     expect(resolved.players[1].hp).toBe(fc.foeHpAfter);
     expect(resolved.players[0].strength).toBe(4);
-    expect(resolved.players[0].vuln).toBe(2);
+    expect(resolved.players[0].vuln).toBe(3);
   });
 
   it('uses ward state for Shield Bash and Wrecking Ball in the preview', () => {
@@ -333,12 +333,13 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     // Venom's poison ticks at the foe's turn start for 2 in the same End Turn.
     expect(fc.foeHpAfter).toBe(MAX_HP - 6 - 2);
     expect(fc.hpLoss).toBe(8);
-    expect(fc.selfStatus).toEqual({ strength: 2, vuln: 0, weak: 0 });
+    expect(fc.selfStatus).toEqual({ strength: 2, vuln: 0, weak: 1 });
     expect(fc.foeStatus).toEqual({ strength: 0, vuln: 1, weak: 0 });
 
     const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
     expect(resolved.players[1].hp).toBe(fc.foeHpAfter);
     expect(resolved.players[0].strength).toBe(2);
+    expect(resolved.players[0].weak).toBe(1);
     expect(resolved.players[1].vuln).toBe(1);
   });
 });

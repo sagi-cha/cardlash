@@ -10,6 +10,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-18',
     changes: [
       'All 63 cards now use the redesigned card art, dedicated pill icons and clearer descriptions.',
+      'Status effects (Strength, Vulnerable, Weak) now lose 1 level per round, starting one full round after they were applied.',
+      'Cleanse costs 2 energy (was 3).',
     ],
   },
   {

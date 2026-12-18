@@ -56,6 +56,8 @@ mockups/   standalone style explorations — not shipped
 
 ## Locked v1 rules (implemented in `shared/` + `server/`)
 
+- **Status decay:** Strength, Vulnerable and Weak lose 1 level per round, starting one full round after
+  they were last applied (applied in round N -> still full in round N+1 -> ticks at the start of round N+2).
 - 80 HP, 4 energy, hand size 6, 73-card deck (one of each of the 63 unique cards plus duplicate attacks/wards);
   both players draw an opening hand of 5, seat 0 (host) acts first. At turn start the active player's hand is
   topped up to 6 (so seat 1 draws nothing on their first turn), energy refills, and their wards persist until destroyed.

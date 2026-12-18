@@ -210,7 +210,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.reinforceOldestWard(4); },
   },
   cleanse: {
-    id: 'cleanse', name: 'Cleanse', cost: 3, type: 'skill',
+    id: 'cleanse', name: 'Cleanse', cost: 2, type: 'skill',
     text: 'Remove your Weak and Vulnerable. Leave a 3 Block ward.',
     play: ctx => { ctx.removeWeak(); ctx.removeVulnerable(); ctx.leaveWard(3); },
   },
