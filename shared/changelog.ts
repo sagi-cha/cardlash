@@ -6,6 +6,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.4',
+    date: '2026-12-18',
+    changes: [
+      'Drafts: each player now advances to their next offer immediately after picking — you no longer wait for your opponent between rounds.',
+      'Drafts: the match starts once both players have picked all 28 cards.',
+      'Drafts: removed the drafting time limit.',
+      'Cards spawned by other cards (Mirror Ward copies, ward cards from Iron Skin / Rampart Rite / Phalanx, Echo asides, attack-card poison/curse asides) are now greyed out so they are easy to tell apart from played cards.',
+    ],
+  },
+  {
     version: '0.7.3',
     date: '2026-12-18',
     changes: [

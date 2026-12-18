@@ -333,13 +333,14 @@ export function Match({
 
   // Cards physically lying in each side column: resolved asides only (public, face-up).
   // Queued cards, including wards and asides, wait in the middle queue row until End Turn.
-  type SideItem = { uid: string; cardId: CardId; amount: number; rounds: number; sourceCardId?: CardId };
+  type SideItem = { uid: string; cardId: CardId; amount: number; rounds: number; sourceCardId?: CardId; child?: boolean };
   const foeSideItems: SideItem[] = foeView.asides.map(a => ({
     uid: a.uid,
     cardId: a.cardId,
     amount: a.amount,
     rounds: a.roundsLeft,
     ...(a.sourceCardId ? { sourceCardId: a.sourceCardId } : {}),
+    ...(a.child ? { child: true } : {}),
   }));
   const selfSideItems: SideItem[] = myView.asides.map(a => ({
     uid: a.uid,
@@ -347,6 +348,7 @@ export function Match({
     amount: a.amount,
     rounds: a.roundsLeft,
     ...(a.sourceCardId ? { sourceCardId: a.sourceCardId } : {}),
+    ...(a.child ? { child: true } : {}),
   }));
   const setPeeking = (uid: string, on: boolean) =>
     setEnlargedUid(prev => {
@@ -373,7 +375,7 @@ export function Match({
       >
         <CardView
           cardId={item.cardId}
-          className="aside-card"
+          className={`aside-card${item.child ? ' card--child' : ''}`}
           uid={item.uid}
           style={{ '--card-w': `${ASIDE_W}px` } as CSSProperties}
           pillValue={item.amount}
@@ -1035,7 +1037,7 @@ export function Match({
                     <CardView
                       key={w.uid}
                       cardId={w.cardId}
-                      className={wardClass('', w.uid)}
+                      className={`${wardClass('', w.uid)}${w.child ? ' card--child' : ''}`}
                       wardUid={w.uid}
                       pillValue={w.hp}
                       cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
@@ -1128,7 +1130,7 @@ export function Match({
                 >
                   <CardView
                     cardId={peekItem.cardId}
-                    className="aside-card"
+                    className={`aside-card${peekItem.child ? ' card--child' : ''}`}
                     uid={`${peekItem.uid}-peek`}
                     style={{ '--card-w': '140px' } as CSSProperties}
                     pillValue={peekItem.amount}
@@ -1155,7 +1157,7 @@ export function Match({
                     <CardView
                       key={w.uid}
                       cardId={w.cardId}
-                      className={wardClass('', w.uid)}
+                      className={`${wardClass('', w.uid)}${w.child ? ' card--child' : ''}`}
                       wardUid={w.uid}
                       pillValue={w.hp}
                       cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}

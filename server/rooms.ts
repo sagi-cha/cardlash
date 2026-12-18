@@ -5,7 +5,6 @@ import { applyAction, createDraftMatch, createMatch } from '../shared/engine';
 import {
   DRAFT_PICKS_PER_ROUND,
   DRAFT_ROUNDS,
-  DRAFT_TOTAL_MS,
   GAME_MODES,
   MODE_INFO,
   dealDraftOffer,
@@ -32,8 +31,6 @@ export interface RoomManagerOptions {
   playerRank?: (userId: string, mode: GameMode) => { rank: number; wins: number } | null;
   /** Delay before the bot acts (default 500ms). */
   botDelayMs?: number;
-  /** Total drafting time in ms (default 5 minutes; injectable for tests). */
-  draftTimeMs?: number;
 }
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -81,24 +78,20 @@ function parseModeField(value: unknown): GameMode | undefined | null {
 type RoomStatus = 'waiting' | 'playing' | 'over';
 
 interface RoomDraft {
-  round: number;
   /** Seed used to deal each round's 9-card offer (re-dealt from the seed on demand). */
   seeds: number[];
-  /** Each seat's picks for the current round. */
-  picked: [CardId[], CardId[]];
-  /** True once a seat has locked in the current round. */
-  done: [boolean, boolean];
+  /** Current round (1..DRAFT_ROUNDS) for each seat; DRAFT_ROUNDS + 1 once the seat is done. */
+  rounds: [number, number];
   decks: [CardId[], CardId[]];
-  deadline: number;
-  timer: NodeJS.Timeout | null;
-  paused: boolean;
-  pausedRemainingMs: number | null;
+  /** True once a seat has picked all DRAFT_ROUNDS rounds. */
+  finished: [boolean, boolean];
   botTimer: NodeJS.Timeout | null;
 }
 
-/** The 9 cards offered in the draft's current round. */
-function draftOffer(draft: RoomDraft): CardId[] {
-  return dealDraftOffer(draft.seeds.slice(0, -1), draft.seeds[draft.seeds.length - 1] ?? 0);
+/** The 9 cards offered to a seat in `round` (both seats share the same per-round offer). */
+function draftOfferFor(draft: RoomDraft, round: number): CardId[] {
+  if (round < 1 || round > DRAFT_ROUNDS) return [];
+  return dealDraftOffer(draft.seeds.slice(0, round - 1), draft.seeds[round - 1] ?? 0);
 }
 
 interface Room {
@@ -239,7 +232,6 @@ export class RoomManager {
   private readonly avatarUrl: ((userId: string) => string | null) | undefined;
   private readonly playerRank: ((userId: string, mode: GameMode) => { rank: number; wins: number } | null) | undefined;
   private readonly botDelayMs: number;
-  private readonly draftTimeMs: number;
 
   constructor(options: RoomManagerOptions = {}) {
     this.turnTimeForMode = options.turnTimeMs != null
@@ -251,7 +243,6 @@ export class RoomManager {
     this.avatarUrl = options.avatarUrl;
     this.playerRank = options.playerRank;
     this.botDelayMs = options.botDelayMs ?? 500;
-    this.draftTimeMs = options.draftTimeMs ?? DRAFT_TOTAL_MS;
   }
 
   /** Turn timer for a mode: an explicit override wins; otherwise the mode's own timer. */
@@ -739,19 +730,12 @@ export class RoomManager {
       return;
     }
     if (room.draft) {
+      // Drafts have no clock; pausing only stops the bot from picking.
       const draft = room.draft;
-      if (draft.paused) return;
-      draft.paused = true;
-      draft.pausedRemainingMs = Math.max(0, draft.deadline - Date.now());
-      if (draft.timer) {
-        clearTimeout(draft.timer);
-        draft.timer = null;
-      }
       if (draft.botTimer) {
         clearTimeout(draft.botTimer);
         draft.botTimer = null;
       }
-      this.broadcastDraft(room);
       return;
     }
     if (!room.state) return;
@@ -775,15 +759,8 @@ export class RoomManager {
       return;
     }
     if (room.draft) {
-      const draft = room.draft;
-      if (!draft.paused) return;
-      const remaining = draft.pausedRemainingMs ?? Math.max(1000, this.draftTimeMs);
-      draft.paused = false;
-      draft.pausedRemainingMs = null;
-      draft.deadline = Date.now() + Math.max(1, remaining);
-      this.resumeDraftTimer(room, remaining);
+      // Drafts have no clock; resuming just re-arms the bot's pick.
       this.scheduleDraftBot(room);
-      this.broadcastDraft(room);
       return;
     }
     if (!room.state) return;
@@ -1060,7 +1037,6 @@ export class RoomManager {
       room.cleanupTimer = null;
     }
     room.seq += 1;
-    this.resumeDraftTimer(room, this.draftTimeMs);
     this.scheduleDraftBot(room);
     this.sendDraft(room, 0);
     this.sendDraft(room, 1);
@@ -1069,74 +1045,49 @@ export class RoomManager {
 
   private newDraft(room: Room): RoomDraft {
     void room;
-    const seed = this.seed() >>> 0;
+    const seeds: number[] = [];
+    for (let round = 1; round <= DRAFT_ROUNDS; round++) {
+      seeds.push(round === 1 ? this.seed() >>> 0 : (this.seed() >>> 0) ^ Math.imul(round, 0x9e3779b1));
+    }
     return {
-      round: 1,
-      seeds: [seed],
-      picked: [[], []],
-      done: [false, false],
+      seeds,
+      rounds: [1, 1],
       decks: [[], []],
-      deadline: 0,
-      timer: null,
-      paused: false,
-      pausedRemainingMs: null,
+      finished: [false, false],
       botTimer: null,
     };
-  }
-
-  /** Advance the draft to the next round with a fresh 9-card offer. */
-  private nextDraftRound(draft: RoomDraft): void {
-    draft.round += 1;
-    draft.seeds.push((this.seed() >>> 0) ^ Math.imul(draft.round, 0x9e3779b1));
-    draft.picked = [[], []];
-    draft.done = [false, false];
   }
 
   private clearDraftTimer(room: Room): void {
     const draft = room.draft;
     if (!draft) return;
-    if (draft.timer) {
-      clearTimeout(draft.timer);
-      draft.timer = null;
-    }
     if (draft.botTimer) {
       clearTimeout(draft.botTimer);
       draft.botTimer = null;
     }
   }
 
-  private resumeDraftTimer(room: Room, durationMs: number): void {
-    const draft = room.draft;
-    if (!draft) return;
-    this.clearDraftTimer(room);
-    if (draft.paused) return;
-    const delay = Math.max(1, durationMs);
-    draft.deadline = Date.now() + delay;
-    draft.timer = setTimeout(() => {
-      draft.timer = null;
-      this.onDraftTimeout(room.code);
-    }, delay);
-  }
-
   private scheduleDraftBot(room: Room): void {
     const draft = room.draft;
-    if (!draft || draft.paused) return;
+    if (!draft) return;
     const botSeat = this.botSeatIndex(room);
-    if (botSeat === null || draft.done[botSeat]) return;
+    if (botSeat === null || draft.finished[botSeat]) return;
     if (draft.botTimer) return; // already armed for this round
     draft.botTimer = setTimeout(() => {
       draft.botTimer = null;
       const current = this.rooms.get(room.code);
-      if (!current || !current.draft || current.draft.paused || current.draft.done[botSeat]) return;
+      if (!current || !current.draft || current.draft.finished[botSeat]) return;
       this.botDraftPick(current, botSeat);
     }, this.botDelayMs);
   }
 
   private botDraftPick(room: Room, seat: PlayerIndex): void {
     const draft = room.draft;
-    if (!draft || draft.done[seat]) return;
-    const picked = this.pickDraftCards(room, seat, draftOffer(draft).slice(0, DRAFT_PICKS_PER_ROUND));
-    if (picked) this.advanceDraft(room);
+    if (!draft || draft.finished[seat]) return;
+    const offer = draftOfferFor(draft, draft.rounds[seat]);
+    if (this.pickDraftCards(room, seat, offer.slice(0, DRAFT_PICKS_PER_ROUND))) {
+      this.advanceDraft(room);
+    }
   }
 
   private onDraftPick(conn: Conn, rawCardIds: string[]): void {
@@ -1148,22 +1099,19 @@ export class RoomManager {
       this.reject(conn, 'Draft picks are only accepted during the draft.');
       return;
     }
-    if (draft.paused) {
-      this.reject(conn, 'The draft is paused. Resume to continue.');
-      return;
-    }
     const picked = this.pickDraftCards(room, seat, rawCardIds);
     if (!picked) return;
     this.advanceDraft(room);
   }
 
-  /** Validate and record one seat's picks for the current round. Returns false and rejects on bad input. */
+  /** Validate and record one seat's picks for its current round. Returns false and rejects on bad input. */
   private pickDraftCards(room: Room, seat: PlayerIndex, rawCardIds: string[]): boolean {
     const draft = room.draft;
     if (!draft) return false;
-    if (draft.done[seat]) return false;
+    if (draft.finished[seat]) return false;
+    const round = draft.rounds[seat];
     const ids = rawCardIds as CardId[];
-    const offer = draftOffer(draft);
+    const offer = draftOfferFor(draft, round);
     const valid =
       ids.length === DRAFT_PICKS_PER_ROUND &&
       new Set(ids).size === DRAFT_PICKS_PER_ROUND &&
@@ -1173,74 +1121,28 @@ export class RoomManager {
       if (conn) this.reject(conn, `Pick exactly ${DRAFT_PICKS_PER_ROUND} different cards from the 9 offered.`);
       return false;
     }
-    draft.picked[seat] = ids.slice();
-    draft.done[seat] = true;
+    draft.decks[seat].push(...ids);
+    draft.rounds[seat] = round + 1;
+    if (draft.rounds[seat] > DRAFT_ROUNDS) draft.finished[seat] = true;
     return true;
   }
 
-  /** After a pick: broadcast, then advance the round (or start the match) once both seats have picked. */
-  /** After a pick: broadcast, then advance the round (or start the match) once both seats have picked. */
+  /**
+   * After a pick: each seat advances independently to its next round, so the
+   * picker gets the next offer immediately. Only the match start waits for both
+   * seats to have picked all DRAFT_ROUNDS rounds.
+   */
   private advanceDraft(room: Room): void {
     const draft = room.draft;
     if (!draft) return;
-    if (draft.done[0] && draft.done[1]) {
-      // Both seats locked in: record the round's picks and move on. Do not broadcast the
-      // half-finished "waiting" state first — the next draftState is the fresh round (or match).
-      for (const seat of SEAT_INDEXES) draft.decks[seat].push(...draft.picked[seat]);
-      draft.picked = [[], []];
-      draft.done = [false, false];
-      if (draft.round >= DRAFT_ROUNDS) {
-        this.beginDraftMatch(room);
-        return;
-      }
-      this.nextDraftRound(draft);
-      this.sendDraft(room, 0);
-      this.sendDraft(room, 1);
-      this.scheduleDraftBot(room);
+    if (draft.finished[0] && draft.finished[1]) {
+      this.beginDraftMatch(room);
       return;
     }
-    // Notify both seats so the picker sees the locked-in waiting state.
-    for (const seat of SEAT_INDEXES) this.sendDraft(room, seat);
-    // The bot (if any) hasn't picked this round yet: make sure its timer is armed.
+    // Notify both seats of the updated offers/progress.
+    this.sendDraft(room, 0);
+    this.sendDraft(room, 1);
     this.scheduleDraftBot(room);
-  }
-
-  /** Time ran out on the draft: auto-fill the rest with random picks and start the match. */
-  private onDraftTimeout(code: string): void {
-    const room = this.rooms.get(code);
-    const draft = room?.draft;
-    if (!room || !draft || room.state) return;
-    draft.timer = null;
-    for (const seat of [0, 1] as const) {
-      if (draft.done[seat]) {
-        // The seat already locked in this round: keep their picks as-is.
-        draft.decks[seat].push(...draft.picked[seat]);
-      } else {
-        draft.decks[seat].push(...this.randomDraftPicks(room, draftOffer(draft), draft.picked[seat]));
-      }
-      draft.picked[seat] = [];
-      draft.done[seat] = false;
-    }
-    while (draft.round < DRAFT_ROUNDS) {
-      this.nextDraftRound(draft);
-      const offer = draftOffer(draft);
-      for (const seat of [0, 1] as const) {
-        draft.decks[seat].push(...this.randomDraftPicks(room, offer, []));
-      }
-    }
-    this.beginDraftMatch(room);
-  }
-
-  /** Random remaining picks for a seat that did not finish picking. */
-  private randomDraftPicks(room: Room, offer: CardId[], already: CardId[]): CardId[] {
-    const remaining = offer.filter(id => !already.includes(id));
-    const need = Math.max(0, DRAFT_PICKS_PER_ROUND - already.length);
-    for (let i = 0; i < need && remaining.length > 0; i++) {
-      const idx = (this.seed() >>> 0) % remaining.length;
-      const [pick] = remaining.splice(idx, 1);
-      if (pick) already.push(pick);
-    }
-    return already.slice();
   }
 
   private beginDraftMatch(room: Room): void {
@@ -1248,8 +1150,6 @@ export class RoomManager {
     const seat0 = room.seats[0];
     const seat1 = room.seats[1];
     if (!draft || !seat0 || !seat1) return;
-    draft.picked = [[], []];
-    draft.done = [false, false];
     this.clearDraftTimer(room);
     room.draft = null;
     room.state = createDraftMatch({
@@ -1290,21 +1190,18 @@ export class RoomManager {
     const draft = room.draft;
     if (!draft) return null;
     const foe: PlayerIndex = seat === 0 ? 1 : 0;
+    const round = Math.min(draft.rounds[seat], DRAFT_ROUNDS);
     return {
       mode: 'drafts',
-      round: draft.round,
+      round,
       totalRounds: DRAFT_ROUNDS,
-      offer: draftOffer(draft),
-      picked: draft.picked[seat].slice(),
+      offer: draft.finished[seat] ? [] : draftOfferFor(draft, round),
+      picked: [],
       picksPerRound: DRAFT_PICKS_PER_ROUND,
       deck: draft.decks[seat].slice(),
       deckSize: DRAFT_ROUNDS * DRAFT_PICKS_PER_ROUND,
-      waiting: draft.done[seat],
-      foePicked: draft.done[foe],
-      deadline: draft.paused ? null : draft.deadline,
-      serverNow: Date.now(),
-      paused: draft.paused,
-      pausedRemainingMs: draft.pausedRemainingMs,
+      waiting: draft.finished[seat],
+      foePicked: draft.finished[foe],
     };
   }
 
@@ -1313,12 +1210,6 @@ export class RoomManager {
     const draft = this.draftViewFor(room, seat);
     if (!conn || !draft) return;
     this.send(conn, { type: 'draftState', draft });
-  }
-
-  private broadcastDraft(room: Room): void {
-    if (!room.draft) return;
-    this.sendDraft(room, 0);
-    this.sendDraft(room, 1);
   }
 
   private startMatch(room: Room): void {

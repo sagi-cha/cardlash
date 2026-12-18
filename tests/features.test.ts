@@ -38,7 +38,6 @@ interface StartOptions {
   botDelayMs?: number;
   /** Omit the 5s test override so each mode's real timer (90s Quicks / 120s Duels) is used. */
   realTimers?: boolean;
-  draftTimeMs?: number;
 }
 
 async function startServer(seedOrOptions: number | StartOptions = 12345, botDelayMs?: number): Promise<Harness> {
@@ -51,7 +50,6 @@ async function startServer(seedOrOptions: number | StartOptions = 12345, botDela
     seed: () => seed,
     ...(opts.realTimers ? {} : { turnTimeMs: 5000 }),
     ...(opts.botDelayMs != null ? { botDelayMs: opts.botDelayMs } : {}),
-    ...(opts.draftTimeMs != null ? { draftTimeMs: opts.draftTimeMs } : {}),
   });
   servers.push(app);
   await app.ready;
@@ -1395,6 +1393,8 @@ describe('game modes: queues and timers', () => {
     await client.waitFor(isSession);
 
     const isDraft = (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> => m.type === 'draftState';
+    const isDraftAt = (round: number) => (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> =>
+      m.type === 'draftState' && m.draft.round === round;
     let draft = (await client.waitFor(isDraft)).draft;
     expect(draft.round).toBe(1);
     expect(draft.totalRounds).toBe(7);
@@ -1402,9 +1402,6 @@ describe('game modes: queues and timers', () => {
     expect(draft.picksPerRound).toBe(4);
     expect(draft.deck).toEqual([]);
     expect(draft.deckSize).toBe(28);
-    const totalDraftTime = (draft.deadline ?? 0) - draft.serverNow;
-    expect(totalDraftTime).toBeGreaterThan(4 * 60_000);
-    expect(totalDraftTime).toBeLessThanOrEqual(5 * 60_000);
 
     // Reject an invalid pick (wrong count).
     client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 3) });
@@ -1414,23 +1411,13 @@ describe('game modes: queues and timers', () => {
     for (let round = 1; round <= 7; round++) {
       expect(draft.round).toBe(round);
       expect(draft.offer).toHaveLength(9);
-      // The bot picks on its own a few ms after the offer and locks in; that can happen before or
-      // after we pick, so just keep the latest state and pick whenever the current round is open.
-      for (;;) {
-        if (draft.round === round && draft.foePicked && !draft.waiting) {
-          client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 4) });
-          break;
-        }
-        draft = (await client.waitFor(isDraft)).draft;
-      }
+      expect(draft.waiting).toBe(false);
+      client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 4) });
       if (round < 7) {
-        // Both are done, so the server skips the "waiting" state and sends the next round directly.
-        draft = (await client.waitFor(isDraft)).draft;
-        expect(draft.round).toBe(round + 1);
+        // Each seat advances independently: our next offer arrives without waiting for the bot.
+        draft = (await client.waitFor(isDraftAt(round + 1))).draft;
         expect(draft.deck).toHaveLength(round * 4);
-        expect(draft.waiting).toBe(false);
-        expect(draft.foePicked).toBe(false);
-        expect(draft.picked).toEqual([]);
+        expect(draft.offer).toHaveLength(9);
       }
     }
 
@@ -1471,6 +1458,8 @@ describe('game modes: queues and timers', () => {
     client.send({ type: 'playBot', mode: 'drafts' });
     await client.waitFor(isSession);
     const isDraft = (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> => m.type === 'draftState';
+    const isDraftAt = (round: number) => (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> =>
+      m.type === 'draftState' && m.draft.round === round;
     const draft = (await client.waitFor(isDraft)).draft;
 
     // Game actions are rejected while drafting.
@@ -1489,19 +1478,14 @@ describe('game modes: queues and timers', () => {
     expect(bad.type).toBe('actionRejected');
 
     // Complete the draft, then a draft pick is rejected because the match is live.
-    // Send a pick whenever a fresh unfinished round (waiting: false, round N) arrives;
-    // the echo of our own pick is waiting: true and is skipped.
-    let nextRound = 1;
     let latest = draft;
-    for (;;) {
-      if (latest.round >= nextRound && !latest.waiting) {
-        client.send({ type: 'draftPick', cardIds: latest.offer.slice(0, 4) });
-        nextRound = latest.round + 1;
+    for (let round = 1; round <= 7; round++) {
+      client.send({ type: 'draftPick', cardIds: latest.offer.slice(0, 4) });
+      if (round < 7) {
+        latest = (await client.waitFor(isDraftAt(round + 1))).draft;
       }
-      const msg = await client.waitFor(m => m.type === 'draftState' || m.type === 'matchUpdate');
-      if (msg.type === 'matchUpdate') break;
-      latest = msg.draft;
     }
+    await client.waitFor(isUpdate);
     client.send({ type: 'draftPick', cardIds: ['strike', 'strike', 'strike', 'strike'] });
     const late = await client.waitFor(m => m.type === 'actionRejected');
     expect(late.type).toBe('actionRejected');
@@ -1587,31 +1571,54 @@ describe('game modes: queues and timers', () => {
     expect(over.snapshot.reason).toBe('forfeit');
   });
 
-  it('auto-fills the draft with random picks when the draft clock runs out', async () => {
-    const app = createAppServer({
-      graceMs: 5000,
-      dataDir: ':memory:',
-      authSecret: 'test-secret-'.repeat(4),
-      seed: () => 12345,
-      botDelayMs: 5,
-      draftTimeMs: 120,
-    });
-    servers.push(app);
-    await app.ready;
-    await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', () => resolve()));
-    const { port } = app.server.address() as AddressInfo;
-    const h: Harness = { app, httpUrl: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}/ws` };
-    const account = await signUp(h, 'timeout@example.com', 'Timeout');
-    const client = await WsClient.connect(h.wsUrl, account.cookie);
-    client.send({ type: 'playBot', mode: 'drafts', difficulty: 'easy' });
-    await client.waitFor(isSession);
-    // Never pick: after ~120ms the server fills the rest and starts the match.
-    const initial = await client.waitFor(isUpdate, 3000);
-    expect(initial.snapshot.mode).toBe('drafts');
-    const me = initial.snapshot.players[0];
-    expect(me.hand.length + me.drawCount + me.discardCount).toBe(28);
-    // The bot already locked in its round-1 pick before the clock ran out — it must not get extra cards.
-    const bot = initial.snapshot.players[1];
-    expect(bot.handCount + bot.drawCount + bot.discardCount).toBe(28);
+  it('starts a draft match only after both players have picked all 28 cards', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'draftwait-a@example.com', 'Alice');
+    const bob = await signUp(h, 'draftwait-b@example.com', 'Bob');
+    const a = await WsClient.connect(h.wsUrl, alice.cookie);
+    const b = await WsClient.connect(h.wsUrl, bob.cookie);
+    const isDraft = (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> => m.type === 'draftState';
+    const isDraftAt = (round: number) => (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> =>
+      m.type === 'draftState' && m.draft.round === round;
+    a.send({ type: 'queueJoin', mode: 'drafts' });
+    await a.waitFor(isQueue);
+    b.send({ type: 'queueJoin', mode: 'drafts' });
+    await a.waitFor(isSession);
+    await b.waitFor(isSession);
+    let draftA = (await a.waitFor(isDraft)).draft;
+    await b.waitFor(isDraft);
+
+    // Alice drafts all 7 rounds immediately; Bob has picked nothing yet.
+    for (let round = 1; round <= 7; round++) {
+      a.send({ type: 'draftPick', cardIds: draftA.offer.slice(0, 4) });
+      if (round < 7) {
+        draftA = (await a.waitFor(isDraftAt(round + 1))).draft;
+      }
+    }
+    const waiting = (await a.waitFor(isDraft)).draft;
+    expect(waiting.waiting).toBe(true);
+    expect(waiting.deck).toHaveLength(28);
+
+    // Bob is still on round 1 with his full offer; the match has not started.
+    const draftB0 = (await b.waitFor(isDraft)).draft;
+    expect(draftB0.round).toBe(1);
+    expect(draftB0.offer).toHaveLength(9);
+    expect(draftB0.waiting).toBe(false);
+
+    let draftB = draftB0;
+    for (let round = 1; round <= 7; round++) {
+      b.send({ type: 'draftPick', cardIds: draftB.offer.slice(0, 4) });
+      if (round < 7) {
+        draftB = (await b.waitFor(isDraftAt(round + 1))).draft;
+      }
+    }
+    const initialA = await a.waitFor(isUpdate);
+    const initialB = await b.waitFor(isUpdate);
+    expect(initialA.snapshot.mode).toBe('drafts');
+    expect(initialB.snapshot.mode).toBe('drafts');
+    const aliceMe = initialA.snapshot.players[0];
+    expect(aliceMe.hand.length + aliceMe.drawCount + aliceMe.discardCount).toBe(28);
+    const bobMe = initialB.snapshot.players[1];
+    expect(bobMe.hand.length + bobMe.drawCount + bobMe.discardCount).toBe(28);
   });
 });

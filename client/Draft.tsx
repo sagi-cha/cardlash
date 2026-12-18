@@ -15,40 +15,15 @@ interface DraftProps {
   onLeave: () => void;
 }
 
-function formatTime(ms: number): string {
-  const total = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
-}
-
-/** Drafts mode: 7 rounds of "pick 4 of 9" with a shared 5-minute draft clock. */
+/** Drafts mode: 7 rounds of "pick 4 of 9"; each player drafts independently with no time limit. */
 export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
   const [selected, setSelected] = useState<CardId[]>([]);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const [receivedAt] = useState(() => Date.now());
-  // Clock offset: map the server's deadline into this device's clock.
-  const clockOffset = draft.serverNow - receivedAt;
 
   // Reset the local selection whenever the offer changes (new round / resume).
   const offerKey = `${draft.round}:${draft.offer.join(',')}`;
   useEffect(() => {
     setSelected([]);
   }, [offerKey]);
-
-  useEffect(() => {
-    if (draft.deadline == null || draft.paused) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 250);
-    return () => window.clearInterval(id);
-  }, [draft.deadline, draft.paused]);
-
-  const remainingMs =
-    draft.paused
-      ? draft.pausedRemainingMs ?? 0
-      : draft.deadline != null
-        ? Math.max(0, draft.deadline - (nowMs + clockOffset))
-        : 0;
-  const low = remainingMs <= 30_000;
 
   const toggle = (cardId: CardId) => {
     if (draft.waiting || busy) return;
@@ -81,10 +56,6 @@ export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
             Round {draft.round} / {draft.totalRounds}
           </span>
         </div>
-        <div className={`draft-timer${low ? ' is-low' : ''}${draft.paused ? ' is-paused' : ''}`} aria-live="off">
-          <span className="draft-timer__label">{draft.paused ? 'Paused' : 'Draft time'}</span>
-          <span className="draft-timer__value">{formatTime(remainingMs)}</span>
-        </div>
         <div className="draft-head__actions">
           <span className="draft-progress">
             {roundCards} / {draft.deckSize} cards drafted
@@ -99,8 +70,8 @@ export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
         <p className="draft-instruction">
           {draft.waiting
             ? draft.foePicked
-              ? 'Both picked — next round starting…'
-              : `Waiting for your opponent to pick… (${draft.foePicked ? 'opponent ready' : 'opponent picking'})`
+              ? 'Draft complete — starting the match…'
+              : 'Draft complete — waiting for your opponent to finish drafting…'
             : `Choose ${draft.picksPerRound} of the ${draft.offer.length} cards offered for round ${draft.round}, then confirm.`}
         </p>
         <div className="draft-offer">
@@ -131,7 +102,9 @@ export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
             onClick={confirm}
           >
             {draft.waiting
-              ? 'Pick locked in'
+              ? draft.foePicked
+                ? 'Starting match…'
+                : 'Waiting for opponent…'
               : `Confirm pick (${selected.length}/${draft.picksPerRound})`}
           </button>
         </div>

@@ -311,6 +311,7 @@ function addWard(
   uid: string,
   events: GameEvent[],
   spike?: number,
+  child?: boolean,
 ): Ward {
   const bonus = state.players[player].bulwark;
   const hp = Math.max(0, baseHp + bonus);
@@ -320,6 +321,7 @@ function addWard(
     hp,
     maxHp: hp,
     ...(spike && spike > 0 ? { spike } : {}),
+    ...(child ? { child: true } : {}),
   };
   state.players[player].wards.push(ward);
   events.push({ type: 'wardPlaced', player, ward: { ...ward } });
@@ -433,7 +435,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       continue;
     }
     if (kind === 'wardSelf') {
-      addWard(state, player, aside.sourceCardId ?? aside.cardId, aside.amount, `c${state.nextUid++}`, events);
+      addWard(state, player, aside.sourceCardId ?? aside.cardId, aside.amount, `c${state.nextUid++}`, events, undefined, true);
       events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
       if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
       continue;
@@ -514,7 +516,7 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
     events.push({ type: 'strengthGained', player, amount: p.bloodPact, strengthAfter: p.strength });
   }
   for (let i = 0; i < p.ironSkin; i++) {
-    addWard(state, player, 'ironskin', 2, `c${state.nextUid++}`, events);
+    addWard(state, player, 'ironskin', 2, `c${state.nextUid++}`, events, undefined, true);
   }
   const bonus = p.bonusEnergy + curseBonus + wellspringBonus;
   p.energy = p.maxEnergy + bonus;
@@ -657,6 +659,7 @@ function placeAside(
   kind: AsideKind,
   events: GameEvent[],
   sourceCardId?: CardInstance['cardId'],
+  child?: boolean,
 ): Aside {
   const aside: Aside = {
     uid: cardUid,
@@ -666,6 +669,7 @@ function placeAside(
     amount,
     roundsLeft: rounds,
     ...(sourceCardId ? { sourceCardId } : {}),
+    ...(child ? { child: true } : {}),
   };
   state.players[holder].asides.push({ ...aside });
   state.players[owner].lastAside = { cardId: sourceCardId ?? cardId, kind, amount, rounds, onTarget: holder !== owner };
@@ -778,8 +782,10 @@ function resolveCard(
     },
 
     leaveWard(amount: number, opts?: { spike?: number }): void {
-      const uid = wardCalls++ === 0 ? card.uid : `c${state.nextUid++}`;
-      const ward = addWard(state, side, card.cardId, amount, uid, events, opts?.spike);
+      const first = wardCalls === 0;
+      const uid = first ? card.uid : `c${state.nextUid++}`;
+      wardCalls += 1;
+      const ward = addWard(state, side, card.cardId, amount, uid, events, opts?.spike, !first);
       outcome.ward = { ...ward };
       outcome.wardAmount = ward.hp;
     },
@@ -941,6 +947,7 @@ function resolveCard(
         maxHp: newest.maxHp,
         ...(newest.spike && newest.spike > 0 ? { spike: newest.spike } : {}),
         sourceCardId: newest.sourceCardId ?? newest.cardId,
+        child: true,
       };
       s.wards.push(copy);
       outcome.ward = { ...copy };
@@ -968,7 +975,8 @@ function resolveCard(
       // True aside cards (Venom) BECOME the aside and keep card.uid. Attack
       // cards (Venomstrike) spend to discard after resolving, so their poison
       // aside is a copy effect and needs a fresh uid to avoid duplicating it.
-      placeAside(state, target, def.type === 'aside' ? card.uid : `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events);
+      const asideIsPlayedCard = def.type === 'aside';
+      placeAside(state, target, asideIsPlayedCard ? card.uid : `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events, undefined, !asideIsPlayedCard);
       outcome.aside = { amount, rounds, onTarget: true };
     },
 
@@ -978,7 +986,7 @@ function resolveCard(
     },
 
     leaveAsideOnTarget(amount: number, rounds: number, kind: AsideKind): void {
-      placeAside(state, target, `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events);
+      placeAside(state, target, `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events, undefined, def.type !== 'aside');
       outcome.aside = { amount, rounds, onTarget: true };
     },
 
@@ -998,6 +1006,7 @@ function resolveCard(
         last.kind,
         events,
         sourceCardId,
+        true,
       );
       outcome.aside = { amount: last.amount, rounds: last.rounds, onTarget: last.onTarget };
       return true;

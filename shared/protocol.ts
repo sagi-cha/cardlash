@@ -53,14 +53,10 @@ export interface DraftView {
   /** Card ids the viewer has drafted in earlier rounds. */
   deck: string[];
   deckSize: number;
-  /** True once the viewer has picked for the current round. */
+  /** True once the viewer has picked all rounds. */
   waiting: boolean;
-  /** True when the opponent has picked for the current round. */
+  /** True once the opponent has picked all rounds. */
   foePicked: boolean;
-  deadline: number | null;
-  serverNow: number;
-  paused: boolean;
-  pausedRemainingMs: number | null;
 }
 
 export interface QueueStateMessage {
