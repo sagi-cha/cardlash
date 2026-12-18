@@ -701,12 +701,13 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .aside-wrap{position:absolute; left:0; top:0; width:104px; height:146px; transform-origin:0 0; pointer-events:auto}
 .aside-card{cursor:default}
 .aside-rounds{
-  position:absolute; top:-9px; right:-9px; z-index:8; min-width:26px; height:26px; padding:0 5px;
-  border-radius:13px; display:flex; align-items:center; justify-content:center;
-  font-size:12px; font-weight:900; color:#211604;
+  position:absolute; top:-8px; right:-8px; z-index:8; height:18px; padding:0 5px 0 4px;
+  border-radius:9px; display:flex; align-items:center; justify-content:center; gap:2px;
+  font-size:10px; font-weight:900; line-height:1; color:#211604;
   background:radial-gradient(circle at 32% 28%, #ffe294, #c99a3a 78%);
   border:1.5px solid #ffe5a3; box-shadow:0 3px 8px rgba(0,0,0,.7);
 }
+.aside-rounds__clock{width:10px; height:10px; flex:none; display:block}
 
 
 
