@@ -135,6 +135,12 @@ describe('game modes', () => {
     });
   });
 
+  it('gives Duels 100 HP and Quick play / Drafts 80 HP', () => {
+    expect(createMatch({ seed: 1, names: ['A', 'B'] }).players.map(p => p.maxHp)).toEqual([100, 100]);
+    expect(createMatch({ seed: 1, names: ['A', 'B'], mode: 'quicks' }).players.map(p => p.maxHp)).toEqual([80, 80]);
+    expect(createDraftMatch({ seed: 1, names: ['A', 'B'], decks: [[], []] }).players.map(p => p.maxHp)).toEqual([80, 80]);
+  });
+
   it('quick decks still allow a full turn of play', () => {
     const state = createMatch({ seed: 77, names: ['A', 'B'], mode: 'quicks', firstRound: false });
     const card = state.players[0].hand.find(c => CARDS[c.cardId].cost <= 4);

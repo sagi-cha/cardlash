@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import { CARDS, MAX_HP } from '../shared/cards';
+import { CARDS } from '../shared/cards';
 import { applyAction, previewQueueResolution } from '../shared/engine';
 import type { BotDifficulty } from '../shared/protocol';
 import { shuffleWithRng } from '../shared/rng';
@@ -57,7 +57,7 @@ function scoreState(state: GameState, side: PlayerIndex): number {
   ).length;
 
   return (
-    (MAX_HP - foe.hp) * 1.0 +
+    (me.maxHp - foe.hp) * 1.0 +
     me.hp * 0.8 +
     myWards * 0.6 -
     foeWards * 0.4 +

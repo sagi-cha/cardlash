@@ -1,4 +1,4 @@
-import { TURN_TIME_MS, CARDS, STARTER_DECK } from './cards';
+import { TURN_TIME_MS, CARDS, MAX_HP, STARTER_DECK } from './cards';
 import { shuffleWithRng } from './rng';
 import type { CardId, CardType, GameMode } from './types';
 
@@ -13,6 +13,8 @@ export interface ModeInfo {
   description: string;
   /** Per-turn timer for matches in this mode. */
   turnTimeMs: number;
+  /** Starting/max HP for both seats in this mode. */
+  maxHp: number;
 }
 
 export function isGameMode(value: unknown): value is GameMode {
@@ -25,18 +27,21 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     name: 'Quick play',
     description: 'Damage-heavy random 32-card decks and a brisk 90-second turn timer.',
     turnTimeMs: 90_000,
+    maxHp: 80,
   },
   duels: {
     id: 'duels',
     name: 'Duels',
-    description: 'Full 73-card deck, classic 120-second turns, pure duel.',
+    description: 'Full 73-card deck, 100 HP, classic 120-second turns, pure duel.',
     turnTimeMs: TURN_TIME_MS,
+    maxHp: MAX_HP,
   },
   drafts: {
     id: 'drafts',
     name: 'Drafts',
     description: 'Pick 4 of 9 cards, 7 rounds, then duel.',
     turnTimeMs: TURN_TIME_MS,
+    maxHp: 80,
   },
 };
 

@@ -6,13 +6,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.5',
+    date: '2026-12-18',
+    changes: [
+      'Duels (full-deck mode): both players now start with 100 HP (Quick play and Drafts stay at 80).',
+      'Attack-card asides (Plague Dart, Venomstrike, Doomstrike, Hemorrhage) are no longer greyed out — they count as the played card; only cards actually spawned by another card are greyed.',
+    ],
+  },
+  {
     version: '0.7.4',
     date: '2026-12-18',
     changes: [
       'Drafts: each player now advances to their next offer immediately after picking — you no longer wait for your opponent between rounds.',
       'Drafts: the match starts once both players have picked all 28 cards.',
       'Drafts: removed the drafting time limit.',
-      'Cards spawned by other cards (Mirror Ward copies, ward cards from Iron Skin / Rampart Rite / Phalanx, Echo asides, attack-card poison/curse asides) are now greyed out so they are easy to tell apart from played cards.',
+      'Cards spawned by other cards (Mirror Ward copies, ward cards from Iron Skin / Rampart Rite / Phalanx, Echo asides) are now greyed out so they are easy to tell apart from played cards.',
     ],
   },
   {

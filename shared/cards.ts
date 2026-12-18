@@ -1,6 +1,6 @@
 import type { AsideKind, CardId, CardType } from './types';
 
-export const MAX_HP = 80;
+export const MAX_HP = 100;
 export const MAX_ENERGY = 4;
 export const HAND_SIZE = 6;
 export const MAX_MULLIGANS_PER_MATCH = 2;
