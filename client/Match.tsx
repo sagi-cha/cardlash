@@ -382,8 +382,12 @@ export function Match({
           label={`${CARDS[item.cardId].name} aside, ${item.rounds} rounds left${targetAsideUids.has(item.uid) ? '; targeted by inspected card' : ''}`}
           onClick={() => toggleEnlarged(item.uid)}
         />
-        <span className="aside-rounds" title="Rounds remaining">
-          x{item.rounds}
+        <span className="aside-rounds" title="Rounds remaining until this aside expires">
+          <svg className="aside-rounds__clock" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M8 4.5 V8 L10.5 9.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {item.rounds}
         </span>
       </div>
     ));
