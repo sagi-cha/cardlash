@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AdminAnalytics } from './AdminAnalytics';
 
 interface AdminUserRow {
   id: string;
@@ -47,7 +48,7 @@ interface Respondent {
   answers: Record<string, number | string>;
 }
 
-type AdminSection = 'survey' | 'users' | 'reports';
+type AdminSection = 'survey' | 'analytics' | 'users' | 'reports';
 type BugReportStatus = 'open' | 'in_progress' | 'planned' | 'resolved' | 'rejected';
 
 interface AdminBugReport {
@@ -306,6 +307,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
           {(
             [
               ['survey', 'Survey'],
+              ['analytics', 'Analytics'],
               ['users', 'Users'],
               ['reports', 'Reports'],
             ] as Array<[AdminSection, string]>
@@ -628,6 +630,8 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
       </section>
         </>
       )}
+
+      {section === 'analytics' && <AdminAnalytics />}
 
       {section === 'users' && (
       <section className="home-panel">

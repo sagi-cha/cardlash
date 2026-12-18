@@ -15,6 +15,14 @@ import { ensureBotUser, isBotUserId } from './bot';
 import { openDatabase } from './db';
 import { deleteCardIdea, isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
 import { getLegalConfig } from './legal';
+import {
+  getAnalyticsMatchDetail,
+  getAnalyticsOptions,
+  getAnalyticsSummary,
+  insertAnalyticsDraftPick,
+  insertAnalyticsMatch,
+  listAnalyticsMatches,
+} from './analytics';
 import { getMeta } from './meta';
 import { RoomManager, type RoomManagerOptions } from './rooms';
 import {
@@ -298,6 +306,20 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
   const rooms = new RoomManager({
     ...options,
     recordMatch: records => recordMatch(db, records),
+    recordAnalytics: record => {
+      try {
+        insertAnalyticsMatch(db, record, getMeta().version);
+      } catch (err) {
+        console.error('Failed to persist analytics:', err);
+      }
+    },
+    recordDraftPick: pick => {
+      try {
+        insertAnalyticsDraftPick(db, pick, getMeta().version);
+      } catch (err) {
+        console.error('Failed to persist draft analytics:', err);
+      }
+    },
     avatarUrl: userId => avatarUrlFor(db, userId),
     playerRank: (userId, mode) => getWinsRank(db, userId, mode),
   });
@@ -416,6 +438,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
 
     if (
       pathname === '/api/admin/overview' ||
+      pathname.startsWith('/api/admin/analytics') ||
       pathname === '/api/admin/bug-reports' ||
       pathname.startsWith('/api/admin/bug-reports/') ||
       pathname.startsWith('/api/admin/users/')
@@ -438,6 +461,91 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 200, getAdminOverview(db));
         return true;
       }
+      if (pathname === '/api/admin/analytics' || pathname === '/api/admin/analytics/options') {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        const num = (key: string): number | null => {
+          const raw = url.searchParams.get(key);
+          if (raw == null || raw === '') return null;
+          const n = Number(raw);
+          return Number.isFinite(n) ? n : null;
+        };
+        const filters = {
+          mode: url.searchParams.get('mode'),
+          version: url.searchParams.get('version'),
+          from: num('from'),
+          to: num('to'),
+        };
+        if (pathname === '/api/admin/analytics/options') {
+          sendJson(res, 200, getAnalyticsOptions(db));
+          return true;
+        }
+        sendJson(res, 200, getAnalyticsSummary(db, filters));
+        return true;
+      }
+
+      if (pathname === '/api/admin/analytics/matches') {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        const num = (key: string): number | null => {
+          const raw = url.searchParams.get(key);
+          if (raw == null || raw === '') return null;
+          const n = Number(raw);
+          return Number.isFinite(n) ? n : null;
+        };
+        const sort = url.searchParams.get('sort');
+        const dir = url.searchParams.get('dir');
+        const seat = url.searchParams.get('seat');
+        sendJson(
+          res,
+          200,
+          listAnalyticsMatches(
+            db,
+            {
+              mode: url.searchParams.get('mode'),
+              version: url.searchParams.get('version'),
+              from: num('from'),
+              to: num('to'),
+            },
+            {
+              sort: sort === 'duration' || sort === 'rounds' ? sort : 'ended',
+              dir: dir === 'asc' ? 'asc' : 'desc',
+              page: num('page') ?? 1,
+              pageSize: num('pageSize') ?? 25,
+              endReason: url.searchParams.get('endReason'),
+              seat: seat === 'bot' || seat === 'human' ? seat : null,
+            },
+          ),
+        );
+        return true;
+      }
+
+      const analyticsMatch = pathname.match(/^\/api\/admin\/analytics\/matches\/([^/]+)$/);
+      if (analyticsMatch) {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        let id: string;
+        try {
+          id = decodeURIComponent(analyticsMatch[1]!);
+        } catch {
+          sendJson(res, 400, { error: 'Bad request' });
+          return true;
+        }
+        const detail = getAnalyticsMatchDetail(db, id);
+        if (!detail) {
+          sendJson(res, 404, { error: 'Match not found' });
+          return true;
+        }
+        sendJson(res, 200, detail);
+        return true;
+      }
+
       if (pathname === '/api/admin/bug-reports') {
         if (req.method !== 'GET') {
           sendJson(res, 405, { error: 'Method not allowed' });

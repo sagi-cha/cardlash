@@ -76,7 +76,8 @@ function Terms({ config }: { config: LegalConfig }) {
       <p>
         The game is provided on an evolving basis. We may change cards, balance, features, matchmaking or the service
         itself, and may suspend or discontinue it. We do not guarantee that the service will always be available or
-        error-free.
+        error-free. To balance the game we record anonymous match statistics (cards played, draft picks, match length
+        and outcome); these contain no account ID, name, email or IP address. See the Privacy Policy for details.
       </p>
 
       <h3>7. Termination</h3>
@@ -130,6 +131,7 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li><b>Account data:</b> display name, email address and a hashed password.</li>
         <li><b>Session data:</b> session token, expiry time, IP address and browser user agent.</li>
         <li><b>Game data:</b> games played, wins, damage dealt and damage blocked.</li>
+        <li><b>Anonymous gameplay analytics:</b> information about each match — game mode, app version, start and end time, duration, rounds, how the match ended, the winner's seat, cards played, energy spent, damage, wards, status effects, draft offers and picks, and a random match identifier. This data contains no account ID, display name, email address or IP address, so it cannot be linked back to you.</li>
         <li><b>Profile picture:</b> the image you upload, stored as a compressed WebP file.</li>
         <li><b>Survey data:</b> optional 0–10 ratings and freehand answers you choose to submit.</li>
         <li><b>Card idea data:</b> optional name, type, cost and description, the required functionality text and an optional drawn icon you submit, plus the up/down votes you cast on ideas. Submitted ideas and icons are shown publicly in the community gallery.</li>
@@ -146,7 +148,7 @@ function Privacy({ config }: { config: LegalConfig }) {
       <ul>
         <li><b>Providing the game and account</b> (contract): sign-in, matchmaking, duels, stats, leaderboards and profile pictures.</li>
         <li><b>Security and abuse prevention</b> (legitimate interests): rate limiting, session management, preventing cheating and attacks.</li>
-        <li><b>Improving the game</b> (legitimate interests): understanding which parts are fun and what to change, using aggregated and survey feedback.</li>
+        <li><b>Improving the game</b> (legitimate interests): understanding which parts are fun, which cards and drafts are over- or under-picked, and how matches play out, using anonymous gameplay analytics, survey feedback and playtest data.</li>
         <li><b>Survey responses</b> (consent): submitting the survey is optional and you can withdraw consent by contacting us.</li>
         <li><b>Community card ideas</b> (legitimate interests): running the idea gallery, counting votes and deciding which ideas to add to the game. Submitting an idea or voting is optional.</li>
         <li><b>Bug reports</b> (legitimate interests): diagnosing and fixing problems reported by players. Submitting a bug report is optional.</li>
@@ -173,6 +175,10 @@ function Privacy({ config }: { config: LegalConfig }) {
         delete your account. Session records expire after 7 days. When you delete your account, we remove your account,
         sessions, stats, profile picture, survey response, card ideas, votes and bug reports from the live database.
       </p>
+      <p>
+        Anonymous gameplay analytics are kept indefinitely so balance and design decisions stay reproducible over time.
+        Because they are not linked to an account, they are not deleted when you delete your account.
+      </p>
 
       <h3>7. Your rights</h3>
       <p>Under the GDPR you have the right to:</p>
@@ -185,6 +191,11 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li>withdraw consent at any time;</li>
         <li>complain to your local data protection supervisory authority.</li>
       </ul>
+      <p>
+        Anonymous gameplay analytics cannot be linked back to an individual player (GDPR Art. 4(1) and Recital 26),
+        so they are not included in your data export and are not erased when you delete your account. Your account-based
+        game data (games played, wins, damage dealt and blocked) is included in the export and deleted with your account.
+      </p>
       <p>
         You can exercise access, portability and erasure directly in the Profile tab with “Download my data” and
         “Delete account”
@@ -229,6 +240,11 @@ function Cookies({ config }: { config: LegalConfig }) {
       <p>
         {entity} uses only the cookies and browser storage needed to run the game. We do not use analytics,
         advertising or third-party tracking cookies.
+      </p>
+      <p>
+        Gameplay statistics are recorded on the server as matches are played. They use no cookies, browser storage,
+        pixels or third-party scripts, contain no account identifier or IP address, and are not linked to your
+        browser or device.
       </p>
 
       <h3>2. Essential cookies</h3>

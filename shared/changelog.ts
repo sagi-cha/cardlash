@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.7',
+    date: '2026-12-18',
+    changes: [
+      'Admin → Analytics: anonymous match analytics (cards, drafts, match length, outcomes, status effects) with charts, tables, mode/version/time filters, balance flags and a match inspector timeline.',
+      'Privacy Policy, Cookie Policy and Terms updated for anonymous gameplay analytics (no account IDs, names, emails or IPs).',
+      'The VS match intro screen now dismisses after 2.5 seconds instead of 4.',
+    ],
+  },
+  {
     version: '0.7.6',
     date: '2026-12-18',
     changes: [

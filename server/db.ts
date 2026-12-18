@@ -97,6 +97,70 @@ export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb
       updated_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS bug_reports_user_idx ON bug_reports (user_id);
+
+  -- Anonymous gameplay analytics. No user ids, names, emails or IPs are stored here.
+  CREATE TABLE IF NOT EXISTS analytics_matches (
+    id TEXT PRIMARY KEY,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER NOT NULL,
+    version TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    rounds INTEGER NOT NULL,
+    turns INTEGER NOT NULL,
+    end_reason TEXT NOT NULL,
+    winner_seat INTEGER NOT NULL,
+    first_round INTEGER NOT NULL,
+    draft INTEGER NOT NULL,
+    seat_types TEXT NOT NULL,
+    seats TEXT NOT NULL,
+    summary TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS analytics_matches_ended_idx ON analytics_matches (ended_at);
+  CREATE INDEX IF NOT EXISTS analytics_matches_mode_idx ON analytics_matches (mode);
+  CREATE TABLE IF NOT EXISTS analytics_plays (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    match_id TEXT NOT NULL,
+    round INTEGER NOT NULL,
+    seat INTEGER NOT NULL,
+    card_id TEXT NOT NULL,
+    card_type TEXT NOT NULL,
+    cost INTEGER NOT NULL,
+    damage INTEGER NOT NULL DEFAULT 0,
+    absorbed INTEGER NOT NULL DEFAULT 0,
+    self_damage INTEGER NOT NULL DEFAULT 0,
+    ward INTEGER NOT NULL DEFAULT 0,
+    healed INTEGER NOT NULL DEFAULT 0,
+    drawn INTEGER NOT NULL DEFAULT 0,
+    vuln INTEGER NOT NULL DEFAULT 0,
+    weak INTEGER NOT NULL DEFAULT 0,
+    strength INTEGER NOT NULL DEFAULT 0,
+    other TEXT NOT NULL DEFAULT '{}'
+  );
+  CREATE INDEX IF NOT EXISTS analytics_plays_card_idx ON analytics_plays (card_id);
+  CREATE INDEX IF NOT EXISTS analytics_plays_match_idx ON analytics_plays (match_id);
+  CREATE TABLE IF NOT EXISTS analytics_timeline (
+    match_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    round INTEGER NOT NULL,
+    seat INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    card_id TEXT,
+    data TEXT NOT NULL,
+    at_ms INTEGER NOT NULL,
+    PRIMARY KEY (match_id, seq)
+  );
+  CREATE TABLE IF NOT EXISTS analytics_draft_picks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    draft_id TEXT NOT NULL,
+    seat INTEGER NOT NULL,
+    round INTEGER NOT NULL,
+    offer TEXT NOT NULL,
+    picks TEXT NOT NULL,
+    at_ms INTEGER NOT NULL,
+    version TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS analytics_draft_picks_draft_idx ON analytics_draft_picks (draft_id);
   `);
 
   const ideaColumns = db.prepare('PRAGMA table_info(card_ideas)').all() as Array<{ name: string }>;
