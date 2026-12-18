@@ -83,19 +83,29 @@ export const CARD_ART: Record<CardId, string> = {
   // ---- Attacks ----
   cleave: artWrap('rgba(255,120,80,0.28)', '<path d="M12,66 Q46,16 106,20" stroke="#ffe9dc" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M22,70 Q54,30 100,31" stroke="#ffb199" stroke-width="2.2" fill="none" stroke-linecap="round"/><g transform="translate(-7 4) rotate(-8 54 44)"><path d="M54,12 L32,21 L32,40 C32,54 42,62 54,67 Z" fill="#9aa6bd" stroke="#eef3fc" stroke-width="2.2" stroke-linejoin="round"/><path d="M54,18 L38,25 L38,40 C38,49 45,55 54,60 Z" fill="#7d8ba3"/></g><g transform="translate(9 6) rotate(10 68 44)"><path d="M68,12 L90,21 L90,40 C90,54 80,62 68,67 Z" fill="#8393b0" stroke="#eef3fc" stroke-width="2.2" stroke-linejoin="round"/><path d="M68,18 L84,25 L84,40 C84,49 77,55 68,60 Z" fill="#68778f"/></g><polygon points="74,60 80,62 76,68" fill="#ffd9d2"/>'),
   executioner: `<svg viewBox="0 0 120 80" width="100%" height="100%">
-    <circle cx="60" cy="40" r="34" fill="rgba(255,70,70,0.3)"/>
-    <g transform="translate(40 41)">
-      <path d="M0,-19 a14,14 0 0 1 14,14 c0,5 -2,8 -5,11 v6 a2,2 0 0 1 -2,2 h-14 a2,2 0 0 1 -2,-2 v-6 c-3,-3 -5,-6 -5,-11 a14,14 0 0 1 14,-19 z" fill="#f0e2d8" stroke="#ffffff" stroke-width="1.8"/>
-      <circle cx="-5" cy="-5" r="3.4" fill="#3a1420"/><circle cx="5" cy="-5" r="3.4" fill="#3a1420"/>
-      <path d="M-4,5 v4 M0,5 v4 M4,5 v4" stroke="#3a1420" stroke-width="1.8" stroke-linecap="round"/>
+    <defs>
+      <radialGradient id="exBg" cx="45%" cy="40%" r="60%"><stop offset="0%" stop-color="#7d1a24"/><stop offset="100%" stop-color="#2c070c"/></radialGradient>
+      <linearGradient id="exBlade" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="45%" stop-color="#cbd5e6"/><stop offset="100%" stop-color="#77839e"/></linearGradient>
+      <linearGradient id="exWood" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#8a5a30"/><stop offset="100%" stop-color="#462810"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#exBg)"/>
+    <rect x="76" y="4" width="6.5" height="70" rx="3.2" fill="url(#exWood)" stroke="#d6a86a" stroke-width="1.2"/>
+    <path d="M79,16 V66" stroke="#c08c4e" stroke-width="1.2" opacity="0.6"/>
+    <rect x="76" y="48" width="6.5" height="3" fill="#2a1a10" opacity="0.45"/>
+    <rect x="76" y="54" width="6.5" height="3" fill="#2a1a10" opacity="0.45"/>
+    <path d="M76,4 C52,2 34,14 36,28 C38,40 54,44 76,36 Z" fill="url(#exBlade)" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M71,10 C54,10 42,18 42,28 C42,35 51,39 68,34 Z" fill="#94a1ba" opacity="0.55"/>
+    <path d="M76,4 C52,2 34,14 36,28 C38,40 54,44 76,36" fill="none" stroke="#ff6b6b" stroke-width="2.6" stroke-linecap="round" opacity="0.9"/>
+    <path d="M42,15 C50,9 60,6 70,6" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.8"/>
+    <rect x="72" y="4" width="10" height="34" rx="3" fill="#5a3a24" stroke="#d6a86a" stroke-width="1.4"/>
+    <g transform="translate(40 60) scale(0.68)">
+      <path d="M0,-19 a14,14 0 0 1 14,14 c0,5 -2,8 -5,11 v6 a2,2 0 0 1 -2,2 h-14 a2,2 0 0 1 -2,-2 v-6 c-3,-3 -5,-6 -5,-11 a14,14 0 0 1 14,-19 z" fill="#f4e8dc" stroke="#ffffff" stroke-width="2"/>
+      <circle cx="-5" cy="-5" r="3.6" fill="#3a1420"/><circle cx="5" cy="-5" r="3.6" fill="#3a1420"/>
+      <path d="M0,-1 l-2.4,3 h4.8 z" fill="#3a1420"/>
+      <path d="M-4,7 v4 M0,7 v4 M4,7 v4" stroke="#3a1420" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M-9,-11 A11,11 0 0 1 2,-17" stroke="#ffffff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity="0.8"/>
     </g>
-    <g transform="rotate(26 86 40)">
-      <rect x="83" y="4" width="6" height="70" rx="3" fill="#6b4a2a" stroke="#d6a86a" stroke-width="1.2"/>
-      <path d="M89,8 C110,10 118,24 114,40 C110,50 100,52 89,48 Z" fill="#e3e8f2" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M89,14 C102,16 108,25 106,38 C104,44 98,46 89,44 Z" fill="#aab3c8"/>
-      <path d="M106,16 C114,24 114,36 106,48" stroke="#ff6b6b" stroke-width="3" fill="none" stroke-linecap="round"/>
-    </g>
-    <path d="M16,62 L32,54 L36,62 L20,70 Z" fill="#ff6b6b" opacity="0.55"/>
+    <path d="M60,62 l3,4 -2,4" stroke="#ff9d8f" stroke-width="2" fill="none" stroke-linecap="round"/>
   </svg>`,
   flurry: `<svg viewBox="0 0 120 80" width="100%" height="100%">
     <circle cx="60" cy="40" r="34" fill="rgba(255,190,90,0.26)"/>
@@ -141,16 +151,26 @@ export const CARD_ART: Record<CardId, string> = {
     <g transform="rotate(10 100 58)"><rect x="88" y="44" width="24" height="32" rx="4" fill="#eef3fc" stroke="#8fa0c0" stroke-width="1.6"/><path d="M94,53 h12 M94,60 h12 M94,67 h7" stroke="#7d8ba3" stroke-width="2" stroke-linecap="round"/></g>
   </svg>`,
   venomstrike: `<svg viewBox="0 0 120 80" width="100%" height="100%">
-    <circle cx="60" cy="40" r="34" fill="rgba(150,240,140,0.24)"/>
-    <g transform="rotate(42 52 40) translate(-6 0)">
-      <polygon points="62,3 69,15 68,51 56,51 55,15" fill="#eaffd9"/>
-      <polygon points="62,3 69,15 68,51 62,51" fill="#9fd98a"/>
-      <rect x="47" y="51" width="30" height="5" rx="2.5" fill="#c8a24a"/>
-      <rect x="58.5" y="56" width="7" height="11" rx="1.5" fill="#5a4a24"/>
+    <defs>
+      <radialGradient id="vsBg" cx="50%" cy="42%" r="58%"><stop offset="0%" stop-color="#2f6b3f"/><stop offset="100%" stop-color="#0c2318"/></radialGradient>
+      <linearGradient id="vsBlade" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f6ffe8"/><stop offset="50%" stop-color="#a8e68a"/><stop offset="100%" stop-color="#3f8f3a"/></linearGradient>
+      <linearGradient id="vsGold" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ffe187"/><stop offset="100%" stop-color="#b07a26"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#vsBg)"/>
+    <g transform="rotate(38 58 40)">
+      <polygon points="58,3 66,15 64,50 52,50 50,15" fill="url(#vsBlade)" stroke="#eaffd9" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M58,7 V50" stroke="#ffffff" stroke-width="1.6" opacity="0.65"/>
+      <polygon points="58,3 66,15 64,50 58,50" fill="#2f6b33" opacity="0.22"/>
+      <rect x="42" y="50" width="32" height="6" rx="3" fill="url(#vsGold)" stroke="#fff3c4" stroke-width="1.2"/>
+      <rect x="54" y="56" width="8" height="14" rx="2" fill="#5a3a1c" stroke="#c08c4e" stroke-width="1"/>
+      <path d="M55,60 h6 M55,64 h6" stroke="#c08c4e" stroke-width="1.2"/>
+      <circle cx="58" cy="72" r="4" fill="url(#vsGold)" stroke="#fff3c4" stroke-width="1.2"/>
     </g>
-    <path d="M86,16 C94,28 98,36 98,44 a11,9 0 1 1 -22,0 C76,36 80,28 86,16 Z" fill="#7ed957" stroke="#d9ffb0" stroke-width="2" stroke-linejoin="round"/>
-    <circle cx="82" cy="46" r="2.4" fill="#eaffd9"/><circle cx="91" cy="50" r="1.8" fill="#eaffd9"/>
-    <path d="M28,22 q4,8 0,14 M36,46 q5,9 1,16" stroke="#b48ef0" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <path d="M84,30 C88,35 90,38 90,41 a5.5,4.5 0 1 1 -11,0 C79,38 81,35 84,30 Z" fill="#7ed957" stroke="#eaffd9" stroke-width="1.4"/>
+    <path d="M92,48 C95,52 97,54 97,57 a4.5,3.5 0 1 1 -9,0 C88,54 90,52 92,48 Z" fill="#7ed957" stroke="#eaffd9" stroke-width="1.4"/>
+    <circle cx="72" cy="64" r="3.4" fill="#7ed957" stroke="#eaffd9" stroke-width="1.2"/>
+    <circle cx="84" cy="63" r="2.2" fill="#b6f79d"/>
+    <path d="M32,22 q5,8 1,15 M26,48 q4,7 0,13" stroke="#b6f79d" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.65"/>
   </svg>`,
   doomstrike: `<svg viewBox="0 0 120 80" width="100%" height="100%">
     <circle cx="60" cy="40" r="34" fill="rgba(180,120,255,0.28)"/>
@@ -199,9 +219,56 @@ export const CARD_ART: Record<CardId, string> = {
   barrage: artWrap('rgba(255,160,80,0.26)', '<g fill="#fff1e0" stroke="#c98a4a" stroke-width="1"><g transform="rotate(38 60 40)"><polygon points="20,36 34,38 44,40 34,42 20,44"/><polygon points="48,34 62,38 74,40 62,42 48,46"/><polygon points="78,36 92,38 102,40 92,42 78,44"/></g></g><g stroke="#ffe3c4" stroke-width="1.8" stroke-linecap="round" opacity="0.65"><path d="M18,20 L40,28 M26,58 L48,52 M72,18 L90,26 M76,62 L94,54"/></g><circle cx="60" cy="40" r="5" fill="#ffd166" opacity="0.8"/>'),
   lifedrinker: artWrap('rgba(200,40,70,0.32)', '<g transform="rotate(38 46 42)"><polygon points="46,6 54,17 53,50 39,50 38,17" fill="#fff0ea" stroke="#e0a090" stroke-width="1.4"/><polygon points="46,6 54,17 53,50 46,50" fill="#e0a090"/><rect x="32" y="50" width="28" height="5.5" rx="2.7" fill="#e5bf62"/><rect x="43" y="55.5" width="6" height="12" rx="1.5" fill="#634522"/><circle cx="46" cy="69" r="3.4" fill="#e5bf62"/></g><path d="M86,12 C94,24 98,32 98,40 a11,9 0 1 1 -22,0 C76,32 80,24 86,12 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="2"/><path d="M82,36 q3,4 0,8" stroke="#ff9aa6" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M72,52 C64,58 56,60 48,58" stroke="#ff9aa6" stroke-width="2.2" fill="none" stroke-linecap="round"/><polygon points="42,53 52,55 46,63" fill="#ff9aa6"/>'),
   gambit: artWrap('rgba(255,90,90,0.3)', '<g transform="translate(42 42) rotate(-12)"><rect x="-16" y="-16" width="32" height="32" rx="5" fill="#f4e8d0" stroke="#fff8e0" stroke-width="2"/><circle cx="-7" cy="-7" r="3.2" fill="#c94044"/><circle cx="7" cy="7" r="3.2" fill="#c94044"/><circle cx="7" cy="-7" r="3.2" fill="#c94044"/><circle cx="-7" cy="7" r="3.2" fill="#c94044"/><circle cx="0" cy="0" r="3.2" fill="#5a1a1a"/></g><g transform="translate(82 42) rotate(18)"><rect x="-13" y="-13" width="26" height="26" rx="4" fill="#e8d8bc" stroke="#fff8e0" stroke-width="1.8"/><circle cx="0" cy="0" r="4" fill="#c94044"/></g><path d="M56,16 C60,22 62,26 62,30 a6,5 0 1 1 -12,0 C50,26 52,22 56,16 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="1.4"/>'),
-  plaguedart: artWrap('rgba(150,240,140,0.24)', '<g transform="rotate(-32 58 40)"><path d="M28,40 L66,36 L76,40 L66,44 L28,42 Z" fill="#d9ffb0" stroke="#7ed957" stroke-width="1.4" stroke-linejoin="round"/><path d="M76,40 L88,36 L84,40 L88,44 Z" fill="#eaffd9"/><rect x="20" y="36" width="10" height="8" rx="3" fill="#2f6b33"/></g><path d="M36,50 C40,58 42,62 42,66 a6,5 0 1 1 -12,0 C30,62 32,58 36,50 Z" fill="#7ed957" stroke="#d9ffb0" stroke-width="1.6"/><path d="M82,18 q4,8 0,14 M90,30 q3,6 0,10" stroke="#b48ef0" stroke-width="2" fill="none" stroke-linecap="round"/>'),
+  plaguedart: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <defs>
+      <radialGradient id="pdBg" cx="50%" cy="42%" r="58%"><stop offset="0%" stop-color="#3d5c2a"/><stop offset="100%" stop-color="#12200e"/></radialGradient>
+      <linearGradient id="pdTip" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#eaffd9"/><stop offset="100%" stop-color="#58b04a"/></linearGradient>
+      <linearGradient id="pdShaft" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#f4e6c0"/><stop offset="100%" stop-color="#b79a5c"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#pdBg)"/>
+    <g transform="rotate(-22 60 40)">
+      <path d="M14,34 L30,30 L26,24 Z" fill="#b6f79d" stroke="#eaffd9" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M14,46 L30,50 L26,56 Z" fill="#7ed957" stroke="#eaffd9" stroke-width="1.4" stroke-linejoin="round"/>
+      <rect x="26" y="38" width="46" height="4.5" rx="2" fill="url(#pdShaft)" stroke="#fff8e0" stroke-width="1"/>
+      <rect x="36" y="37" width="4" height="6.5" rx="1.5" fill="#3f8f3a"/>
+      <rect x="46" y="37" width="4" height="6.5" rx="1.5" fill="#3f8f3a"/>
+      <path d="M72,34 L96,40 L72,47 Z" fill="url(#pdTip)" stroke="#eaffd9" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M77,36 L90,40 L77,44 Z" fill="#3f8f3a" opacity="0.45"/>
+      <circle cx="72" cy="40" r="5" fill="#2f6b33" stroke="#d9ffb0" stroke-width="1.4"/>
+    </g>
+    <path d="M86,50 C90,56 92,59 92,62 a5.5,4.5 0 1 1 -11,0 C81,59 83,56 86,50 Z" fill="#7ed957" stroke="#eaffd9" stroke-width="1.6"/>
+    <circle cx="72" cy="64" r="3" fill="#7ed957" stroke="#eaffd9" stroke-width="1.2"/>
+    <circle cx="97" cy="44" r="2.2" fill="#b6f79d"/><circle cx="99" cy="56" r="1.8" fill="#eaffd9"/>
+    <path d="M24,56 q-4,6 0,12 M33,60 q-3,5 0,10" stroke="#b6f79d" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>
+  </svg>`,
   wreckingball: artWrap('rgba(255,130,80,0.3)', '<path d="M10,14 L48,30" stroke="#d6dbe6" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="1 6"/><g transform="translate(78 44)"><circle cx="0" cy="0" r="19" fill="#55627d" stroke="#eef3fc" stroke-width="2.6"/><path d="M-13,-8 A14,14 0 0 1 0,-15" stroke="#c7d2e8" stroke-width="2.4" fill="none" stroke-linecap="round"/><rect x="-6" y="-17" width="10" height="34" rx="3" fill="#3a4560" transform="rotate(24 0 0)"/><circle cx="0" cy="-19" r="3.4" fill="#8f9bb5" stroke="#eef3fc" stroke-width="1.4"/></g><g fill="#9aa6bd" stroke="#eef3fc" stroke-width="1.4"><rect x="14" y="40" width="16" height="9" rx="1.5"/><rect x="32" y="34" width="16" height="9" rx="1.5" transform="rotate(8 40 38)"/><rect x="12" y="54" width="16" height="9" rx="1.5" transform="rotate(-10 20 58)"/><rect x="30" y="52" width="14" height="8" rx="1.5" transform="rotate(14 37 56)"/></g><path d="M46,26 L52,32 L47,38 M44,46 L50,52" stroke="#ff8a70" stroke-width="2.2" fill="none" stroke-linecap="round"/>'),
-  riposte: artWrap('rgba(255,210,120,0.28)', '<g transform="rotate(42 60 40)"><polygon points="60,6 66,16 65,48 55,48 54,16" fill="#fff4ea"/><rect x="46" y="48" width="28" height="5" rx="2.5" fill="#e5bf62"/><rect x="57" y="53" width="6" height="11" rx="1.4" fill="#634522"/></g><g transform="rotate(-48 56 44)" opacity="0.8"><polygon points="56,18 61,26 60,50 52,50 51,26" fill="#7d8ba3" stroke="#eef3fc" stroke-width="1.6"/></g><path d="M70,22 l4,8 -4,8 -4,-8 Z M78,34 l3,6 -3,6 -3,-6 Z" fill="#ffe9a8"/><circle cx="72" cy="30" r="3" fill="#ffffff" opacity="0.85"/>'),
+  riposte: `<svg viewBox="0 0 120 80" width="100%" height="100%">
+    <defs>
+      <radialGradient id="rpBg" cx="50%" cy="44%" r="58%"><stop offset="0%" stop-color="#6d5420"/><stop offset="100%" stop-color="#241a08"/></radialGradient>
+      <linearGradient id="rpBright" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="#e8d9b0"/><stop offset="100%" stop-color="#9c8a5e"/></linearGradient>
+      <linearGradient id="rpDark" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#c3cde0"/><stop offset="55%" stop-color="#8a97b2"/><stop offset="100%" stop-color="#55617c"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#rpBg)"/>
+    <g transform="translate(60 42) rotate(-48)">
+      <polygon points="0,-36 5,-26 4,10 -4,10 -5,-26" fill="url(#rpDark)" stroke="#eef3fc" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M0,-31 V10" stroke="#ffffff" stroke-width="1.2" opacity="0.5"/>
+      <rect x="-11" y="10" width="22" height="5" rx="2" fill="#7a899f" stroke="#eef3fc" stroke-width="1.2"/>
+      <rect x="-2.5" y="15" width="5" height="12" rx="1.5" fill="#3a2c20"/>
+      <circle cx="0" cy="29" r="3.2" fill="#7a899f" stroke="#eef3fc" stroke-width="1"/>
+    </g>
+    <g transform="translate(60 42) rotate(48)">
+      <polygon points="0,-36 5,-26 4,10 -4,10 -5,-26" fill="url(#rpBright)" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M0,-31 V10" stroke="#ffffff" stroke-width="1.3" opacity="0.8"/>
+      <polygon points="0,-36 5,-26 4,10 0,10" fill="#7d6a3a" opacity="0.25"/>
+      <rect x="-11" y="10" width="22" height="5" rx="2" fill="#f0cd78" stroke="#fff3c4" stroke-width="1.2"/>
+      <rect x="-2.5" y="15" width="5" height="12" rx="1.5" fill="#6b4a1f"/>
+      <circle cx="0" cy="29" r="3.2" fill="#f0cd78" stroke="#fff3c4" stroke-width="1"/>
+    </g>
+    <path d="M60,25 L64,36 L75,40 L64,44 L60,55 L56,44 L45,40 L56,36 Z" fill="#fff7dc" stroke="#ffe9a8" stroke-width="1.2"/>
+    <circle cx="60" cy="40" r="6" fill="#ffffff"/>
+    <path d="M36,22 L43,28 M84,58 L77,52 M84,22 L78,28" stroke="#ffe9a8" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M88,18 l1.6,4.2 4.2,1.6 -4.2,1.6 -1.6,4.2 -1.6,-4.2 -4.2,-1.6 4.2,-1.6 Z" fill="#fff3c4"/>
+  </svg>`,
   hemorrhage: artWrap('rgba(200,40,70,0.3)', '<path d="M60,12 C67,24 71,32 71,40 a11,9 0 1 1 -22,0 C49,32 53,24 60,12 Z" fill="#e5384d" stroke="#ffd9d2" stroke-width="2"/><path d="M55,37 q5,6 10,0" stroke="#ffd0d8" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M34,24 C30,32 30,44 36,52 M86,24 C90,32 90,44 84,52" stroke="#b48ef0" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="30" cy="58" r="3" fill="#e5384d"/><circle cx="90" cy="58" r="3" fill="#e5384d"/><circle cx="42" cy="66" r="2.2" fill="#ff9aa6"/><circle cx="78" cy="66" r="2.2" fill="#ff9aa6"/>'),
 
   // ---- Skills ----
@@ -234,14 +301,22 @@ export const CARD_ART: Record<CardId, string> = {
     <circle cx="60" cy="48" r="5.5" fill="#ffe3a8"/>
   </svg>`,
   pilfer: `<svg viewBox="0 0 120 80" width="100%" height="100%">
-    <circle cx="60" cy="40" r="34" fill="rgba(180,140,255,0.26)"/>
-    <g transform="translate(74 38) scale(0.62)">
-      <path d="M0,-28 L28,-19 L28,0 C28,14 17,23 0,29 C-17,23 -28,14 -28,0 L-28,-19 Z" fill="#f0cf78" stroke="#fff3cf" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M0,-28 L28,-19 L28,0 C28,14 17,23 0,29 Z" fill="#c99a3a"/>
+    <defs>
+      <radialGradient id="pfBg" cx="52%" cy="42%" r="58%"><stop offset="0%" stop-color="#43287a"/><stop offset="100%" stop-color="#180c30"/></radialGradient>
+      <linearGradient id="pfGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff3bd"/><stop offset="50%" stop-color="#e8bd52"/><stop offset="100%" stop-color="#9c6a16"/></linearGradient>
+      <linearGradient id="pfArrow" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#8a5fe0"/><stop offset="100%" stop-color="#d6bcff"/></linearGradient>
+    </defs>
+    <circle cx="60" cy="40" r="35" fill="url(#pfBg)"/>
+    <path d="M92,62 C78,74 50,74 26,56" stroke="url(#pfArrow)" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <polygon points="16,44 38,56 14,66" fill="#d6bcff" stroke="#f0e8ff" stroke-width="1.6" stroke-linejoin="round"/>
+    <g transform="translate(74 36) rotate(10)">
+      <path d="M0,-23 L21,-16 L21,2 C21,15 11,22 0,27 C-11,22 -21,15 -21,2 L-21,-16 Z" fill="url(#pfGold)" stroke="#fff6d8" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M0,-16 L14,-11 L14,1 C14,10 7,15 0,19 C-7,15 -14,10 -14,1 L-14,-11 Z" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/>
+      <path d="M0,-10 L6,-1 L0,10 L-6,-1 Z" fill="#fff8e0" stroke="#fffdf0" stroke-width="1"/>
+      <path d="M-19,-10 L-8,-19" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
     </g>
-    <path d="M76,58 C60,66 42,64 30,52" stroke="#d6bcff" stroke-width="3.4" fill="none" stroke-linecap="round"/>
-    <polygon points="24,45 38,47 29,59" fill="#d6bcff"/>
-    <circle cx="32" cy="24" r="2.2" fill="#d6bcff"/>
+    <path d="M28,20 l2,5 5,2 -5,2 -2,5 -2,-5 -5,-2 5,-2 Z" fill="#ffe9a8"/>
+    <circle cx="90" cy="18" r="2.4" fill="#d6bcff"/><circle cx="38" cy="40" r="2" fill="#d6bcff"/>
   </svg>`,
   mirrorward: `<svg viewBox="0 0 120 80" width="100%" height="100%">
     <circle cx="60" cy="40" r="34" fill="rgba(150,200,255,0.26)"/>
