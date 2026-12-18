@@ -36,6 +36,8 @@ export interface Ward {
   spike?: number;
   /** Set on copied wards (Mirror Ward) to remember the card they duplicated. */
   sourceCardId?: CardId;
+  /** True when this card was created/cloned by another card's effect (not the played card itself). */
+  child?: boolean;
 }
 
 /**
@@ -59,6 +61,8 @@ export interface Aside {
   roundsLeft: number;
   /** Echo copies: the source card whose effect is repeated (for hover previews). */
   sourceCardId?: CardId;
+  /** True when this card was created/cloned by another card's effect (not the played card itself). */
+  child?: boolean;
 }
 
 export interface PlayerState {

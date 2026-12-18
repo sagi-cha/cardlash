@@ -7,7 +7,6 @@ import {
   DRAFT_OFFER_SIZE,
   DRAFT_PICKS_PER_ROUND,
   DRAFT_ROUNDS,
-  DRAFT_TOTAL_MS,
   GAME_MODES,
   MODE_INFO,
   QUICK_DECK_SIZE,
@@ -108,7 +107,6 @@ describe('game modes', () => {
     expect(DRAFT_DECK_SIZE).toBe(28);
     expect(DRAFT_PICKS_PER_ROUND).toBe(4);
     expect(DRAFT_ROUNDS).toBe(7);
-    expect(DRAFT_TOTAL_MS).toBe(5 * 60_000);
     const state = createDraftMatch({
       seed: 5,
       names: ['A', 'B'],

@@ -97,7 +97,6 @@ export const DRAFT_OFFER_SIZE = 9;
 export const DRAFT_PICKS_PER_ROUND = 4;
 export const DRAFT_ROUNDS = 7;
 export const DRAFT_DECK_SIZE = DRAFT_PICKS_PER_ROUND * DRAFT_ROUNDS;
-export const DRAFT_TOTAL_MS = 5 * 60_000;
 
 /** Draft offers are dealt from the full starter deck, copies included. */
 export const DRAFT_POOL: readonly CardId[] = STARTER_DECK;

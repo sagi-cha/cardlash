@@ -286,6 +286,12 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   color:#fff;
   transition:transform .16s cubic-bezier(.2,.85,.25,1), box-shadow .16s ease;
 }
+/* Child cards: created/cloned by another card's effect (greyed out so they read as spawned cards). */
+.card--child{
+  filter:grayscale(.92) brightness(1.12) contrast(.96);
+  border-color:#d8def0;
+  box-shadow:0 0 0 1px rgba(226,232,255,.5), 0 10px 22px rgba(0,0,0,.6);
+}
 .card--attack{
   --c1:#9c272e; --c2:#61161b; --c3:#380b0e; --edge:#df665f;
   --cost1:#ff7676; --cost2:#991b1b; --art1:#7f1d1d; --art2:#240709;
@@ -939,13 +945,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .draft-head__title{display:flex; flex-direction:column; gap:2px}
 .draft-head__mode{font-size:22px; font-weight:900; letter-spacing:1.2px; color:#ffe294; text-transform:uppercase}
 .draft-head__round{font-size:13px; font-weight:800; color:#b4bce0; letter-spacing:.4px}
-.draft-timer{margin-left:auto; display:flex; flex-direction:column; align-items:flex-end; gap:2px; padding:8px 16px; border-radius:12px; background:rgba(10,12,24,.6); border:1.5px solid #3b426b}
-.draft-timer__label{font-size:10px; font-weight:900; letter-spacing:1px; text-transform:uppercase; color:#98a2c7}
-.draft-timer__value{font-size:30px; font-weight:900; color:#ffe294; font-variant-numeric:tabular-nums; line-height:1}
-.draft-timer.is-low{border-color:#ff6b6b; background:rgba(255,80,80,.12)}
-.draft-timer.is-low .draft-timer__value{color:#ff9a8f}
-.draft-timer.is-paused{border-color:#8c93bd}
-.draft-head__actions{display:flex; align-items:center; gap:10px}
+.draft-head__actions{display:flex; align-items:center; gap:10px; margin-left:auto}
 .draft-progress{font-size:12px; font-weight:800; color:#c7cff0; background:rgba(10,12,24,.5); border:1px solid #2c3358; border-radius:999px; padding:5px 12px; white-space:nowrap; font-variant-numeric:tabular-nums}
 .draft-main{display:flex; flex-direction:column; gap:16px; align-items:center}
 .draft-instruction{margin:0; font-size:15px; font-weight:800; color:#f4f6fc; text-align:center}
@@ -972,7 +972,6 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 }
 @media (max-width: 640px){
   .draft-screen{padding:12px 10px 20px}
-  .draft-timer{margin-left:0}
   .draft-offer{grid-template-columns:repeat(2, 140px); gap:34px 18px}
 }
 .auth-panel__tabs{display:flex; gap:6px; margin-bottom:14px}
