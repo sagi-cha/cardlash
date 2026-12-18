@@ -1,5 +1,5 @@
 import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, STARTER_DECK, type CardContext, type DamageResult } from './cards';
-import { buildQuickDeck } from './modes';
+import { buildQuickDeck, MODE_INFO } from './modes';
 import { shuffleWithRng } from './rng';
 import type {
   ActionResult,
@@ -22,11 +22,11 @@ const MAX_LOG_ENTRIES = 30;
 
 export const otherPlayer = (side: PlayerIndex): PlayerIndex => (side === 0 ? 1 : 0);
 
-function newPlayer(name: string): PlayerState {
+function newPlayer(name: string, maxHp: number = MAX_HP): PlayerState {
   return {
     name,
-    hp: MAX_HP,
-    maxHp: MAX_HP,
+    hp: maxHp,
+    maxHp,
     energy: MAX_ENERGY,
     maxEnergy: MAX_ENERGY,
     bonusEnergy: 0,
@@ -165,7 +165,7 @@ export function createMatch(config: CreateMatchConfig): GameState {
     status: 'playing',
     winner: null,
     reason: null,
-    players: [newPlayer(config.names[0]), newPlayer(config.names[1])],
+    players: [newPlayer(config.names[0], MODE_INFO[mode].maxHp), newPlayer(config.names[1], MODE_INFO[mode].maxHp)],
     log: [{ kind: 'system', code: 'start' }],
   };
 
@@ -200,7 +200,7 @@ export function createDraftMatch(config: DraftMatchConfig): GameState {
     status: 'playing',
     winner: null,
     reason: null,
-    players: [newPlayer(config.names[0]), newPlayer(config.names[1])],
+    players: [newPlayer(config.names[0], MODE_INFO.drafts.maxHp), newPlayer(config.names[1], MODE_INFO.drafts.maxHp)],
     log: [{ kind: 'system', code: 'start' }],
   };
   const ignore: GameEvent[] = [];
@@ -975,8 +975,8 @@ function resolveCard(
       // True aside cards (Venom) BECOME the aside and keep card.uid. Attack
       // cards (Venomstrike) spend to discard after resolving, so their poison
       // aside is a copy effect and needs a fresh uid to avoid duplicating it.
-      const asideIsPlayedCard = def.type === 'aside';
-      placeAside(state, target, asideIsPlayedCard ? card.uid : `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events, undefined, !asideIsPlayedCard);
+      // Either way the aside is the played card's own effect: not a child card.
+      placeAside(state, target, def.type === 'aside' ? card.uid : `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events);
       outcome.aside = { amount, rounds, onTarget: true };
     },
 
@@ -986,7 +986,7 @@ function resolveCard(
     },
 
     leaveAsideOnTarget(amount: number, rounds: number, kind: AsideKind): void {
-      placeAside(state, target, `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events, undefined, def.type !== 'aside');
+      placeAside(state, target, `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events);
       outcome.aside = { amount, rounds, onTarget: true };
     },
 
