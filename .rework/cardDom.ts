@@ -1,5 +1,5 @@
 import { CARDS } from './cards';
-import type { CardId } from '../shared/types';
+import type { CardId } from './types';
 import { CARD_ART, CARD_DESC_HTML, CRACK_SVG, PILL_ICON_SVG, PILL_INFO } from './cardArt';
 
 /** Build a card element imperatively for fly / ghost effects (never React-managed). */
