@@ -119,7 +119,7 @@ describe('game modes', () => {
     expect(totalPerSeat).toEqual([28, 28]);
   });
 
-  it('defaults createMatch to Duels with the 73-card starter deck and labels mode in snapshots', () => {
+  it('defaults createMatch to Duels with the 83-card starter deck and labels mode in snapshots', () => {
     const duel = createMatch({ seed: 11, names: ['A', 'B'] });
     expect(duel.mode).toBe('duels');
     expect(duel.players[0].hand.length + duel.players[0].draw.length).toBe(DECK_SIZE);

@@ -22,18 +22,20 @@ import type { CardId, GameEvent, GameMode, GameState, PlayerIndex } from '../sha
 const N = Number(process.argv[2] ?? 300);
 const AVG_TURN_SECONDS = Number(process.argv[3] ?? 35);
 const FIRST_ROUND = true;
-const POLICIES = ['aggro', 'hard', 'easy'] as const;
-type Policy = (typeof POLICIES)[number];
+const POLICIES = (['aggro', 'hard', 'easy'] as const).filter(p => !process.argv[4] || p === process.argv[4]);
+const MODES = (['quicks', 'duels', 'drafts'] as const).filter(m => !process.argv[5] || m === process.argv[5]);
+type Policy = 'aggro' | 'hard' | 'easy';
 
 function roundSeed(baseSeed: number, round: number): number {
   return round === 1 ? baseSeed >>> 0 : ((baseSeed >>> 0) ^ Math.imul(round, 0x9e3779b1)) >>> 0;
 }
 
-/** Mirror the server's draft: 7 rounds, bot picks the first 4 of 9. */
+/** Mirror the server's draft: 7 rounds, bot picks the first 4 of 9, offers are cumulative without replacement. */
 function draftDeck(baseSeed: number): CardId[] {
+  const seeds = Array.from({ length: 7 }, (_, i) => roundSeed(baseSeed, i + 1));
   const deck: CardId[] = [];
   for (let round = 1; round <= 7; round++) {
-    const offer = dealDraftOffer([], roundSeed(baseSeed, round));
+    const offer = dealDraftOffer(seeds.slice(0, round - 1), seeds[round - 1]!);
     deck.push(...offer.slice(0, 4));
   }
   return deck;
@@ -201,7 +203,7 @@ function report(mode: GameMode, policy: Policy): void {
 }
 
 for (const policy of POLICIES) {
-  for (const mode of ['quicks', 'duels', 'drafts'] as const) {
+  for (const mode of MODES) {
     report(mode, policy);
   }
 }

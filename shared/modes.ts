@@ -32,7 +32,7 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
   duels: {
     id: 'duels',
     name: 'Duels',
-    description: 'Full 73-card deck, 100 HP, classic 120-second turns, pure duel.',
+    description: 'Full 83-card deck, 100 HP, classic 120-second turns, pure duel.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: MAX_HP,
   },
@@ -103,22 +103,32 @@ export const DRAFT_PICKS_PER_ROUND = 4;
 export const DRAFT_ROUNDS = 7;
 export const DRAFT_DECK_SIZE = DRAFT_PICKS_PER_ROUND * DRAFT_ROUNDS;
 
-/** Draft offers are dealt from the full starter deck, copies included. */
+/** Draft offers are dealt from the starter deck; extra defensive copies make those cards more likely in each offer. */
 export const DRAFT_POOL: readonly CardId[] = STARTER_DECK;
 
 /**
- * Deal the offers for a sequence of round seeds. Each round offers 9 distinct
- * cards and never offers a card more times across the draft than the full
- * starter deck contains it. Deterministic for a given seed sequence.
+ * Deal the offers for a sequence of round seeds. Cards are weighted by how
+ * many copies remain in the pool. Each round offers 9 distinct cards and
+ * never offers a card more times across the draft than the full starter deck
+ * contains it. Deterministic for a given seed sequence.
  */
 function dealDraftOffers(seeds: readonly number[]): CardId[][] {
   const remaining = new Map<CardId, number>();
-  for (const id of STARTER_DECK) remaining.set(id, (remaining.get(id) ?? 0) + 1);
+  for (const id of DRAFT_POOL) remaining.set(id, (remaining.get(id) ?? 0) + 1);
   const offers: CardId[][] = [];
   for (const seed of seeds) {
-    const available = [...remaining.keys()].filter(id => (remaining.get(id) ?? 0) > 0);
-    const shuffled = shuffleWithRng(available, seed >>> 0);
-    const offer = shuffled.items.slice(0, DRAFT_OFFER_SIZE);
+    // Weight cards by remaining copies so extra defensive copies in DRAFT_POOL
+    // show up more often. Offer stays 9 distinct cards.
+    const weighted: CardId[] = [];
+    for (const [id, count] of remaining) {
+      for (let i = 0; i < count; i++) weighted.push(id);
+    }
+    const shuffled = shuffleWithRng(weighted, seed >>> 0);
+    const offer: CardId[] = [];
+    for (const id of shuffled.items) {
+      if (offer.length >= DRAFT_OFFER_SIZE) break;
+      if (!offer.includes(id)) offer.push(id);
+    }
     for (const id of offer) remaining.set(id, (remaining.get(id) ?? 0) - 1);
     offers.push(offer);
   }
