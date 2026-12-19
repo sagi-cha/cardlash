@@ -441,9 +441,9 @@ describe('stats and leaderboards', () => {
   });
 
   it('records damage dealt and blocked from a real match', async () => {
-    // Seed 707 opens seat 0 with Strike + Bulwark and seat 1 with Hearthfire,
+    // Seed 411 opens seat 0 with Strike + Bulwark and seat 1 with Hearthfire,
     // and redraws Sunder for seat 0 on turn 2.
-    const h = await startServer(707);
+    const h = await startServer(411);
     const alice = await signUp(h, 'alice@example.com', 'Alice');
     const bob = await signUp(h, 'bob@example.com', 'Bob');
     const a = await WsClient.connect(h.wsUrl, alice.cookie);
@@ -484,7 +484,7 @@ describe('stats and leaderboards', () => {
     const afterTurn1 = await act(seat1, seat0, { type: 'endTurn' });
     seat0Snap = afterTurn1.theirs;
 
-    // Seat 0: Sunder (8 damage into the 4 Block ward), end turn.
+    // Seat 0: Sunder (7 damage into the 4 Block ward), end turn.
     await act(seat0, seat1, { type: 'placeCard', cardUid: uidOf(seat0Snap, 'sunder') });
     const afterTurn2 = await act(seat0, seat1, { type: 'endTurn' });
     seat1Snap = afterTurn2.theirs;
@@ -500,7 +500,7 @@ describe('stats and leaderboards', () => {
     const meB = (await (await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: bob.cookie } })).json()) as {
       stats: { gamesPlayed: number; wins: number; damageDealt: number; damageBlocked: number };
     };
-    expect(meA.stats).toEqual({ gamesPlayed: 1, wins: 1, damageDealt: 14, damageBlocked: 0 });
+    expect(meA.stats).toEqual({ gamesPlayed: 1, wins: 1, damageDealt: 13, damageBlocked: 0 });
     expect(meB.stats).toEqual({ gamesPlayed: 1, wins: 0, damageDealt: 0, damageBlocked: 4 });
 
     // Only wins leaderboards exist now; damage is no longer a ranked metric.
@@ -1386,7 +1386,7 @@ describe('game modes: queues and timers', () => {
     await a.waitFor(isUpdateWhere(s => s.status === 'over'));
   });
 
-  it('runs a Drafts bot match: 7 rounds of 4-of-9 picks, then a 28-card match', async () => {
+  it('runs a Drafts bot match: 8 rounds of 4-of-9 picks, then a 32-card match', async () => {
     const h = await startServer({ seed: 12345, botDelayMs: 5, realTimers: true });
     const account = await signUp(h, 'drafter@example.com', 'Drafter');
     const client = await WsClient.connect(h.wsUrl, account.cookie);
@@ -1398,23 +1398,23 @@ describe('game modes: queues and timers', () => {
       m.type === 'draftState' && m.draft.round === round;
     let draft = (await client.waitFor(isDraft)).draft;
     expect(draft.round).toBe(1);
-    expect(draft.totalRounds).toBe(7);
+    expect(draft.totalRounds).toBe(8);
     expect(draft.offer).toHaveLength(9);
     expect(draft.picksPerRound).toBe(4);
     expect(draft.deck).toEqual([]);
-    expect(draft.deckSize).toBe(28);
+    expect(draft.deckSize).toBe(32);
 
     // Reject an invalid pick (wrong count).
     client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 3) });
     const rejected = await client.waitFor(m => m.type === 'actionRejected');
     expect(rejected.type).toBe('actionRejected');
 
-    for (let round = 1; round <= 7; round++) {
+    for (let round = 1; round <= 8; round++) {
       expect(draft.round).toBe(round);
       expect(draft.offer).toHaveLength(9);
       expect(draft.waiting).toBe(false);
       client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 4) });
-      if (round < 7) {
+      if (round < 8) {
         // Each seat advances independently: our next offer arrives without waiting for the bot.
         draft = (await client.waitFor(isDraftAt(round + 1))).draft;
         expect(draft.deck).toHaveLength(round * 4);
@@ -1422,12 +1422,12 @@ describe('game modes: queues and timers', () => {
       }
     }
 
-    // After the 7th round, the match starts with a 28-card deck.
+    // After the 8th round, the match starts with a 32-card deck.
     const initial = await client.waitFor(isUpdate);
     expect(initial.snapshot.mode).toBe('drafts');
     expect(initial.snapshot.planning).toBe(true);
     const me = initial.snapshot.players[0];
-    expect(me.hand.length + me.drawCount + me.discardCount).toBe(28);
+    expect(me.hand.length + me.drawCount + me.discardCount).toBe(32);
     expect(initial.snapshot.turnTimeMs).toBe(120_000);
 
     // Round 1 is simultaneous: wait for the bot to lock in, then lock in ourselves.
@@ -1480,9 +1480,9 @@ describe('game modes: queues and timers', () => {
 
     // Complete the draft, then a draft pick is rejected because the match is live.
     let latest = draft;
-    for (let round = 1; round <= 7; round++) {
+    for (let round = 1; round <= 8; round++) {
       client.send({ type: 'draftPick', cardIds: latest.offer.slice(0, 4) });
-      if (round < 7) {
+      if (round < 8) {
         latest = (await client.waitFor(isDraftAt(round + 1))).draft;
       }
     }
@@ -1572,7 +1572,7 @@ describe('game modes: queues and timers', () => {
     expect(over.snapshot.reason).toBe('forfeit');
   });
 
-  it('starts a draft match only after both players have picked all 28 cards', async () => {
+  it('starts a draft match only after both players have picked all 32 cards', async () => {
     const h = await startServer();
     const alice = await signUp(h, 'draftwait-a@example.com', 'Alice');
     const bob = await signUp(h, 'draftwait-b@example.com', 'Bob');
@@ -1589,16 +1589,16 @@ describe('game modes: queues and timers', () => {
     let draftA = (await a.waitFor(isDraft)).draft;
     await b.waitFor(isDraft);
 
-    // Alice drafts all 7 rounds immediately; Bob has picked nothing yet.
-    for (let round = 1; round <= 7; round++) {
+    // Alice drafts all 8 rounds immediately; Bob has picked nothing yet.
+    for (let round = 1; round <= 8; round++) {
       a.send({ type: 'draftPick', cardIds: draftA.offer.slice(0, 4) });
-      if (round < 7) {
+      if (round < 8) {
         draftA = (await a.waitFor(isDraftAt(round + 1))).draft;
       }
     }
     const waiting = (await a.waitFor(isDraft)).draft;
     expect(waiting.waiting).toBe(true);
-    expect(waiting.deck).toHaveLength(28);
+    expect(waiting.deck).toHaveLength(32);
 
     // Bob is still on round 1 with his full offer; the match has not started.
     const draftB0 = (await b.waitFor(isDraft)).draft;
@@ -1607,9 +1607,9 @@ describe('game modes: queues and timers', () => {
     expect(draftB0.waiting).toBe(false);
 
     let draftB = draftB0;
-    for (let round = 1; round <= 7; round++) {
+    for (let round = 1; round <= 8; round++) {
       b.send({ type: 'draftPick', cardIds: draftB.offer.slice(0, 4) });
-      if (round < 7) {
+      if (round < 8) {
         draftB = (await b.waitFor(isDraftAt(round + 1))).draft;
       }
     }
@@ -1618,9 +1618,9 @@ describe('game modes: queues and timers', () => {
     expect(initialA.snapshot.mode).toBe('drafts');
     expect(initialB.snapshot.mode).toBe('drafts');
     const aliceMe = initialA.snapshot.players[0];
-    expect(aliceMe.hand.length + aliceMe.drawCount + aliceMe.discardCount).toBe(28);
+    expect(aliceMe.hand.length + aliceMe.drawCount + aliceMe.discardCount).toBe(32);
     const bobMe = initialB.snapshot.players[1];
-    expect(bobMe.hand.length + bobMe.drawCount + bobMe.discardCount).toBe(28);
+    expect(bobMe.hand.length + bobMe.drawCount + bobMe.discardCount).toBe(32);
   });
 });
 
@@ -1693,13 +1693,13 @@ describe('anonymous gameplay analytics', () => {
     const isDraftAt = (round: number) => (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> =>
       m.type === 'draftState' && m.draft.round === round;
     let draft = (await client.waitFor(isDraft)).draft;
-    for (let round = 1; round <= 7; round++) {
+    for (let round = 1; round <= 8; round++) {
       client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 4) });
-      if (round < 7) draft = (await client.waitFor(isDraftAt(round + 1))).draft;
+      if (round < 8) draft = (await client.waitFor(isDraftAt(round + 1))).draft;
     }
     await client.waitFor(isUpdate);
     const rows = h.app.db.prepare('SELECT seat, round, offer, picks FROM analytics_draft_picks').all() as Array<{ seat: number; round: number; offer: string; picks: string }>;
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(8);
     expect(new Set(rows.map(r => r.seat))).toEqual(new Set([0]));
     expect(JSON.parse(rows[0]!.offer)).toHaveLength(9);
     expect(JSON.parse(rows[0]!.picks)).toHaveLength(4);
