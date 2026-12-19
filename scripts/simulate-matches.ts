@@ -16,15 +16,19 @@ import { CARDS } from '../shared/cards';
 import { applyAction, createDraftMatch, createMatch, previewQueueResolution } from '../shared/engine';
 import { DRAFT_ROUNDS, dealDraftOffer } from '../shared/modes';
 import { botPlan } from '../server/bot';
+import { shuffleWithRng } from '../shared/rng';
 import type { BotDifficulty } from '../shared/protocol';
 import type { CardId, GameEvent, GameMode, GameState, PlayerIndex } from '../shared/types';
 
 const N = Number(process.argv[2] ?? 300);
 const AVG_TURN_SECONDS = Number(process.argv[3] ?? 35);
 const FIRST_ROUND = true;
-const POLICIES = (['aggro', 'hard', 'easy'] as const).filter(p => !process.argv[4] || p === process.argv[4]);
+const POLICIES = (['aggro', 'hard', 'easy', 'random'] as const).filter(p => !process.argv[4] || p === process.argv[4]);
 const MODES = (['quicks', 'duels', 'drafts'] as const).filter(m => !process.argv[5] || m === process.argv[5]);
-type Policy = 'aggro' | 'hard' | 'easy';
+const SHARD_INDEX = Number(process.argv[6] ?? 0);
+const SHARD_COUNT = Math.max(1, Number(process.argv[7] ?? 1));
+const JSON_OUTPUT = process.env.SIM_JSON === '1';
+type Policy = 'aggro' | 'hard' | 'easy' | 'random';
 
 function roundSeed(baseSeed: number, round: number): number {
   return round === 1 ? baseSeed >>> 0 : ((baseSeed >>> 0) ^ Math.imul(round, 0x9e3779b1)) >>> 0;
@@ -98,8 +102,33 @@ interface Result {
   winner: PlayerIndex | null;
 }
 
+/** Random policy: each step plays a uniformly random card from hand; if it is
+ * unaffordable, the turn ends. This is weaker and noisier than easy's
+ * random-order play-all-affordable bot. */
+function randomPlan(state: GameState, side: PlayerIndex): { state: GameState; events: GameEvent[] } {
+  let current = state;
+  const events: GameEvent[] = [];
+  const baseSeed =
+    (state.rngState ^ Math.imul(state.turn, 0x9e3779b1) ^ Math.imul(side + 1, 0x85ebca6b)) >>> 0;
+  for (let step = 0; step < 20; step++) {
+    if (current.status !== 'playing') break;
+    const p = current.players[side];
+    if (p.hand.length === 0) break;
+    const order = shuffleWithRng(p.hand, (baseSeed + Math.imul(step + 1, 0x9e3779b1)) >>> 0).items;
+    const card = order[0];
+    if (!card || CARDS[card.cardId].cost > p.energy) break;
+    const res = applyAction(current, { type: 'placeCard', side, cardUid: card.uid });
+    if (!res.ok) break;
+    current = res.state;
+    events.push(...res.events);
+    if (previewQueueResolution(current, side).state.status === 'over') break;
+  }
+  return { state: current, events };
+}
+
 function planFor(policy: Policy, state: GameState, side: PlayerIndex) {
   if (policy === 'aggro') return aggroPlan(state, side);
+  if (policy === 'random') return randomPlan(state, side);
   return botPlan(state, side, policy satisfies BotDifficulty);
 }
 
@@ -158,7 +187,7 @@ function quantile(sorted: number[], q: number): number {
 function summarize(values: number[]): string {
   const s = [...values].sort((a, b) => a - b);
   const avg = values.reduce((a, b) => a + b, 0) / values.length;
-  return `avg ${avg.toFixed(2)} | p10 ${quantile(s, 0.1).toFixed(1)} | median ${quantile(s, 0.5).toFixed(1)} | p90 ${quantile(s, 0.9).toFixed(1)}`;
+  return `avg ${avg.toFixed(2)} | min ${s[0]!.toFixed(1)} | p5 ${quantile(s, 0.05).toFixed(1)} | median ${quantile(s, 0.5).toFixed(1)} | p95 ${quantile(s, 0.95).toFixed(1)} | max ${s.at(-1)!.toFixed(1)}`;
 }
 
 const TARGET_MINUTES: Record<GameMode, [number, number]> = {
@@ -167,6 +196,18 @@ const TARGET_MINUTES: Record<GameMode, [number, number]> = {
   drafts: [6, 10],
 };
 
+interface RawReport {
+  mode: GameMode;
+  policy: Policy;
+  rounds: number[];
+  turns: number[];
+  plays: number[];
+  damage: number[];
+  seat0Wins: number;
+  seat0Games: number;
+}
+const JSON_REPORTS: RawReport[] = [];
+
 function report(mode: GameMode, policy: Policy): void {
   const rounds: number[] = [];
   const turnsList: number[] = [];
@@ -174,7 +215,7 @@ function report(mode: GameMode, policy: Policy): void {
   const damages: number[] = [];
   let seat0Wins = 0;
   let seat0Games = 0;
-  for (let i = 0; i < N; i++) {
+  for (let i = SHARD_INDEX; i < N; i += SHARD_COUNT) {
     const seed = (Math.imul(i + 1, 2654435761) + 12345) >>> 0;
     const r = runMatch(mode, seed, policy);
     rounds.push(r.rounds);
@@ -186,6 +227,9 @@ function report(mode: GameMode, policy: Policy): void {
       if (r.winner === 0) seat0Wins += 1;
     }
   }
+  JSON_REPORTS.push({ mode, policy, rounds, turns: turnsList, plays, damage: damages, seat0Wins, seat0Games });
+  if (JSON_OUTPUT) return;
+  const n = turnsList.length;
   const [minMin, maxMin] = TARGET_MINUTES[mode];
   const loT = Math.ceil((minMin * 60) / AVG_TURN_SECONDS);
   const hiT = Math.floor((maxMin * 60) / AVG_TURN_SECONDS);
@@ -193,8 +237,8 @@ function report(mode: GameMode, policy: Policy): void {
   const inRange = turnsList.filter(t => t >= loT && t <= hiT).length;
   const short = turnsList.filter(t => t < loT).length;
   const long = turnsList.filter(t => t > hiT).length;
-  console.log(`\n=== ${mode} / ${policy} (n=${N}, ${AVG_TURN_SECONDS}s per turn) ===`);
-  console.log(`Target ${minMin}-${maxMin} min = ${loT}-${hiT} turns: in range ${((inRange / N) * 100).toFixed(1)}% | too short ${((short / N) * 100).toFixed(1)}% | too long ${((long / N) * 100).toFixed(1)}%`);
+  console.log(`\n=== ${mode} / ${policy} (n=${n}, ${AVG_TURN_SECONDS}s per turn) ===`);
+  console.log(`Target ${minMin}-${maxMin} min = ${loT}-${hiT} turns: in range ${((inRange / n) * 100).toFixed(1)}% | too short ${((short / n) * 100).toFixed(1)}% | too long ${((long / n) * 100).toFixed(1)}%`);
   console.log(`Damage dealt per match: ${summarize(damages)} | per turn: ${(damages.reduce((a, b) => a + b, 0) / turnsList.reduce((a, b) => a + b, 0)).toFixed(1)}`);
   console.log(`Rounds:   ${summarize(rounds)}`);
   console.log(`Turns:    ${summarize(turnsList)}`);
@@ -207,3 +251,4 @@ for (const policy of POLICIES) {
     report(mode, policy);
   }
 }
+if (JSON_OUTPUT) console.log(JSON.stringify(JSON_REPORTS));

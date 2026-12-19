@@ -125,9 +125,9 @@ npx tsx scripts/simulate-matches.ts 300 35 aggro        # only the aggro policy
 npx tsx scripts/simulate-matches.ts 300 35 aggro drafts # only Drafts with the aggro policy
 ```
 
-Runs three policies per mode with the real rules engine: `aggro` (damage-first, like an aggressive human),
-`hard` (the server's greedy scoring bot) and `easy` (the server's random-order bot). The simultaneous first
-round counts as one turn of wall-clock time. Prints rounds, turns, estimated duration and the share of
+Runs four policies per mode with the real rules engine: `aggro` (damage-first, like an aggressive human),
+`hard` (the server's greedy scoring bot), `easy` (the server's random-order bot) and `random` (random card
+attempts). The simultaneous first round counts as one turn of wall-clock time. Prints rounds, turns, estimated duration and the share of
 matches inside the product targets (Quicks 4-6 min, Drafts 6-10 min, Duels 8-12 min).
 
 ### Legal details
