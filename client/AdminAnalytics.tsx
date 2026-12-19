@@ -520,6 +520,8 @@ export function AdminAnalytics() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [section, setSection] = useState<AnalyticsSection>('overview');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const [mode, setMode] = useState<GameMode | ''>('');
   const [version, setVersion] = useState('');
@@ -560,6 +562,31 @@ export function AdminAnalytics() {
     if (to != null) params.set('to', String(to));
     return params.toString();
   }, [mode, version, range, customFrom, customTo]);
+
+  const exportAnalytics = async () => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const params = new URLSearchParams(filterQuery);
+      params.set('timeline', '1');
+      const res = await fetch(`/api/admin/analytics/export?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `cardlash-analytics-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(String(err));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -710,6 +737,10 @@ export function AdminAnalytics() {
         </div>
         {loading && <span className="an-loading">Loading…</span>}
         {summary && <span className="an-filterbar__meta">{summary.totals.matches} matches · {summary.totals.botMatches} vs bot</span>}
+        <button type="button" className="admin-chip" disabled={exporting} onClick={() => void exportAnalytics()} title="Download the filtered analytics data as a JSON file">
+          {exporting ? 'Exporting…' : 'Export JSON'}
+        </button>
+        {exportError && <span className="lobby__error">Export failed: {exportError}</span>}
       </div>
 
       <div className="admin-subtabs">

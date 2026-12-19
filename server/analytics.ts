@@ -1534,6 +1534,97 @@ export function listAnalyticsMatches(db: DatabaseSync, raw: RawFilter, opts: Mat
   return { total: totalRow.n, page, pageSize, matches: rows.map(rowToMatchRow) };
 }
 
+export interface AnalyticsExportPayload {
+  exportedAt: string;
+  filters: AnalyticsFilters & { timeline: boolean };
+  counts: { matches: number; plays: number; draftPicks: number; timeline?: number };
+  matches: Array<Record<string, unknown>>;
+  plays: Array<Record<string, unknown>>;
+  draftPicks: Array<Record<string, unknown>>;
+  timeline?: Array<Record<string, unknown>>;
+}
+
+function parseStoredJson(value: unknown, fallback: unknown): unknown {
+  if (typeof value !== 'string') return fallback;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}
+
+/** Full filtered analytics dump for the admin JSON download. */
+export function getAnalyticsExport(db: DatabaseSync, raw: RawFilter, includeTimeline = false): AnalyticsExportPayload {
+  const filters = parseFilters(raw);
+  const where = filterSql(filters);
+  const matchRows = db
+    .prepare(
+      `SELECT m.id, m.started_at AS startedAt, m.ended_at AS endedAt, m.version, m.mode,
+              m.duration_ms AS durationMs, m.rounds, m.turns, m.end_reason AS endReason,
+              m.winner_seat AS winnerSeat, m.first_round AS firstRound, m.draft,
+              m.seat_types AS seatTypes, m.seats, m.summary
+       FROM analytics_matches m WHERE ${where.sql} ORDER BY m.ended_at ASC`,
+    )
+    .all(...where.params) as unknown as Array<Record<string, unknown>>;
+  const matches = matchRows.map(row => ({
+    ...row,
+    seatTypes: parseStoredJson(row.seatTypes, row.seatTypes),
+    seats: parseStoredJson(row.seats, row.seats),
+    summary: parseStoredJson(row.summary, row.summary),
+  }));
+
+  const playRows = db
+    .prepare(
+      `SELECT p.match_id AS matchId, p.round, p.seat, p.card_id AS cardId, p.card_type AS cardType,
+              p.cost, p.damage, p.absorbed, p.self_damage AS selfDamage, p.ward, p.healed, p.drawn,
+              p.vuln, p.weak, p.strength, p.other
+       FROM analytics_plays p JOIN analytics_matches m ON m.id = p.match_id
+       WHERE ${where.sql} ORDER BY p.match_id, p.id`,
+    )
+    .all(...where.params) as unknown as Array<Record<string, unknown>>;
+  const plays = playRows.map(row => ({ ...row, other: parseStoredJson(row.other, row.other) }));
+
+  let draftPicks: Array<Record<string, unknown>> = [];
+  if (!filters.mode || filters.mode === 'drafts') {
+    const dWhere = draftFilterSql(filters);
+    const draftRows = db
+      .prepare(
+        `SELECT d.draft_id AS draftId, d.seat, d.round, d.offer, d.picks, d.at_ms AS atMs, d.version
+         FROM analytics_draft_picks d WHERE ${dWhere.sql} ORDER BY d.at_ms ASC, d.id ASC`,
+      )
+      .all(...dWhere.params) as unknown as Array<Record<string, unknown>>;
+    draftPicks = draftRows.map(row => ({
+      ...row,
+      offer: parseStoredJson(row.offer, row.offer),
+      picks: parseStoredJson(row.picks, row.picks),
+    }));
+  }
+
+  const payload: AnalyticsExportPayload = {
+    exportedAt: new Date().toISOString(),
+    filters: { ...filters, timeline: includeTimeline },
+    counts: { matches: matches.length, plays: plays.length, draftPicks: draftPicks.length },
+    matches,
+    plays,
+    draftPicks,
+  };
+
+  if (includeTimeline) {
+    const timelineRows = db
+      .prepare(
+        `SELECT t.match_id AS matchId, t.seq, t.round, t.seat, t.kind, t.card_id AS cardId, t.data, t.at_ms AS atMs
+         FROM analytics_timeline t JOIN analytics_matches m ON m.id = t.match_id
+         WHERE ${where.sql} ORDER BY t.match_id, t.seq`,
+      )
+      .all(...where.params) as unknown as Array<Record<string, unknown>>;
+    const timeline = timelineRows.map(row => ({ ...row, data: parseStoredJson(row.data, row.data) }));
+    payload.counts.timeline = timeline.length;
+    payload.timeline = timeline;
+  }
+
+  return payload;
+}
+
 export function getAnalyticsMatchDetail(db: DatabaseSync, id: string): AnalyticsMatchDetail | null {
   const row = db
     .prepare(

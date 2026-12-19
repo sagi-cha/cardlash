@@ -137,7 +137,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     s2.players[0].hand = [{ uid: 't1', cardId: 'tonic' }];
     s2 = must(applyAction(s2, { type: 'placeCard', side: 0, cardUid: 't1' }));
     const fc2 = forecastQueue(snapshotOf(s2, 0));
-    expect(fc2.selfHpAfter).toBe(45);
+    expect(fc2.selfHpAfter).toBe(43);
     expect(fc2.selfLoss).toBe(0);
   });
 
@@ -157,15 +157,15 @@ describe('forecast vs actual resolution (50 random hands)', () => {
       s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: uid }));
     }
     const fc = forecastQueue(snapshotOf(s, 0));
-    // Strike: 6 + 4 Strength + 3 Focus = 13. Riposte: 3 + 4 Strength + 4 reactive = 11.
-    expect(fc.foeHpAfter).toBe(MAX_HP - 13 - 11);
-    // Glass Cannon applied 3 Vulnerable in round 1; still full after my end turn.
-    expect(fc.selfStatus).toEqual({ strength: 4, vuln: 3, weak: 0 });
+    // Strike: 6 + 2 Strength + 2 Focus = 10. Riposte: 2 + 2 Strength + 2 reactive = 6.
+    expect(fc.foeHpAfter).toBe(MAX_HP - 10 - 6);
+    // Glass Cannon applied 2 Vulnerable in round 1; still full after my end turn.
+    expect(fc.selfStatus).toEqual({ strength: 2, vuln: 2, weak: 0 });
     expect(fc.foeStatus).toEqual({ strength: 0, vuln: 0, weak: 0 });
     const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
     expect(resolved.players[1].hp).toBe(fc.foeHpAfter);
-    expect(resolved.players[0].strength).toBe(4);
-    expect(resolved.players[0].vuln).toBe(3);
+    expect(resolved.players[0].strength).toBe(2);
+    expect(resolved.players[0].vuln).toBe(2);
   });
 
   it('uses ward state for Shield Bash and Wrecking Ball in the preview', () => {
@@ -182,9 +182,9 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'sb1' }));
     s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'wb1' }));
     const fc = forecastQueue(snapshotOf(s, 0));
-    // Shield Bash: 6 absorbed by foe ward (10 -> 4). Wrecking Ball: 6 damage
-    // doubled vs the remaining 4 Block and 4 left over to HP.
-    expect(fc.foeHpAfter).toBe(MAX_HP - 4);
+    // Shield Bash: 6 absorbed by foe ward (10 -> 4). Wrecking Ball: 4 damage
+    // strips the remaining 4 Block (2 damage) and leaves 2 for HP.
+    expect(fc.foeHpAfter).toBe(MAX_HP - 2);
     expect(fc.absorbed).toBe(10);
     expect(fc.selfHpAfter).toBe(MAX_HP);
     const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
@@ -219,10 +219,10 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     ];
     s2 = must(applyAction(s2, { type: 'placeCard', side: 0, cardUid: 'sw1' }));
     const fc2 = forecastQueue(snapshotOf(s2, 0));
-    expect(fc2.selfHpAfter).toBe(43);
+    expect(fc2.selfHpAfter).toBe(42);
     expect(fc2.foeHpAfter).toBe(MAX_HP);
     const resolved2 = must(applyAction(s2, { type: 'endTurn', side: 0 }));
-    expect(resolved2.players[0].hp).toBe(43);
+    expect(resolved2.players[0].hp).toBe(42);
     expect(resolved2.players[1].wards.map(w => w.hp)).toEqual([5]);
   });
 
