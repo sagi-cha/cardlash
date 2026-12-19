@@ -16,6 +16,7 @@ import { openDatabase } from './db';
 import { deleteCardIdea, isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
 import { getLegalConfig } from './legal';
 import {
+  getAnalyticsExport,
   getAnalyticsMatchDetail,
   getAnalyticsOptions,
   getAnalyticsSummary,
@@ -461,6 +462,34 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 200, getAdminOverview(db));
         return true;
       }
+      if (pathname === '/api/admin/analytics/export') {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        const num = (key: string): number | null => {
+          const raw = url.searchParams.get(key);
+          if (raw == null || raw === '') return null;
+          const n = Number(raw);
+          return Number.isFinite(n) ? n : null;
+        };
+        sendJson(
+          res,
+          200,
+          getAnalyticsExport(
+            db,
+            {
+              mode: url.searchParams.get('mode'),
+              version: url.searchParams.get('version'),
+              from: num('from'),
+              to: num('to'),
+            },
+            url.searchParams.get('timeline') === '1',
+          ),
+        );
+        return true;
+      }
+
       if (pathname === '/api/admin/analytics' || pathname === '/api/admin/analytics/options') {
         if (req.method !== 'GET') {
           sendJson(res, 405, { error: 'Method not allowed' });

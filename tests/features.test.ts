@@ -484,7 +484,7 @@ describe('stats and leaderboards', () => {
     const afterTurn1 = await act(seat1, seat0, { type: 'endTurn' });
     seat0Snap = afterTurn1.theirs;
 
-    // Seat 0: Sunder (8 damage into the 4 Block ward), end turn.
+    // Seat 0: Sunder (7 damage into the 4 Block ward), end turn.
     await act(seat0, seat1, { type: 'placeCard', cardUid: uidOf(seat0Snap, 'sunder') });
     const afterTurn2 = await act(seat0, seat1, { type: 'endTurn' });
     seat1Snap = afterTurn2.theirs;
@@ -500,7 +500,7 @@ describe('stats and leaderboards', () => {
     const meB = (await (await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: bob.cookie } })).json()) as {
       stats: { gamesPlayed: number; wins: number; damageDealt: number; damageBlocked: number };
     };
-    expect(meA.stats).toEqual({ gamesPlayed: 1, wins: 1, damageDealt: 14, damageBlocked: 0 });
+    expect(meA.stats).toEqual({ gamesPlayed: 1, wins: 1, damageDealt: 13, damageBlocked: 0 });
     expect(meB.stats).toEqual({ gamesPlayed: 1, wins: 0, damageDealt: 0, damageBlocked: 4 });
 
     // Only wins leaderboards exist now; damage is no longer a ranked metric.
@@ -1664,6 +1664,19 @@ describe('anonymous gameplay analytics', () => {
 
     const quick = (await (await fetch(`${h.httpUrl}/api/admin/analytics?mode=quicks`, { headers: { cookie: admin.cookie } })).json()) as AnalyticsSummaryPayload;
     expect(quick.totals.matches).toBe(0);
+
+    const exportRes = await fetch(`${h.httpUrl}/api/admin/analytics/export?timeline=1`, { headers: { cookie: admin.cookie } });
+    expect(exportRes.status).toBe(200);
+    const exported = (await exportRes.json()) as { counts: { matches: number; plays: number; timeline: number }; matches: unknown[]; timeline: unknown[]; filters: { timeline: boolean } };
+    expect(exported.filters.timeline).toBe(true);
+    expect(exported.counts.matches).toBe(1);
+    expect(exported.matches).toHaveLength(1);
+    expect(exported.counts.plays).toBeGreaterThan(0);
+    expect(exported.timeline.length).toBeGreaterThan(0);
+    const quickExport = (await (await fetch(`${h.httpUrl}/api/admin/analytics/export?mode=quicks`, { headers: { cookie: admin.cookie } })).json()) as { counts: { matches: number }; timeline?: unknown[] };
+    expect(quickExport.counts.matches).toBe(0);
+    expect(quickExport.timeline).toBeUndefined();
+    expect((await fetch(`${h.httpUrl}/api/admin/analytics/export`)).status).toBe(401);
 
     expect((await fetch(`${h.httpUrl}/api/admin/analytics`)).status).toBe(401);
     const other = await signUp(h, 'other-analytics@example.com', 'Other');

@@ -100,6 +100,34 @@ docker compose exec cardlash node scripts/export-survey.mjs
 
 Prints all stored survey responses as JSON (including user name and question answers).
 
+### Analytics export
+
+Admins can download the filtered analytics data as JSON from Admin → Analytics with the **Export JSON**
+button. The download uses the current mode, version and time-frame filters and includes matches, plays,
+draft picks and the per-match event timeline (`GET /api/admin/analytics/export`, same admin auth).
+
+For local use without the admin UI:
+
+```sh
+npm run analytics:export                      # JSON to stdout (matches, plays, draft picks)
+npm run analytics:export -- --out data.json   # write to a file
+npm run analytics:export -- --mode duels      # filter matches by mode
+npm run analytics:export -- --timeline        # also include the per-match event timeline (large)
+```
+
+Reads the anonymous `analytics_*` tables from `DATA_DIR/cardlash.db`.
+
+### Pacing simulation
+
+```sh
+npx tsx scripts/simulate-matches.ts 300 35    # 300 matches per mode/policy, 35s average turn
+```
+
+Runs three policies per mode with the real rules engine: `aggro` (damage-first, like an aggressive human),
+`hard` (the server's greedy scoring bot) and `easy` (the server's random-order bot). The simultaneous first
+round counts as one turn of wall-clock time. Prints rounds, turns, estimated duration and the share of
+matches inside the product targets (Quicks 4-6 min, Drafts 6-10 min, Duels 8-12 min).
+
 ### Legal details
 
 Set the `LEGAL_*` environment variables listed above. The Terms of Service, Privacy Policy and
