@@ -98,15 +98,15 @@ describe('game modes', () => {
     }
   });
 
-  it('creates a 28-card draft match from the drafted decks', () => {
+  it('creates a 32-card draft match from the drafted decks', () => {
     const deck: string[] = [];
     for (let round = 0; round < DRAFT_ROUNDS; round++) {
       deck.push(...dealDraftOffer([], 100 + round).slice(0, DRAFT_PICKS_PER_ROUND));
     }
     expect(deck).toHaveLength(DRAFT_DECK_SIZE);
-    expect(DRAFT_DECK_SIZE).toBe(28);
+    expect(DRAFT_DECK_SIZE).toBe(32);
     expect(DRAFT_PICKS_PER_ROUND).toBe(4);
-    expect(DRAFT_ROUNDS).toBe(7);
+    expect(DRAFT_ROUNDS).toBe(8);
     const state = createDraftMatch({
       seed: 5,
       names: ['A', 'B'],
@@ -116,10 +116,10 @@ describe('game modes', () => {
     expect(state.mode).toBe('drafts');
     expect(state.planning).toBe(true);
     const totalPerSeat = state.players.map(p => p.hand.length + p.draw.length + p.discard.length);
-    expect(totalPerSeat).toEqual([28, 28]);
+    expect(totalPerSeat).toEqual([32, 32]);
   });
 
-  it('defaults createMatch to Duels with the 73-card starter deck and labels mode in snapshots', () => {
+  it('defaults createMatch to Duels with the 83-card starter deck and labels mode in snapshots', () => {
     const duel = createMatch({ seed: 11, names: ['A', 'B'] });
     expect(duel.mode).toBe('duels');
     expect(duel.players[0].hand.length + duel.players[0].draw.length).toBe(DECK_SIZE);

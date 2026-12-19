@@ -32,14 +32,14 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
   duels: {
     id: 'duels',
     name: 'Duels',
-    description: 'Full 73-card deck, 100 HP, classic 120-second turns, pure duel.',
+    description: 'Full 83-card deck, 100 HP, classic 120-second turns, pure duel.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: MAX_HP,
   },
   drafts: {
     id: 'drafts',
     name: 'Drafts',
-    description: 'Pick 4 of 9 cards, 7 rounds, then duel.',
+    description: 'Pick 4 of 9 cards, 8 rounds, then duel.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: 80,
   },
@@ -100,7 +100,7 @@ export function buildQuickDeck(seed: number): CardId[] {
 
 export const DRAFT_OFFER_SIZE = 9;
 export const DRAFT_PICKS_PER_ROUND = 4;
-export const DRAFT_ROUNDS = 7;
+export const DRAFT_ROUNDS = 8;
 export const DRAFT_DECK_SIZE = DRAFT_PICKS_PER_ROUND * DRAFT_ROUNDS;
 
 /** Draft offers are dealt from the full starter deck, copies included. */
@@ -111,15 +111,49 @@ export const DRAFT_POOL: readonly CardId[] = STARTER_DECK;
  * cards and never offers a card more times across the draft than the full
  * starter deck contains it. Deterministic for a given seed sequence.
  */
+/** True if the remaining copies can still fill `slotsLeft` cards in the
+ * current offer and `futureRounds` complete 9-card offers after it. */
+function canFinishDraft(remaining: Map<CardId, number>, slotsLeft: number, futureRounds: number): boolean {
+  const counts = [...remaining.values()].filter(count => count > 0);
+  if (counts.length < slotsLeft) return false;
+  if (futureRounds === 0) return true;
+  for (let rounds = 1; rounds <= futureRounds; rounds++) {
+    const capacity = counts.reduce((sum, count) => sum + Math.min(count, rounds), 0);
+    if (capacity < DRAFT_OFFER_SIZE * rounds) return false;
+  }
+  // After filling the current offer, keep at least 9 distinct cards alive and
+  // enough copies for every later round.
+  const spare = counts.filter(count => count > futureRounds).length;
+  const nonSingle = counts.filter(count => count >= 2).length;
+  const remainingCapacity = (rounds: number) =>
+    counts.reduce((sum, count) => sum + Math.min(count, rounds), 0);
+  const killsDistinct = Math.max(0, slotsLeft - Math.min(slotsLeft, nonSingle));
+  const costsCapacity = Math.max(0, slotsLeft - Math.min(slotsLeft, spare));
+  if (counts.length - killsDistinct < DRAFT_OFFER_SIZE) return false;
+  return remainingCapacity(futureRounds) - costsCapacity >= DRAFT_OFFER_SIZE * futureRounds;
+}
+
 function dealDraftOffers(seeds: readonly number[]): CardId[][] {
   const remaining = new Map<CardId, number>();
-  for (const id of STARTER_DECK) remaining.set(id, (remaining.get(id) ?? 0) + 1);
+  for (const id of DRAFT_POOL) remaining.set(id, (remaining.get(id) ?? 0) + 1);
   const offers: CardId[][] = [];
-  for (const seed of seeds) {
+  for (let roundIndex = 0; roundIndex < seeds.length; roundIndex++) {
+    const seed = seeds[roundIndex]!;
+    const futureRounds = seeds.length - roundIndex - 1;
     const available = [...remaining.keys()].filter(id => (remaining.get(id) ?? 0) > 0);
     const shuffled = shuffleWithRng(available, seed >>> 0);
-    const offer = shuffled.items.slice(0, DRAFT_OFFER_SIZE);
-    for (const id of offer) remaining.set(id, (remaining.get(id) ?? 0) - 1);
+    const offer: CardId[] = [];
+    for (const id of shuffled.items) {
+      if (offer.length >= DRAFT_OFFER_SIZE) break;
+      const left = (remaining.get(id) ?? 0) - 1;
+      remaining.set(id, left);
+      const slotsLeft = DRAFT_OFFER_SIZE - offer.length - 1;
+      if (canFinishDraft(remaining, slotsLeft, futureRounds)) {
+        offer.push(id);
+      } else {
+        remaining.set(id, left + 1);
+      }
+    }
     offers.push(offer);
   }
   return offers;
