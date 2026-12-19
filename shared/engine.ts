@@ -149,7 +149,7 @@ export interface CreateMatchConfig {
  * Create a fresh match. Both players draw a HAND_SIZE opening hand; seat 0 takes the
  * first turn. Pure: the same config always produces the same state.
  * In `quicks`, a balanced random 32-card deck is generated from the seed unless one is passed.
- * In `drafts`, pass the 28-card deck each player drafted via `buildDraftMatch`.
+ * In `drafts`, pass the 32-card deck each player drafted via `buildDraftMatch`.
  */
 export function createMatch(config: CreateMatchConfig): GameState {
   const seed = config.seed >>> 0;
@@ -183,7 +183,7 @@ export function createMatch(config: CreateMatchConfig): GameState {
 export interface DraftMatchConfig {
   seed: number;
   names: readonly [string, string];
-  /** Each seat's drafted deck (the 28 cards they picked during the draft). */
+  /** Each seat's drafted deck (the 32 cards they picked during the draft). */
   decks: readonly [readonly CardId[], readonly CardId[]];
   firstRound?: boolean;
 }

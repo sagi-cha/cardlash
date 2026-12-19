@@ -137,7 +137,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     s2.players[0].hand = [{ uid: 't1', cardId: 'tonic' }];
     s2 = must(applyAction(s2, { type: 'placeCard', side: 0, cardUid: 't1' }));
     const fc2 = forecastQueue(snapshotOf(s2, 0));
-    expect(fc2.selfHpAfter).toBe(43);
+    expect(fc2.selfHpAfter).toBe(45);
     expect(fc2.selfLoss).toBe(0);
   });
 
@@ -157,8 +157,8 @@ describe('forecast vs actual resolution (50 random hands)', () => {
       s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: uid }));
     }
     const fc = forecastQueue(snapshotOf(s, 0));
-    // Strike: 6 + 2 Strength + 2 Focus = 10. Riposte: 2 + 2 Strength + 2 reactive = 6.
-    expect(fc.foeHpAfter).toBe(MAX_HP - 10 - 6);
+    // Strike: 6 + 2 Strength + 2 Focus = 10. Riposte: 3 + 2 Strength + 2 reactive = 7.
+    expect(fc.foeHpAfter).toBe(MAX_HP - 10 - 7);
     // Glass Cannon applied 2 Vulnerable in round 1; still full after my end turn.
     expect(fc.selfStatus).toEqual({ strength: 2, vuln: 2, weak: 0 });
     expect(fc.foeStatus).toEqual({ strength: 0, vuln: 0, weak: 0 });
@@ -219,10 +219,10 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     ];
     s2 = must(applyAction(s2, { type: 'placeCard', side: 0, cardUid: 'sw1' }));
     const fc2 = forecastQueue(snapshotOf(s2, 0));
-    expect(fc2.selfHpAfter).toBe(42);
+    expect(fc2.selfHpAfter).toBe(43);
     expect(fc2.foeHpAfter).toBe(MAX_HP);
     const resolved2 = must(applyAction(s2, { type: 'endTurn', side: 0 }));
-    expect(resolved2.players[0].hp).toBe(42);
+    expect(resolved2.players[0].hp).toBe(43);
     expect(resolved2.players[1].wards.map(w => w.hp)).toEqual([5]);
   });
 

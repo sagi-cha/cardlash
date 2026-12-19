@@ -89,7 +89,7 @@ export const CARDS: Record<CardId, CardDef> = {
   defend: { id: 'defend', name: 'Defend', cost: 1, type: 'skill', text: 'Leave a 5 Block ward.', play: ctx => { ctx.leaveWard(5); } },
   sharpen: { id: 'sharpen', name: 'Sharpen', cost: 1, type: 'power', text: 'Gain 2 Strength.', play: ctx => { ctx.gainStrength(2); } },
   venom: { id: 'venom', name: 'Venom', cost: 1, type: 'aside', text: 'Poison 2 rounds: 2 damage at enemy turn start.', play: ctx => { ctx.poisonAside(2, 2); } },
-  regrowth: { id: 'regrowth', name: 'Regrowth', cost: 1, type: 'aside', text: 'Heal 1 HP at your turn start for 3 rounds.', play: ctx => { ctx.leaveAside(1, 3); } },
+  regrowth: { id: 'regrowth', name: 'Regrowth', cost: 1, type: 'aside', text: 'Heal 2 HP at your turn start for 3 rounds.', play: ctx => { ctx.leaveAside(2, 3); } },
 
   // ---- New attacks ----
   cleave: { id: 'cleave', name: 'Cleave', cost: 1, type: 'attack', text: 'Deal 2 damage. Shatter the enemy\u2019s oldest ward.', play: ctx => { ctx.dealDamage(2); ctx.shatterOldestWard(); } },
@@ -105,8 +105,8 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- New skills ----
   bulwark: { id: 'bulwark', name: 'Bulwark', cost: 0, type: 'skill', text: 'Leave a 3 Block ward.', play: ctx => { ctx.leaveWard(3); } },
   barricade: { id: 'barricade', name: 'Barricade', cost: 2, type: 'skill', text: 'Leave a 9 Block ward.', play: ctx => { ctx.leaveWard(9); } },
-  tonic: { id: 'tonic', name: 'Tonic', cost: 1, type: 'skill', text: 'Heal 3 HP. Remove your Vulnerable.', play: ctx => { ctx.healSelf(3); ctx.removeVulnerable(); } },
-  hearthfire: { id: 'hearthfire', name: 'Hearthfire', cost: 1, type: 'skill', text: 'Heal 2 HP. Leave a 4 Block ward.', play: ctx => { ctx.healSelf(2); ctx.leaveWard(4); } },
+  tonic: { id: 'tonic', name: 'Tonic', cost: 1, type: 'skill', text: 'Heal 5 HP. Remove your Vulnerable.', play: ctx => { ctx.healSelf(5); ctx.removeVulnerable(); } },
+  hearthfire: { id: 'hearthfire', name: 'Hearthfire', cost: 1, type: 'skill', text: 'Heal 3 HP. Leave a 4 Block ward.', play: ctx => { ctx.healSelf(3); ctx.leaveWard(4); } },
   pilfer: { id: 'pilfer', name: 'Pilfer', cost: 1, type: 'skill', text: 'Steal the enemy\u2019s oldest ward as your own.', play: ctx => { ctx.stealOldestWard(); } },
   mirrorward: { id: 'mirrorward', name: 'Mirror Ward', cost: 1, type: 'skill', text: 'Duplicate your newest ward.', play: ctx => { ctx.duplicateNewestWard(); } },
   rally: { id: 'rally', name: 'Rally', cost: 1, type: 'skill', text: 'Gain 1 Strength. Leave a 3 Block ward.', play: ctx => { ctx.gainStrength(1); ctx.leaveWard(3); } },
@@ -184,8 +184,8 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   riposte: {
     id: 'riposte', name: 'Riposte', cost: 1, type: 'attack',
-    text: 'Deal 2 damage. +2 if the enemy hit you last turn.',
-    play: ctx => { ctx.dealDamage(ctx.targetDealtDamageLastTurn ? 4 : 2); },
+    text: 'Deal 3 damage. +2 if the enemy hit you last turn.',
+    play: ctx => { ctx.dealDamage(ctx.targetDealtDamageLastTurn ? 5 : 3); },
   },
   hemorrhage: {
     id: 'hemorrhage', name: 'Hemorrhage', cost: 2, type: 'attack',
@@ -216,8 +216,8 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   siphonward: {
     id: 'siphonward', name: 'Siphon Ward', cost: 1, type: 'skill',
-    text: 'Shatter the enemy\u2019s newest ward. Heal 2 HP.',
-    play: ctx => { ctx.shatterNewestWard(); if (ctx.selfHp > 0) ctx.healSelf(2); },
+    text: 'Shatter the enemy\u2019s newest ward. Heal 3 HP.',
+    play: ctx => { ctx.shatterNewestWard(); if (ctx.selfHp > 0) ctx.healSelf(3); },
   },
   spikedward: {
     id: 'spikedward', name: 'Spiked Ward', cost: 1, type: 'skill',
