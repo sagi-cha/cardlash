@@ -1665,6 +1665,19 @@ describe('anonymous gameplay analytics', () => {
     const quick = (await (await fetch(`${h.httpUrl}/api/admin/analytics?mode=quicks`, { headers: { cookie: admin.cookie } })).json()) as AnalyticsSummaryPayload;
     expect(quick.totals.matches).toBe(0);
 
+    const exportRes = await fetch(`${h.httpUrl}/api/admin/analytics/export?timeline=1`, { headers: { cookie: admin.cookie } });
+    expect(exportRes.status).toBe(200);
+    const exported = (await exportRes.json()) as { counts: { matches: number; plays: number; timeline: number }; matches: unknown[]; timeline: unknown[]; filters: { timeline: boolean } };
+    expect(exported.filters.timeline).toBe(true);
+    expect(exported.counts.matches).toBe(1);
+    expect(exported.matches).toHaveLength(1);
+    expect(exported.counts.plays).toBeGreaterThan(0);
+    expect(exported.timeline.length).toBeGreaterThan(0);
+    const quickExport = (await (await fetch(`${h.httpUrl}/api/admin/analytics/export?mode=quicks`, { headers: { cookie: admin.cookie } })).json()) as { counts: { matches: number }; timeline?: unknown[] };
+    expect(quickExport.counts.matches).toBe(0);
+    expect(quickExport.timeline).toBeUndefined();
+    expect((await fetch(`${h.httpUrl}/api/admin/analytics/export`)).status).toBe(401);
+
     expect((await fetch(`${h.httpUrl}/api/admin/analytics`)).status).toBe(401);
     const other = await signUp(h, 'other-analytics@example.com', 'Other');
     expect((await fetch(`${h.httpUrl}/api/admin/analytics`, { headers: { cookie: other.cookie } })).status).toBe(403);
