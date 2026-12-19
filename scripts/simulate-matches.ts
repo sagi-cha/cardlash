@@ -14,7 +14,7 @@
  */
 import { CARDS } from '../shared/cards';
 import { applyAction, createDraftMatch, createMatch, previewQueueResolution } from '../shared/engine';
-import { dealDraftOffer } from '../shared/modes';
+import { DRAFT_ROUNDS, dealDraftOffer } from '../shared/modes';
 import { botPlan } from '../server/bot';
 import type { BotDifficulty } from '../shared/protocol';
 import type { CardId, GameEvent, GameMode, GameState, PlayerIndex } from '../shared/types';
@@ -30,11 +30,11 @@ function roundSeed(baseSeed: number, round: number): number {
   return round === 1 ? baseSeed >>> 0 : ((baseSeed >>> 0) ^ Math.imul(round, 0x9e3779b1)) >>> 0;
 }
 
-/** Mirror the server's draft: 7 rounds, bot picks the first 4 of 9, offers are cumulative without replacement. */
+/** Mirror the server's draft: bot picks the first 4 of 9, offers are cumulative without replacement. */
 function draftDeck(baseSeed: number): CardId[] {
-  const seeds = Array.from({ length: 7 }, (_, i) => roundSeed(baseSeed, i + 1));
+  const seeds = Array.from({ length: DRAFT_ROUNDS }, (_, i) => roundSeed(baseSeed, i + 1));
   const deck: CardId[] = [];
-  for (let round = 1; round <= 7; round++) {
+  for (let round = 1; round <= DRAFT_ROUNDS; round++) {
     const offer = dealDraftOffer(seeds.slice(0, round - 1), seeds[round - 1]!);
     deck.push(...offer.slice(0, 4));
   }

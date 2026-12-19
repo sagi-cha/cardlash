@@ -16,8 +16,8 @@ resolves against exactly one HP + block pool.
 | Stack         | Vite + React + TypeScript client. `ws` server.                                                  |
 | Rules engine  | Pure, deterministic, no DOM/Node APIs. Lives in `shared/`, imported by the server.              |
 | RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
-| Game modes    | Three modes, each with separate matchmaking, queues and wins leaderboard: **Quick play** (random 32-card deck, 10 attack / 6 skill / 3 power / 3 aside / 10 instant, 90s turns), **Duels** (the classic 83-card deck, 120s turns; private room-code matches are also Duels) and **Drafts** (9-card offers, pick 4, 7 rounds → 28-card deck within 5 minutes, then a 120s-turn match). |
-| Deck          | Duels: fixed 83-card deck (one of each unique card plus duplicates of key attacks/wards). Quick play: seeded random 32-card deck with fixed type quotas. Drafts: the 28 cards each player picked. |
+| Game modes    | Three modes, each with separate matchmaking, queues and wins leaderboard: **Quick play** (random 32-card deck, 10 attack / 6 skill / 3 power / 3 aside / 10 instant, 90s turns), **Duels** (the classic 83-card deck, 120s turns; private room-code matches are also Duels) and **Drafts** (9-card offers, pick 4, 8 rounds → 32-card deck within 5 minutes, then a 120s-turn match). |
+| Deck          | Duels: fixed 83-card deck (one of each unique card plus duplicates of key attacks/wards). Quick play: seeded random 32-card deck with fixed type quotas. Drafts: the 32 cards each player picked. |
 | Art           | Card art is CSS/SVG only (no image assets); profile pictures are user-uploaded WebP avatars.    |
 | Auth          | Better Auth (email + password) with SQLite (`node:sqlite`), httpOnly session cookies, rate limiting and CSRF/origin checks. Guests can still play private room-code duels. Emails are used for sign-in and account management; you see and can change your own in the profile, admins see them in the Users and Reports tabs, and emails are never shown to other players or in survey exports. |
 | Persistence   | SQLite in `DATA_DIR` (`cardlash.db`): Better Auth tables plus `user_stats`, `user_mode_stats` (per-mode stats, keyed by user + mode), `user_avatar`, `user_survey`, `user_admin`, `app_meta`, `card_ideas`, `card_idea_votes`, `bug_reports` and the anonymous `analytics_matches`, `analytics_plays`, `analytics_timeline`, `analytics_draft_picks` tables. Legacy `user_stats` rows were migrated into the `duels` mode. Auth secret is generated into `DATA_DIR/auth-secret` unless `BETTER_AUTH_SECRET` is set. |
@@ -75,9 +75,9 @@ mockups/   standalone style explorations — not shipped
   the opponent) and move to the side columns when they activate on End Turn; they lay there until they expire.
 - Turn timer per mode (Quick play 90s, Duels/Drafts 120s), started when the turn begins and **not** reset by placing/playing cards; on expiry
   the server auto-ends the turn (resolving any queued cards).
-- **Drafts:** 7 rounds of 9-card offers (4 picks each, 28-card deck total) on one 5-minute shared clock; running out
+- **Drafts:** 8 rounds of 9-card offers (4 picks each, 32-card deck total) on one 5-minute shared clock; running out
   auto-fills random picks and starts the match. Both players pick simultaneously; a player who locked in sees the
-  opponent's status. After the 7th round the match uses the drafted 28-card decks.
+  opponent's status. After the 8th round the match uses the drafted 32-card decks.
 - Reconnect grace period: 60s after a disconnect during a live match, then forfeit. Resuming requires the seat token
   (client keeps it in `sessionStorage`). A live match `leaveRoom` counts as surrender.
 - Surrender and forfeit are distinct end reasons in the log; the client confirms before surrendering.
@@ -107,5 +107,5 @@ None yet.
 
 - v1: room-code matches only. No deckbuilding, no meta-progression, no matchmaking queue, no bots.
 - v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey, card ideas gallery, bug reports, EU legal pages, GDPR account export/delete, instant cards, simultaneous first round, live instance stats, version/changelog, easy/hard bot matches with pause/resume, admin panel (Survey / Users / Reports), profile editing and admin-visible emails.
-- v2.5: game modes — Quick play (32-card deck, 90s turns), Duels (classic mode, private rooms), Drafts (7×4-of-9 picks on a 5-minute clock → 28-card match); per-mode queues and per-mode wins leaderboards; lobby cards with per-mode bot buttons; uniform Drafts card sizing.
+- v2.5: game modes — Quick play (32-card deck, 90s turns), Duels (classic mode, private rooms), Drafts (8×4-of-9 picks on a 5-minute clock → 32-card match); per-mode queues and per-mode wins leaderboards; lobby cards with per-mode bot buttons; uniform Drafts card sizing.
 - v2 candidates: deckbuilding, ranked, emotes, replays from the seed.

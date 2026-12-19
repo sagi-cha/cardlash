@@ -15,7 +15,7 @@ interface DraftProps {
   onLeave: () => void;
 }
 
-/** Drafts mode: 7 rounds of "pick 4 of 9"; each player drafts independently with no time limit. */
+/** Drafts mode: 8 rounds of "pick 4 of 9"; each player drafts independently with no time limit. */
 export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
   const [selected, setSelected] = useState<CardId[]>([]);
 

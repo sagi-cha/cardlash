@@ -708,23 +708,23 @@ describe('queue ordering, unplace, and aside cards', () => {
     expect(s.players[0].asides).toHaveLength(0); // not until resolution
     let out = endTurn(s, 0);
     s = out.state;
-    expect(out.events.find(e => e.type === 'asidePlaced')).toMatchObject({ player: 0, source: 0, aside: { uid: card.uid, cardId: 'regrowth', owner: 0, kind: 'healSelf', amount: 1, roundsLeft: 3 } });
-    expect(s.players[0].asides).toEqual([{ uid: card.uid, cardId: 'regrowth', owner: 0, kind: 'healSelf', amount: 1, roundsLeft: 3 }]);
+    expect(out.events.find(e => e.type === 'asidePlaced')).toMatchObject({ player: 0, source: 0, aside: { uid: card.uid, cardId: 'regrowth', owner: 0, kind: 'healSelf', amount: 2, roundsLeft: 3 } });
+    expect(s.players[0].asides).toEqual([{ uid: card.uid, cardId: 'regrowth', owner: 0, kind: 'healSelf', amount: 2, roundsLeft: 3 }]);
     expect(s.players[0].discard.some(c => c.uid === card.uid)).toBe(false);
-    expect(s.log.find(e => e.kind === 'aside')).toEqual({ kind: 'aside', actor: 0, cardId: 'regrowth', target: 0, amount: 1, rounds: 3 });
+    expect(s.log.find(e => e.kind === 'aside')).toEqual({ kind: 'aside', actor: 0, cardId: 'regrowth', target: 0, amount: 2, rounds: 3 });
 
     const tick = (state: GameState) => {
       const toP0 = endTurn(state, 1).state; // p1 ends -> p0 turn starts (heal tick)
       return endTurn(toP0, 0).state; // p0 ends -> back to p1
     };
     s = tick(s); // tick 1
-    expect(s.players[0].hp).toBe(41);
+    expect(s.players[0].hp).toBe(42);
     expect(s.players[0].asides[0]?.roundsLeft).toBe(2);
     s = tick(s); // tick 2
-    expect(s.players[0].hp).toBe(42);
+    expect(s.players[0].hp).toBe(44);
     expect(s.players[0].asides[0]?.roundsLeft).toBe(1);
     s = tick(s); // tick 3 expires
-    expect(s.players[0].hp).toBe(43);
+    expect(s.players[0].hp).toBe(46);
     expect(s.players[0].asides).toHaveLength(0);
     expect(s.players[0].discard.some(c => c.uid === card.uid)).toBe(true);
   });
@@ -965,7 +965,7 @@ describe('expanded card pool: new mechanics', () => {
   it('Tonic heals and cleanses Vulnerable', () => {
     const s = craft({ p0: ['tonic'], p0Hp: 40, p0Vuln: 2 });
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
-    expect(out.state.players[0].hp).toBe(43);
+    expect(out.state.players[0].hp).toBe(45);
     expect(out.state.players[0].vuln).toBe(0);
   });
 
@@ -1147,12 +1147,12 @@ describe('expansion cards', () => {
     expect(out.state.players[1].hp).toBe(MAX_HP - 1);
   });
 
-  it('Riposte deals +2 when the enemy damaged you last round', () => {
+  it('Riposte deals 3, or 5 when the enemy damaged you last round', () => {
     const plain = craft({ p0: ['riposte'] });
-    expect(playAndResolve(plain, 0, plain.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 2);
+    expect(playAndResolve(plain, 0, plain.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 3);
     const provoked = craft({ p0: ['riposte'] });
     provoked.players[1].dealtDamageLastTurn = true;
-    expect(playAndResolve(provoked, 0, provoked.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 4);
+    expect(playAndResolve(provoked, 0, provoked.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 5);
   });
 
   it('Hemorrhage deals 2 and curses for 2 over 3 rounds', () => {
@@ -1198,13 +1198,13 @@ describe('expansion cards', () => {
     expect(out.state.players[0].wards[0]).toMatchObject({ hp: 3 });
   });
 
-  it('Siphon Ward shatters the newest enemy ward and heals 2', () => {
+  it('Siphon Ward shatters the newest enemy ward and heals 3', () => {
     const s = craft({ p0: ['siphonward'], p0Hp: 40, p1Wards: [5, 8] });
     s.players[1].wards[0]!.maxHp = 5;
     s.players[1].wards[1]!.maxHp = 8;
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
     expect(out.state.players[1].wards.map(w => w.hp)).toEqual([5]);
-    expect(out.state.players[0].hp).toBe(42);
+    expect(out.state.players[0].hp).toBe(43);
   });
 
   it('Spiked Ward damages the attacker when shattered and in combat', () => {
@@ -1222,7 +1222,7 @@ describe('expansion cards', () => {
     s2.players[1].wards[0]!.maxHp = 3;
     s2.players[1].wards[0]!.spike = 4;
     const out2 = playAndResolve(s2, 0, s2.players[0].hand[0]);
-    expect(out2.state.players[0].hp).toBe(38);
+    expect(out2.state.players[0].hp).toBe(39);
   });
 
   it('Capacitor banks 3 bonus energy for next turn', () => {
