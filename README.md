@@ -120,7 +120,9 @@ Reads the anonymous `analytics_*` tables from `DATA_DIR/cardlash.db`.
 ### Pacing simulation
 
 ```sh
-npx tsx scripts/simulate-matches.ts 300 35    # 300 matches per mode/policy, 35s average turn
+npx tsx scripts/simulate-matches.ts 300 35              # 300 matches per mode/policy, 35s average turn
+npx tsx scripts/simulate-matches.ts 300 35 aggro        # only the aggro policy
+npx tsx scripts/simulate-matches.ts 300 35 aggro drafts # only Drafts with the aggro policy
 ```
 
 Runs three policies per mode with the real rules engine: `aggro` (damage-first, like an aggressive human),

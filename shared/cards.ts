@@ -325,10 +325,13 @@ export const STARTER_DECK: readonly CardId[] = [
   'sunder',
   'cleave',
   'flurry',
-  'defend', 'defend',
-  'bulwark',
-  'barricade',
-  'hearthfire',
+  'defend', 'defend', 'defend', 'defend',
+  'bulwark', 'bulwark', 'bulwark',
+  'barricade', 'barricade',
+  'hearthfire', 'hearthfire', 'hearthfire',
+  'spikedward',
+  'cleanse',
+  'mirrorward',
 ];
 
 export const DECK_SIZE = STARTER_DECK.length;

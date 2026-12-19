@@ -139,7 +139,7 @@ export interface CreateMatchConfig {
   seed: number;
   names: readonly [string, string];
   firstRound?: boolean;
-  /** Defaults to 'duels' (the full 73-card STARTER_DECK). */
+  /** Defaults to 'duels' (the full 83-card STARTER_DECK). */
   mode?: GameMode;
   /** Shared deck used by both seats (Quick play passes the balanced 32-card deck here). */
   deck?: readonly CardId[];

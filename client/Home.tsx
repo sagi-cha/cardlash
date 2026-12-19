@@ -455,7 +455,7 @@ function PlayTab({
       <section className="home-panel">
         <h2 className="home-panel__title">Private duel</h2>
         <p className="home-panel__sub">
-          Duels rules with the full 73-card deck. Create a room and share the 5-character code, or join a friend’s room.
+          Duels rules with the full 83-card deck. Create a room and share the 5-character code, or join a friend’s room.
         </p>
 
         {!user && (

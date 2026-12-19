@@ -564,8 +564,8 @@ describe('turn flow and statuses', () => {
 
   it('shuffles the discard pile into an empty draw pile and emits shuffle before draw', () => {
     // Cycle real end-turns until seat 0's draw pile runs out and its next
-    // turn start must reshuffle the discard (73-card deck: 67 draw + 6 hand,
-    // so reshuffle happens on seat 0's 13th turn start).
+    // turn start must reshuffle the discard. With an 83-card deck, the last
+    // partial draw leaves 5 cards in hand when the reshuffle triggers.
     let s = createMatch({ seed: 77, names: ['A', 'B'] });
     let out: ReturnType<typeof endTurn> | null = null;
     for (let i = 0; i < 40 && s.status === 'playing'; i++) {
@@ -576,7 +576,9 @@ describe('turn flow and statuses', () => {
     expect(out).not.toBeNull();
     const reshuffle = out!;
     expect(reshuffle.events.map(e => e.type)).toEqual(['handDiscarded', 'turnStart', 'shuffle', 'draw']);
-    expect(reshuffle.events.find(e => e.type === 'shuffle')).toMatchObject({ player: 0, count: DECK_SIZE - 1 });
+    const leftover = (DECK_SIZE - HAND_SIZE) % HAND_SIZE;
+    const shuffleCount = leftover > 0 ? DECK_SIZE - leftover : DECK_SIZE;
+    expect(reshuffle.events.find(e => e.type === 'shuffle')).toMatchObject({ player: 0, count: shuffleCount });
     expect(reshuffle.events.find(e => e.type === 'draw')).toMatchObject({ player: 0, count: HAND_SIZE });
     expect(reshuffle.state.players[0].hand).toHaveLength(HAND_SIZE);
     expect(reshuffle.state.players[0].draw).toHaveLength(DECK_SIZE - HAND_SIZE);
@@ -850,7 +852,7 @@ describe('seed search helper sanity', () => {
 });
 
 describe('expanded card pool: new mechanics', () => {
-  it('deck has all 63 unique cards plus duplicate attacks and wards', () => {
+  it('deck has all 63 unique cards plus duplicate attacks and defensive cards', () => {
     expect(Object.keys(CARDS)).toHaveLength(63);
     const s = createMatch({ seed: 42, names: ['A', 'B'] });
     const all = [...s.players[0].hand, ...s.players[0].draw].map(c => c.cardId);
@@ -859,13 +861,13 @@ describe('expanded card pool: new mechanics', () => {
     // Duplicated attack/ward cards make them more likely than single-copy asides.
     const count = (id: CardId) => all.filter(c => c === id).length;
     expect(count('strike')).toBe(3);
-    expect(count('defend')).toBe(3);
+    expect(count('defend')).toBe(5);
     expect(count('sunder')).toBe(2);
     expect(count('cleave')).toBe(2);
     expect(count('flurry')).toBe(2);
-    expect(count('bulwark')).toBe(2);
-    expect(count('barricade')).toBe(2);
-    expect(count('hearthfire')).toBe(2);
+    expect(count('bulwark')).toBe(4);
+    expect(count('barricade')).toBe(3);
+    expect(count('hearthfire')).toBe(4);
     for (const aside of ['venom', 'regrowth', 'embercurse', 'thornbond', 'warbanner', 'echo'] as const) {
       expect(count(aside)).toBe(1);
     }

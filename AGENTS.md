@@ -16,8 +16,8 @@ resolves against exactly one HP + block pool.
 | Stack         | Vite + React + TypeScript client. `ws` server.                                                  |
 | Rules engine  | Pure, deterministic, no DOM/Node APIs. Lives in `shared/`, imported by the server.              |
 | RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
-| Game modes    | Three modes, each with separate matchmaking, queues and wins leaderboard: **Quick play** (random 32-card deck, 10 attack / 6 skill / 3 power / 3 aside / 10 instant, 90s turns), **Duels** (the classic 73-card deck, 120s turns; private room-code matches are also Duels) and **Drafts** (9-card offers, pick 4, 7 rounds → 28-card deck within 5 minutes, then a 120s-turn match). |
-| Deck          | Duels: fixed 73-card deck (one of each unique card plus duplicates of key attacks/wards). Quick play: seeded random 32-card deck with fixed type quotas. Drafts: the 28 cards each player picked. |
+| Game modes    | Three modes, each with separate matchmaking, queues and wins leaderboard: **Quick play** (random 32-card deck, 10 attack / 6 skill / 3 power / 3 aside / 10 instant, 90s turns), **Duels** (the classic 83-card deck, 120s turns; private room-code matches are also Duels) and **Drafts** (9-card offers, pick 4, 7 rounds → 28-card deck within 5 minutes, then a 120s-turn match). |
+| Deck          | Duels: fixed 83-card deck (one of each unique card plus duplicates of key attacks/wards). Quick play: seeded random 32-card deck with fixed type quotas. Drafts: the 28 cards each player picked. |
 | Art           | Card art is CSS/SVG only (no image assets); profile pictures are user-uploaded WebP avatars.    |
 | Auth          | Better Auth (email + password) with SQLite (`node:sqlite`), httpOnly session cookies, rate limiting and CSRF/origin checks. Guests can still play private room-code duels. Emails are used for sign-in and account management; you see and can change your own in the profile, admins see them in the Users and Reports tabs, and emails are never shown to other players or in survey exports. |
 | Persistence   | SQLite in `DATA_DIR` (`cardlash.db`): Better Auth tables plus `user_stats`, `user_mode_stats` (per-mode stats, keyed by user + mode), `user_avatar`, `user_survey`, `user_admin`, `app_meta`, `card_ideas`, `card_idea_votes`, `bug_reports` and the anonymous `analytics_matches`, `analytics_plays`, `analytics_timeline`, `analytics_draft_picks` tables. Legacy `user_stats` rows were migrated into the `duels` mode. Auth secret is generated into `DATA_DIR/auth-secret` unless `BETTER_AUTH_SECRET` is set. |
@@ -59,7 +59,7 @@ mockups/   standalone style explorations — not shipped
 
 - **Status decay:** Strength, Vulnerable and Weak lose 1 level per round, starting one full round after
   they were last applied (applied in round N -> still full in round N+1 -> ticks at the start of round N+2).
-- 80 HP, 4 energy, hand size 6, 73-card deck (one of each of the 63 unique cards plus duplicate attacks/wards);
+- 80 HP, 4 energy, hand size 6, 83-card deck (one of each of the 63 unique cards plus duplicate attacks/wards);
   both players draw an opening hand of 5, seat 0 (host) acts first. At turn start the active player's hand is
   topped up to 6 (so seat 1 draws nothing on their first turn), energy refills, and their wards persist until destroyed.
 - **Queued resolution (phase 2):** during your turn you place cards onto the mat queue (energy paid at placement;
