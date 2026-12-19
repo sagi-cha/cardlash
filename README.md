@@ -42,7 +42,7 @@ against exactly one HP + ward pool.
 - **Version + changelog**: footer shows the current version and opens the on-site changelog.
 - **Bot matches**: signed-in players can choose “Play easy bot” (deterministic random card order, no lookahead) or “Play hard bot” (greedy one-step scoring). Each bot is its own leaderboard identity, and bot matches can be paused/resumed.
 - **Bug reports**: an always-present bug button opens a report modal for signed-in players to submit reports and track their statuses. Admins triage reports in the Reports tab.
-- **Admin panel**: the first registered account becomes admin automatically. Admins get an Admin tab split into Survey (KPI overview, rating distribution charts, survey answers by question or respondent), Users (registered accounts, avatar clearing, account deletion) and Reports (bug report triage with status controls).
+- **Admin panel**: the first registered account becomes admin automatically. Admins get an Admin tab split into Survey (KPI overview, rating distribution charts, survey answers by question or respondent), Users (registered accounts, avatar clearing, account deletion) and Reports (bug report triage with status controls). The Analytics tab can export the filtered analytics data as JSON.
 - Server-authoritative: the client renders personalized snapshots and replays server events
   as animations; it never computes damage, block, or draw order.
 - No image assets — all card art is inline CSS/SVG in the Arena style.
