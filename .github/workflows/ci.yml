@@ -54,6 +54,25 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  changelog:
+    name: Changelog
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch base branch
+        run: git fetch origin ${{ github.base_ref }} --depth=1
+      - name: Check version bump and changelog entry
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: node .github/scripts/check-version-changelog.mjs
+
   docker:
     name: Docker build
     needs: [typecheck, test, build]
