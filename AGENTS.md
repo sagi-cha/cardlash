@@ -75,8 +75,10 @@ pull request, even for small changes and even when an agent makes the change.
      tests, and posts/updates a single PR comment. The **Automated review** check fails on any
      `blocker` or `major` finding.
 5. **Required CI checks** (`.github/workflows/ci.yml`): **Typecheck**, **Test**, **Build** and
-   **Docker build**. **CodeQL** (`.github/workflows/codeql.yml`) also scans the PR for security
-   issues.
+   **Docker build**. Every PR must also bump the package version and add a matching entry to
+   `shared/changelog.ts`, enforced by the **Changelog** job
+   (`.github/scripts/check-version-changelog.mjs`). **CodeQL** (`.github/workflows/codeql.yml`)
+   also scans the PR for security issues.
 6. **Resolve everything before merging.** Fix all failing checks and every `blocker`/`major`
    automated-review finding (push updates to the same PR; checks rerun). Address review comments and
    resolve conversations. Do not merge with a red check or unresolved review thread.
