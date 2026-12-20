@@ -863,7 +863,7 @@ export function Match({
                         ? 'Your turn'
                         : "Opponent's turn"}
                   <span className="timer-sep">·</span>
-                  <span className="timer-wrap" ref={setRef<'timerWrap'>('timerWrap')} title={`Turn timer (${Math.round(snapshot.turnTimeMs / 1000)}s)`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span className="timer-wrap" ref={setRef<'timerWrap'>('timerWrap')} title={`Turn timer (${Math.round(snapshot.turnTimeMs / 1000)}s)`} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                     <svg className="hourglass-anim" width="12" height="15" viewBox="0 0 28 34" fill="none" aria-hidden="true">
                       <path d="M4 3h20M4 31h20" stroke="#e2bc67" strokeWidth="2.6" strokeLinecap="round" />
                       <path
@@ -1303,7 +1303,7 @@ export function Match({
 
           {myTurn && !over && discardMode && (
             <div className="discard-confirm" role="group" aria-label="Confirm hand discard">
-              <span className="discard-hint">Select cards, then confirm ({discardSelected.length} selected)</span>
+              <span className="discard-hint">{discardSelected.length} selected</span>
               <div className="discard-confirm__actions">
                 <button
                   className="discard-btn discard-btn--confirm"
