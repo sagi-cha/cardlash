@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.8.0',
+    date: '2026-12-20',
+    changes: [
+      'Profile is now Settings: appearance, career stats, account and data in one page.',
+      'Color themes: Dark, Light, Catppuccin, Tokyo Night, Nord and Gruvbox. The choice is saved in the browser.',
+      'New card-fan favicon, with an SVG icon and a PNG fallback.',
+    ],
+  },
+  {
     version: '0.7.8',
     date: '2026-12-20',
     changes: [

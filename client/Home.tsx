@@ -12,6 +12,7 @@ import { IdeasTab } from './IdeasTab';
 import { ChangelogModal } from './ChangelogModal';
 import type { LegalPageId } from './Legal';
 import type { ConnectionStatus } from './net';
+import { setTheme, THEMES, loadTheme, type ThemeId } from './theme';
 
 export interface SessionUser {
   id: string;
@@ -46,7 +47,7 @@ interface LeaderboardEntry {
   damageBlocked: number;
 }
 
-type Tab = 'play' | 'cards' | 'ideas' | 'leaderboard' | 'profile' | 'admin';
+type Tab = 'play' | 'cards' | 'ideas' | 'leaderboard' | 'settings' | 'admin';
 
 const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0 };
 
@@ -171,7 +172,7 @@ export function Home({
   }, [userId]);
 
   const avatarUrl = me?.avatarUrl ?? null;
-  const tabs: Tab[] = ['play', 'cards', 'ideas', 'leaderboard', 'profile', ...(me?.isAdmin ? (['admin'] as Tab[]) : [])];
+  const tabs: Tab[] = ['play', 'cards', 'ideas', 'leaderboard', 'settings', ...(me?.isAdmin ? (['admin'] as Tab[]) : [])];
 
   useEffect(() => {
     if (tab === 'admin' && !me?.isAdmin) setTab('play');
@@ -231,8 +232,8 @@ export function Home({
                     ? 'Ideas'
                     : t === 'leaderboard'
                     ? 'Leaderboard'
-                    : t === 'profile'
-                      ? 'Profile'
+                    : t === 'settings'
+                      ? 'Settings'
                       : 'Admin'}
             </button>
           ))}
@@ -262,8 +263,8 @@ export function Home({
           {tab === 'cards' && <CardsTab />}
           {tab === 'ideas' && <IdeasTab isAdmin={me?.isAdmin ?? false} signedIn={user != null} userId={user?.id ?? null} />}
           {tab === 'leaderboard' && <LeaderboardTab currentUserId={user?.id ?? null} />}
-          {tab === 'profile' && (
-            <ProfileTab
+          {tab === 'settings' && (
+            <SettingsTab
               user={user}
               me={me}
               onMeChange={setMe}
@@ -840,9 +841,9 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
   );
 }
 
-/* ================= PROFILE ================= */
+/* ================= SETTINGS ================= */
 
-function ProfileTab({
+function SettingsTab({
   user,
   me,
   onMeChange,
@@ -864,6 +865,7 @@ function ProfileTab({
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [fieldBusy, setFieldBusy] = useState<null | 'name' | 'email' | 'password'>(null);
+  const [theme, setThemeState] = useState<ThemeId>(() => loadTheme());
 
   useEffect(() => {
     setNameValue(user?.name ?? '');
@@ -872,11 +874,44 @@ function ProfileTab({
     setEmailValue(user?.email ?? '');
   }, [user?.email]);
 
+  const chooseTheme = (id: ThemeId) => {
+    setTheme(id);
+    setThemeState(id);
+  };
+
+  const appearance = (
+    <section className="settings-section" aria-labelledby="settingsAppearance">
+      <h3 className="settings-section__title" id="settingsAppearance">
+        Appearance
+      </h3>
+      <p className="settings-section__sub">Choose a color theme. It is saved in this browser.</p>
+      <div className="theme-grid" role="radiogroup" aria-label="Color theme">
+        {THEMES.map(entry => (
+          <label key={entry.id} className={`theme-option${theme === entry.id ? ' theme-option--active' : ''}`}>
+            <input
+              type="radio"
+              name="theme"
+              value={entry.id}
+              checked={theme === entry.id}
+              onChange={() => chooseTheme(entry.id)}
+            />
+            <span className="theme-option__preview" style={{ background: entry.swatch[0] }} aria-hidden="true">
+              <span className="theme-option__sheet" style={{ background: entry.swatch[1] }} />
+              <span className="theme-option__accent" style={{ background: entry.swatch[2] }} />
+            </span>
+            <span className="theme-option__label">{entry.label}</span>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+
   if (!user) {
     return (
-      <section className="home-panel">
-        <h2 className="home-panel__title">Profile</h2>
-        <p className="home-panel__sub">Sign in to manage your profile picture and view your career stats.</p>
+      <section className="home-panel settings-panel">
+        <h2 className="home-panel__title">Settings</h2>
+        <p className="home-panel__sub">Choose a look for the arena, or sign in to manage your account.</p>
+        {appearance}
         <AuthPanel onAuthChanged={onAuthChanged} />
       </section>
     );
@@ -1047,24 +1082,10 @@ function ProfileTab({
   const stats = me?.stats ?? { gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 };
   const winRate = stats.gamesPlayed > 0 ? Math.round((stats.wins / stats.gamesPlayed) * 100) : 0;
 
-  return (
-    <section className="home-panel profile-panel">
-      <h2 className="home-panel__title">Profile</h2>
-      <div className="profile-head">
-        <div className="profile-avatar">
-          {me?.avatarUrl ? <img src={me.avatarUrl} alt="Your profile picture" /> : user.name.slice(0, 1).toUpperCase()}
-        </div>
-        <div className="profile-info">
-          <div className="profile-name">{user.name}</div>
-          <div className="profile-email">{user.email}</div>
-          <label className="ghost-btn ghost-btn--sm profile-upload">
-            {busy ? 'Uploading…' : 'Change picture'}
-            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => void upload(e)} disabled={busy} />
-          </label>
-          <div className="auth-panel__hint">PNG, JPEG, WebP or GIF up to 5 MB. Automatically resized and compressed under 1 MB.</div>
-          {message && <div className="profile-message" role="status">{message}</div>}
-        </div>
-      </div>
+  const career = (
+    <section className="settings-section" aria-labelledby="settingsCareer">
+      <h3 className="settings-section__title" id="settingsCareer">Career</h3>
+      <p className="settings-section__sub">Your record across all modes.</p>
       <div className="profile-stats">
         <div className="stat-card"><span>Games played</span><b>{stats.gamesPlayed}</b></div>
         <div className="stat-card"><span>Wins</span><b>{stats.wins}</b></div>
@@ -1086,9 +1107,36 @@ function ProfileTab({
           })}
         </div>
       )}
+    </section>
+  );
 
-      <div className="profile-account">
-        <h3 className="profile-account__title">Account settings</h3>
+  return (
+    <section className="home-panel settings-panel">
+      <h2 className="home-panel__title">Settings</h2>
+      <p className="home-panel__sub">Your identity, appearance, career and account in one place.</p>
+      <div className="profile-head">
+        <div className="profile-avatar">
+          {me?.avatarUrl ? <img src={me.avatarUrl} alt="Your profile picture" /> : user.name.slice(0, 1).toUpperCase()}
+        </div>
+        <div className="profile-info">
+          <div className="profile-name">{user.name}</div>
+          <div className="profile-email">{user.email}</div>
+          <label className="ghost-btn ghost-btn--sm profile-upload">
+            {busy ? 'Uploading…' : 'Change picture'}
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => void upload(e)} disabled={busy} />
+          </label>
+          <div className="auth-panel__hint">PNG, JPEG, WebP or GIF up to 5 MB. Automatically resized and compressed under 1 MB.</div>
+          {message && <div className="profile-message" role="status">{message}</div>}
+        </div>
+      </div>
+
+      {appearance}
+
+      {career}
+
+      <section className="settings-section" aria-labelledby="settingsAccount">
+        <h3 className="settings-section__title" id="settingsAccount">Account</h3>
+        <p className="settings-section__sub">Update how you sign in.</p>
         <form className="profile-form" onSubmit={e => void saveName(e)}>
           <label className="lobby__label" htmlFor="profileName">Display name</label>
           <div className="profile-form__row">
@@ -1153,11 +1201,11 @@ function ProfileTab({
             </button>
           </div>
         </form>
-      </div>
+      </section>
 
-      <div className="profile-account">
-        <h3 className="profile-account__title">Your data</h3>
-        <p className="home-panel__sub">
+      <section className="settings-section" aria-labelledby="settingsData">
+        <h3 className="settings-section__title" id="settingsData">Your data</h3>
+        <p className="settings-section__sub">
           Download a copy of your account data, or permanently delete your account and all related data.
         </p>
         <div className="profile-account__actions">
@@ -1182,7 +1230,7 @@ function ProfileTab({
             </div>
           )}
         </div>
-      </div>
+      </section>
     </section>
   );
 }
