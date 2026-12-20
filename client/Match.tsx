@@ -1303,7 +1303,7 @@ export function Match({
 
           {myTurn && !over && discardMode && (
             <div className="discard-confirm" role="group" aria-label="Confirm hand discard">
-              <span className="discard-hint">Select cards, then confirm ({discardSelected.length} selected)</span>
+              <span className="discard-hint">{discardSelected.length} selected</span>
               <div className="discard-confirm__actions">
                 <button
                   className="discard-btn discard-btn--confirm"
