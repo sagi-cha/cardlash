@@ -2089,3 +2089,150 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .discard-btn--confirm{background:var(--h-brass); border-color:var(--h-brass); color:var(--h-brass-ink)}
 .discard-btn--cancel{background:none; border-color:var(--h-line-strong); color:var(--h-text-3)}
 
+/* ---------- reported issue fixes ---------- */
+
+/* 1. idea form modal */
+.ideas-overlay{background:rgba(7,8,12,.78); backdrop-filter:blur(3px)}
+.ideas-modal{
+  background:var(--h-surface); border:1px solid var(--h-line-strong); border-radius:16px;
+  box-shadow:0 24px 64px rgba(0,0,0,.6); padding:24px 28px;
+}
+.ideas-modal__head h2{font-family:var(--h-serif); font-size:24px; font-weight:500; letter-spacing:0; color:var(--h-text)}
+.ideas-modal__head p,.ideas-modal .home-panel__sub{font-size:13px; font-weight:400; color:var(--h-text-2)}
+.ideas-form label{
+  font-family:var(--h-mono); font-size:11px; font-weight:500; letter-spacing:.04em;
+  text-transform:none; color:var(--h-text-3);
+}
+.ideas-form input,.ideas-form select,.ideas-form textarea{
+  background:var(--h-raised); border:1px solid var(--h-line-strong); border-radius:8px;
+  color:var(--h-text); font-family:var(--h-sans); font-size:13px; font-weight:400; padding:10px 12px;
+}
+.ideas-form input:focus,.ideas-form select:focus,.ideas-form textarea:focus{
+  border-color:var(--h-brass); box-shadow:0 0 0 3px rgba(212,162,76,.15); outline:none;
+}
+.ideas-form select option{background:var(--h-surface); color:var(--h-text)}
+.ideas-req{
+  font-family:var(--h-mono); font-size:9px; font-weight:400; letter-spacing:.04em; text-transform:uppercase;
+  color:var(--h-brass); background:none; border:1px solid rgba(212,162,76,.4); border-radius:3px; padding:1px 5px;
+}
+.ideas-counter{font-family:var(--h-mono); font-size:10px; color:var(--h-text-3)}
+.ideas-preview-panel{background:rgba(238,240,245,.02); border:1px solid var(--h-line); border-radius:12px; padding:16px}
+.ideas-preview-title{font-family:var(--h-serif); font-size:14px; font-weight:500; color:var(--h-text-2); letter-spacing:0}
+.ideas-preview-desc{font-size:12px; color:var(--h-text-2)}
+.ideas-canvas-wrap{background:var(--h-raised); border:1px solid var(--h-line-strong); border-radius:10px}
+.ideas-canvas{background:transparent}
+
+/* 2. gallery hover buttons: readable on card art */
+.ideas-admin-btn{
+  background:#1c1f29; border:1px solid rgba(238,240,245,.22); color:#eef0f5;
+  box-shadow:0 2px 8px rgba(0,0,0,.45);
+}
+.ideas-admin-btn:hover{background:#252a36; border-color:rgba(238,240,245,.4); color:#fff; transform:none}
+.ideas-admin-btn--added:hover{color:#8fe0ad; border-color:rgba(76,195,138,.5)}
+.ideas-admin-btn--rejected:hover,.ideas-admin-btn--danger:hover{color:#f0a5a8; border-color:rgba(229,72,77,.5); background:rgba(229,72,77,.12)}
+
+/* 3. balance flags: no thick colored left border */
+.an-insight{
+  position:relative; border:1px solid var(--h-line); border-left-width:1px; border-radius:8px;
+  background:var(--h-surface); padding:12px 14px 12px 30px;
+}
+.an-insight--info,.an-insight--warn,.an-insight--good{border-left-color:var(--h-line)}
+.an-insight::before{content:""; position:absolute; left:12px; top:18px; width:6px; height:6px; border-radius:50%; background:var(--h-text-3)}
+.an-insight--info::before{background:#7aa7d8}
+.an-insight--warn::before{background:var(--h-brass)}
+.an-insight--good::before{background:var(--h-good)}
+.an-insight__title{font-weight:500; color:var(--h-text)}
+.an-insight__detail{color:var(--h-text-3)}
+
+/* 4. admin badge vertical alignment */
+.home-user__admin{
+  display:inline-flex; align-items:center; align-self:center; height:18px; line-height:1;
+  padding:0 6px; margin:0; vertical-align:middle;
+}
+
+/* 5. report-a-bug affordance: upright icon plus vertical label, visible button states */
+.bug-launcher{
+  position:fixed; right:10px; top:calc(50% + 128px);
+  display:flex; flex-direction:column; align-items:center; gap:6px;
+  width:auto; height:auto; padding:6px 4px;
+  writing-mode:horizontal-tb; transform:none;
+  border:1px solid transparent; border-radius:4px; background:none;
+  color:#98a2b8; box-shadow:none;
+  font-family:var(--h-sans); font-size:10px; font-weight:400; letter-spacing:.08em;
+  transition:color 140ms var(--h-ease), border-color 140ms var(--h-ease);
+}
+.bug-launcher svg{width:13px; height:13px; display:block}
+.bug-launcher__label{writing-mode:vertical-rl; text-orientation:mixed; transform:rotate(180deg)}
+.bug-launcher:hover{color:var(--h-brass); border-color:rgba(212,162,76,.3); background:none; transform:none}
+.bug-launcher:focus-visible{outline:1px solid var(--h-brass); outline-offset:2px}
+@media (max-width: 640px){ .bug-launcher{right:6px; top:calc(50% + 110px)} }
+
+/* 6. hand fits on screen */
+.player-hand{bottom:44px}
+
+/* 7. shrink HUD chrome by ~25%, cards and mat untouched */
+.top-bar{height:132px; padding:16px}
+.bottom-bar{height:132px; padding:16px}
+.player-left-group{margin-top:0}
+.hud-stats{gap:5px}
+.player-hud{gap:14px}
+.avatar-placeholder{width:64px; height:64px}
+.char-name{font-size:17px}
+.hp-track{width:180px; height:16px}
+.hp-text{font-size:11px}
+.mana-label{font-size:11px}
+.turn-main{font-size:18px}
+.turn-sub{font-size:9px}
+.timer-wrap{font-size:11px}
+.end-turn-btn{height:36px; padding:0 16px; font-size:12px}
+.end-turn-btn--top{padding:0 16px; font-size:12px}
+.end-turn-btn--top svg{width:14px; height:14px}
+.sys-btn{width:32px; height:32px}
+.sys-btns{gap:8px}
+.top-right{gap:16px}
+.opp-card-back{width:30px; height:42px}
+.opp-hand-text{font-size:10px}
+.v-divider{height:42px}
+.def-shield{width:48px; height:56px}
+.def-num{font-size:18px}
+.def-txt{font-size:8px}
+.pile svg{width:34px; height:42px}
+.pile-label{font-size:9px}
+.discard-btn{height:28px; font-size:9px}
+.bottom-right{gap:20px}
+.player-left-group{gap:16px}
+.status{font-size:9px; padding:1px 5px}
+
+/* 8. discard confirm: compact, in the gap between mat and bottom panel */
+.discard-confirm{
+  top:auto; bottom:118px; left:auto; right:28px; transform:none;
+  gap:6px; padding:6px; border-radius:8px;
+  background:var(--h-surface); border:1px solid var(--h-line-strong);
+  box-shadow:0 16px 40px rgba(0,0,0,.6);
+}
+.discard-hint{font-size:11px; font-weight:400; color:var(--h-text-3); text-shadow:none; white-space:nowrap; padding:0 6px}
+.discard-confirm__actions{gap:6px}
+
+/* 9. hourglass breathing room */
+.turn-sub .timer-wrap{margin-left:10px}
+
+/* 10. event history toggle matches the HUD */
+.log-toggle{
+  width:32px; height:32px; border-radius:6px;
+  background:none; border:1px solid var(--h-line-strong); color:var(--h-text-2);
+  box-shadow:none;
+  transition:color 140ms var(--h-ease), border-color 140ms var(--h-ease);
+}
+.log-toggle:hover{border-color:rgba(212,162,76,.5); color:var(--h-brass)}
+
+/* 11. molding clears the mat */
+.hud-molding{height:28px}
+.hud-molding--top{bottom:-27px}
+.hud-molding--bottom{top:-27px}
+
+/* table zones stay locked to the centered playmat, whatever the stage height */
+.table{
+  inset:auto 0; top:50%; height:620px; transform:translateY(-50%);
+  padding:50px 0 58px;
+}
+

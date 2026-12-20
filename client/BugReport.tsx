@@ -25,6 +25,16 @@ function formatDate(value: number): string {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
 }
 
+function BugIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 8.5a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0z" />
+      <path d="M9.5 5.5 8 3.5M14.5 5.5 16 3.5M8 10H4.5M8 13H5M8 16l-2.5 2M16 10h3.5M16 13h3M16 16l2.5 2" />
+      <path d="M12 8v8" />
+    </svg>
+  );
+}
+
 export function BugReportLauncher({ user }: { user: { id: string; name: string } | null }) {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState('');
@@ -133,6 +143,7 @@ export function BugReportLauncher({ user }: { user: { id: string; name: string }
         aria-haspopup="dialog"
         onClick={openModal}
       >
+        <BugIcon />
         <span className="bug-launcher__label">Report a bug</span>
       </button>
       {open && (
