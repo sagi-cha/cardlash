@@ -2171,8 +2171,8 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .player-hand{bottom:52px}
 
 /* 7. shrink HUD chrome by ~25%, cards and mat untouched */
-.top-bar{height:104px}
-.bottom-bar{height:108px}
+.top-bar{height:116px; padding:10px 24px}
+.bottom-bar{height:112px; padding:10px 24px}
 .player-hud{gap:14px}
 .avatar-placeholder{width:64px; height:64px}
 .char-name{font-size:17px}
@@ -2201,13 +2201,14 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .player-left-group{gap:16px}
 .status{font-size:9px; padding:1px 5px}
 
-/* 8. discard confirm: styled and clear of the hand */
+/* 8. discard confirm: compact, in the gap between mat and bottom panel */
 .discard-confirm{
-  top:150px; bottom:auto; gap:12px; padding:10px 12px 10px 16px; border-radius:10px;
+  top:auto; bottom:118px; left:auto; right:28px; transform:none;
+  gap:6px; padding:6px; border-radius:8px;
   background:var(--h-surface); border:1px solid var(--h-line-strong);
   box-shadow:0 16px 40px rgba(0,0,0,.6);
 }
-.discard-hint{font-size:12px; font-weight:400; color:var(--h-text-2); text-shadow:none; white-space:nowrap}
+.discard-hint{font-size:11px; font-weight:400; color:var(--h-text-3); text-shadow:none; white-space:nowrap; padding:0 6px}
 .discard-confirm__actions{gap:6px}
 
 /* 9. hourglass breathing room */
@@ -2226,4 +2227,10 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .hud-molding{height:28px}
 .hud-molding--top{bottom:-27px}
 .hud-molding--bottom{top:-27px}
+
+/* table zones stay locked to the centered playmat, whatever the stage height */
+.table{
+  inset:auto 0; top:50%; height:620px; transform:translateY(-50%);
+  padding:50px 0 58px;
+}
 
