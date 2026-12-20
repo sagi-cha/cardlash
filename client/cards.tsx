@@ -163,17 +163,17 @@ export function SvgDefs() {
           <stop offset="100%" stopColor="#9e7b36" />
         </linearGradient>
         <linearGradient id="matSurface" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#1e223d" />
-          <stop offset="48%" stopColor="#282c50" />
-          <stop offset="100%" stopColor="#1d213b" />
+          <stop offset="0%" stopColor="#171a21" />
+          <stop offset="48%" stopColor="#1e222a" />
+          <stop offset="100%" stopColor="#14171e" />
         </linearGradient>
         <radialGradient id="matSpotlight" cx="50%" cy="50%" r="48%">
-          <stop offset="0%" stopColor="rgba(128, 118, 198, 0.24)" />
-          <stop offset="100%" stopColor="rgba(29, 33, 60, 0)" />
+          <stop offset="0%" stopColor="rgba(212, 162, 76, 0.07)" />
+          <stop offset="100%" stopColor="rgba(20, 23, 30, 0)" />
         </radialGradient>
         <linearGradient id="matRim" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#2e335c" />
-          <stop offset="100%" stopColor="#15182d" />
+          <stop offset="0%" stopColor="#23262e" />
+          <stop offset="100%" stopColor="#12141a" />
         </linearGradient>
         <radialGradient id="matVignette" cx="50%" cy="46%" r="62%">
           <stop offset="0%" stopColor="rgba(10, 12, 28, 0)" />

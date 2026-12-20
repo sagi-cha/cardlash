@@ -700,6 +700,10 @@ export function Match({
       const width = parent?.clientWidth ?? window.innerWidth;
       const height = parent?.clientHeight ?? window.innerHeight;
       const s = Math.min(width / 1600, height / 900);
+      // Stretch the stage to the viewport in stage units so the HUD bars sit on the real edges
+      // instead of leaving letterbox bands. The arena is the flexible part and absorbs the extra space.
+      stage.style.width = `${Math.max(1600, Math.ceil(width / s))}px`;
+      stage.style.height = `${Math.min(Math.max(900, Math.ceil(height / s)), 1000)}px`;
       stage.style.transform = `translate(-50%, -50%) scale(${s})`;
     };
     rescale();
@@ -799,9 +803,13 @@ export function Match({
   return (
     <>
       <SvgDefs />
-      <div className="viewport">
+      <div className="viewport match-viewport">
         <div className="stage" ref={setRef<'stage'>('stage')}>
           <header className="top-bar">
+            <svg className="hud-molding hud-molding--top" viewBox="0 0 1600 40" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0,0 L1600,0 L1600,6 L1560,6 L1544,14 L1480,14 L1464,6 L880,6 L860,22 L820,22 L800,38 L780,22 L740,22 L720,6 L136,6 L120,14 L56,14 L40,6 L0,6 Z" fill="#12141b" />
+              <path d="M0,6 L40,6 L56,14 L120,14 L136,6 L720,6 L740,22 L780,22 L800,38 L820,22 L860,22 L880,6 L1464,6 L1480,14 L1544,14 L1560,6 L1600,6" fill="none" stroke="rgba(212,162,76,.42)" strokeWidth="1" />
+            </svg>
             <svg className="hud-bezel-svg" viewBox="0 0 1600 146" preserveAspectRatio="none" aria-hidden="true">
               <path d="M24,132 L1576,132 L1570,140 L30,140 Z" fill="rgba(10, 12, 24, 0.85)" />
               <line x1="28" y1="140" x2="1572" y2="140" stroke="rgba(196, 158, 78, 0.38)" strokeWidth="1.4" />
@@ -838,22 +846,22 @@ export function Match({
                 <path d="M9.5 28.5h9c0-2.6-2.5-4.3-4.5-5.5-2 1.2-4.5 2.9-4.5 5.5z" fill="#f6cf73" />
               </svg>
               <div>
-                <div className="turn-main">{planning ? 'ROUND 1' : `TURN ${snapshot.turn}`}</div>
+                <div className="turn-main">{planning ? 'Round 1' : `Turn ${snapshot.turn}`}</div>
                 <span className={`mode-badge mode-badge--${snapshot.mode}`} title={`Game mode: ${MODE_INFO[snapshot.mode].name}`}>
                   {MODE_INFO[snapshot.mode].name}
                 </span>
                 <div className="turn-sub">
                   {over
-                    ? 'DUEL OVER'
+                    ? 'Duel over'
                     : planning
                       ? myReady
-                        ? 'LOCKED IN — WAITING FOR OPPONENT'
+                        ? 'Locked in. Waiting for opponent'
                         : foeReady
-                          ? 'OPPONENT READY — SELECT YOUR CARDS'
-                          : 'SELECT CARDS'
+                          ? 'Opponent ready. Select your cards'
+                          : 'Select cards'
                       : myTurn
-                        ? 'YOUR TURN'
-                        : "OPPONENT'S TURN"}
+                        ? 'Your turn'
+                        : "Opponent's turn"}
                   <span className="timer-sep">·</span>
                   <span className="timer-wrap" ref={setRef<'timerWrap'>('timerWrap')} title={`Turn timer (${Math.round(snapshot.turnTimeMs / 1000)}s)`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <svg className="hourglass-anim" width="12" height="15" viewBox="0 0 28 34" fill="none" aria-hidden="true">
@@ -880,7 +888,7 @@ export function Match({
                     <path d="M21 12a9 9 0 1 1-3-6.7" />
                     <polyline points="21 3 21 9 15 9" />
                   </svg>
-                  <span>{planning ? 'LOCK IN' : 'END TURN'}</span>
+                  <span>{planning ? 'Lock in' : 'End turn'}</span>
                 </button>
               ) : (
                 <>
@@ -969,12 +977,12 @@ export function Match({
 
           <main className="arena">
             <svg className="playmat-svg" viewBox="0 0 1450 560" aria-hidden="true">
-              <path d="M22,506 L22,522 Q22,542 44,542 L1406,542 Q1428,542 1428,522 L1428,506 Z" fill="url(#matRim)" stroke="#111325" strokeWidth="2" />
+              <path d="M22,506 L22,522 Q22,542 44,542 L1406,542 Q1428,542 1428,522 L1428,506 Z" fill="url(#matRim)" stroke="#0a0b10" strokeWidth="2" />
               <path
                 d="M126,24 Q130,8 150,8 L1300,8 Q1320,8 1324,24 L1426,502 Q1430,524 1404,524 L46,524 Q20,524 24,502 Z"
                 fill="url(#matSurface)"
-                stroke="#3e4570"
-                strokeWidth="2.5"
+                stroke="rgba(212, 162, 76, 0.28)"
+                strokeWidth="1.5"
               />
               <path
                 d="M126,24 Q130,8 150,8 L1300,8 Q1320,8 1324,24 L1426,502 Q1430,524 1404,524 L46,524 Q20,524 24,502 Z"
@@ -987,16 +995,16 @@ export function Match({
               <path
                 d="M 152,58 L 168,52 L 176,34 L 468,34 L 482,24 L 968,24 L 982,34 L 1274,34 L 1282,52 L 1298,58 L 1384,468 L 1368,476 L 1360,494 L 982,494 L 968,504 L 482,504 L 468,494 L 90,494 L 82,476 L 66,468 Z"
                 fill="none"
-                stroke="rgba(214, 178, 96, 0.56)"
-                strokeWidth="1.8"
+                stroke="rgba(212, 162, 76, 0.5)"
+                strokeWidth="1.5"
                 strokeLinejoin="round"
               />
-              <line x1="713" y1="40" x2="713" y2="490" stroke="rgba(214, 178, 96, 0.10)" strokeWidth="1.5" strokeDasharray="7 10" />
+              <line x1="713" y1="40" x2="713" y2="490" stroke="rgba(212, 162, 76, 0.08)" strokeWidth="1.5" strokeDasharray="7 10" />
               {/* Corner flourishes: true circular arcs (R=60) centered on each
                   virtual corner where the border edges meet (TL 157,34 /
                   TR 1293,34 / BL 60.5,494 / BR 1389.5,494). Endpoints lie on
                   the side and top/bottom border edges. */}
-              <g fill="none" stroke="rgba(218, 182, 98, 0.68)" strokeWidth="1.8" strokeLinecap="round">
+              <g fill="none" stroke="rgba(212, 162, 76, 0.55)" strokeWidth="1.5" strokeLinecap="round">
                 <path d="M144.7,92.7 A60,60 0 0 0 217,34" />
                 <path d="M1305.3,92.7 A60,60 0 0 1 1233,34" />
                 <path d="M72.9,435.3 A60,60 0 0 1 120.5,494" />
@@ -1177,6 +1185,10 @@ export function Match({
           </main>
 
           <footer className="bottom-bar">
+            <svg className="hud-molding hud-molding--bottom" viewBox="0 0 1600 40" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0,40 L1600,40 L1600,34 L1560,34 L1544,26 L1480,26 L1464,34 L880,34 L860,18 L820,18 L800,2 L780,18 L740,18 L720,34 L136,34 L120,26 L56,26 L40,34 L0,34 Z" fill="#12141b" />
+              <path d="M0,34 L40,34 L56,26 L120,26 L136,34 L720,34 L740,18 L780,18 L800,2 L820,18 L860,18 L880,34 L1464,34 L1480,26 L1544,26 L1560,34 L1600,34" fill="none" stroke="rgba(212,162,76,.42)" strokeWidth="1" />
+            </svg>
             <svg className="hud-bezel-svg" viewBox="0 0 1600 152" preserveAspectRatio="none" aria-hidden="true">
               <path d="M30,8 L1570,8 L1576,16 L24,16 Z" fill="rgba(10, 12, 24, 0.85)" />
               <line x1="28" y1="8" x2="1572" y2="8" stroke="rgba(196, 158, 78, 0.35)" strokeWidth="1.4" />
@@ -1259,7 +1271,7 @@ export function Match({
                       onClick={() => { setDiscardMode(true); setSelectedDiscardUids([]); }}
                       title={myView.mulligansLeft === 0 ? 'No discards left this match' : 'Discard any number of cards from your hand and redraw them (uses 1 of your 2 match discards)'}
                     >
-                      DISCARD ({myView.mulligansLeft} LEFT)
+                      Discard ({myView.mulligansLeft} left)
                     </button>
                   )}
                 </div>
@@ -1271,7 +1283,7 @@ export function Match({
                   <path d="M19 22l3 4 3-4 3 4-3 4-3-4-3 4z" fill="rgba(166,178,219,.5)" />
                 </svg>
                 <span className="pile-label" ref={setRef<'deckLabel'>('deckLabel')}>
-                  DECK: {myView.drawCount}
+                  Deck {myView.drawCount}
                 </span>
               </div>
               <div className="pile" title="Discard pile">
@@ -1283,7 +1295,7 @@ export function Match({
                   <circle cx="22.5" cy="24" r="1.7" fill="#202542" />
                 </svg>
                 <span className="pile-label" ref={setRef<'discardLabel'>('discardLabel')}>
-                  DISCARD: {myView.discardCount}
+                  Discard {myView.discardCount}
                 </span>
               </div>
             </div>
@@ -1299,10 +1311,10 @@ export function Match({
                   disabled={!canAct || discardSelected.length === 0}
                   onClick={confirmDiscard}
                 >
-                  DISCARD {discardSelected.length || ''} &amp; DRAW
+                  Discard {discardSelected.length || ''} &amp; draw
                 </button>
                 <button className="discard-btn discard-btn--cancel" type="button" disabled={!canAct} onClick={cancelDiscard}>
-                  CANCEL
+                  Cancel
                 </button>
               </div>
             </div>
@@ -1310,7 +1322,7 @@ export function Match({
 
           {connection !== 'open' && (
             <div className="match-banner match-banner--warn" role="status">
-              Connection lost — reconnecting…
+              Connection lost. Reconnecting…
             </div>
           )}
           {connection === 'open' && !oppConnected && (

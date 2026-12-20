@@ -16,7 +16,7 @@ export function WaitingRoom({ code, status, onCancel }: WaitingProps) {
     <div className="viewport screen-viewport">
       <div className="lobby-card">
         <div className="lobby__title" style={{ fontSize: 32 }}>
-          WAITING FOR OPPONENT
+          Waiting for opponent
         </div>
         <p className="lobby__sub" style={{ marginBottom: 4 }}>
           Share this room code or invite link with your opponent. The duel starts the moment they join.
@@ -31,7 +31,7 @@ export function WaitingRoom({ code, status, onCancel }: WaitingProps) {
             Cancel duel
           </button>
         </div>
-        {status !== 'open' && <div className="connection-note">Connection lost — reconnecting…</div>}
+        {status !== 'open' && <div className="connection-note">Connection lost. Reconnecting…</div>}
       </div>
     </div>
   );
