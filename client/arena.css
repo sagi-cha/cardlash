@@ -2171,9 +2171,10 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .player-hand{bottom:44px}
 
 /* 7. shrink HUD chrome by ~25%, cards and mat untouched */
-.top-bar{height:116px; padding:10px 24px}
-.bottom-bar{height:124px; padding:12px 24px}
+.top-bar{height:132px; padding:16px}
+.bottom-bar{height:132px; padding:16px}
 .player-left-group{margin-top:0}
+.hud-stats{gap:5px}
 .player-hud{gap:14px}
 .avatar-placeholder{width:64px; height:64px}
 .char-name{font-size:17px}
