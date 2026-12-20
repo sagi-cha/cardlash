@@ -101,7 +101,7 @@ function deterministicReview(files) {
           source: 'static',
         });
       }
-      if (isCode && /\bdebugger\b/.test(text)) {
+      if (isCode && /^\s*debugger\b/.test(text)) {
         findings.push({
           severity: 'major',
           file,
@@ -131,7 +131,41 @@ function deterministicReview(files) {
           source: 'static',
         });
       }
+      if (isCode && /\b(?:eval|new Function)\s*\(/.test(text)) {
+        findings.push({
+          severity: 'blocker',
+          file,
+          line,
+          title: 'Dynamic code execution added',
+          body: 'Avoid `eval` and `new Function`; they are unsafe and unnecessary in this codebase.',
+          source: 'static',
+        });
+      }
+      if (/^(?:shared|server)\//.test(file) && isCode && /\bMath\.random\s*\(/.test(text)) {
+        findings.push({
+          severity: 'major',
+          file,
+          line,
+          title: 'Unseeded `Math.random()` in rules/server code',
+          body: 'Use the seeded RNG for gameplay determinism, or `node:crypto` randomness for identifiers/secrets.',
+          source: 'static',
+        });
+      }
     }
+  }
+  if (
+    files.length > 0 &&
+    files.some(({ file }) => /^shared\//.test(file)) &&
+    !files.some(({ file }) => /^tests\//.test(file))
+  ) {
+    findings.push({
+      severity: 'minor',
+      file: 'shared/',
+      line: 0,
+      title: 'Rules engine changed without test updates',
+      body: 'Consider adding or updating engine tests for this rules change.',
+      source: 'static',
+    });
   }
   return findings;
 }
@@ -219,11 +253,18 @@ async function callModel(prompt) {
         lastError = `HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`;
         continue;
       }
-      const data = await response.json();
+      const rawText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        lastError = `Model endpoint returned non-JSON content: ${rawText.slice(0, 200)}`;
+        continue;
+      }
       const content = data?.choices?.[0]?.message?.content;
       const parsed = extractJson(content);
       if (parsed) return parsed;
-      lastError = 'Model response was not valid JSON.';
+      lastError = 'Model response was not valid review JSON.';
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
     }
