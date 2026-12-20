@@ -1,10 +1,10 @@
 # Cardlash
 
 Online browser 1v1 PvP card battler. Slay-the-Spire-style combat — energy, draw/discard/shuffle,
-block, status effects — but player vs player.
+block wards, status effects — but player vs player.
 
 **Single target only.** No multi-enemy encounters, no targeting UI, no AoE/splash cards. Every card
-resolves against exactly one HP + block pool.
+resolves against exactly one HP + ward pool.
 
 ## Locked decisions
 
@@ -12,18 +12,18 @@ resolves against exactly one HP + block pool.
 | ------------- | ---------------------------------------------------------------------------------------------- |
 | Runtime       | Single Docker container. Node serves the static client and the WebSocket game loop on one port. |
 | Authority     | Server-authoritative. Client renders snapshots and sends intents. It never computes game state. |
-| Turns         | Alternating turn timer: Quick play 90s, Duels and Drafts 120s. Block clears at the start of your own turn, so it protects you through the opponent's turn. |
-| Stack         | Vite + React + TypeScript client. `ws` server.                                                  |
+| Turns         | Alternating turn timer: Quick play 90s, Duels and Drafts 120s. Wards persist until destroyed (block does not clear at turn start). Hands top up to 6 at turn start. |
+| Stack         | Vite + React + TypeScript client. `ws` server. SQLite via `node:sqlite`.                         |
 | Rules engine  | Pure, deterministic, no DOM/Node APIs. Lives in `shared/`, imported by the server.              |
 | RNG           | Seeded. Shuffles are reproducible from the match seed.                                          |
-| Game modes    | Three modes, each with separate matchmaking, queues and wins leaderboard: **Quick play** (random 32-card deck, 10 attack / 6 skill / 3 power / 3 aside / 10 instant, 90s turns), **Duels** (the classic 83-card deck, 120s turns; private room-code matches are also Duels) and **Drafts** (9-card offers, pick 4, 8 rounds → 32-card deck within 5 minutes, then a 120s-turn match). |
-| Deck          | Duels: fixed 83-card deck (one of each unique card plus duplicates of key attacks/wards). Quick play: seeded random 32-card deck with fixed type quotas. Drafts: the 32 cards each player picked. |
+| Game modes    | Three modes, each with separate matchmaking queues and wins leaderboard: **Quick play** (seeded 32-card deck with fixed quotas 16 attack / 6 skill / 3 power / 4 aside / 3 instant, 80 HP, 90s turns), **Duels** (83-card starter deck, 100 HP, 120s turns; private room-code matches are also Duels) and **Drafts** (8 rounds of 9-card offers, pick 4 each → 32-card deck, no draft clock; then an 80 HP, 120s-turn match). |
+| Deck          | Duels: fixed 83-card starter deck (all 63 unique cards plus duplicates of key attacks/wards). Quick play: seeded random 32-card deck with fixed type quotas. Drafts: the 32 cards each player picked. |
 | Art           | Card art is CSS/SVG only (no image assets); profile pictures are user-uploaded WebP avatars.    |
 | Auth          | Better Auth (email + password) with SQLite (`node:sqlite`), httpOnly session cookies, rate limiting and CSRF/origin checks. Guests can still play private room-code duels. Emails are used for sign-in and account management; you see and can change your own in the profile, admins see them in the Users and Reports tabs, and emails are never shown to other players or in survey exports. |
 | Persistence   | SQLite in `DATA_DIR` (`cardlash.db`): Better Auth tables plus `user_stats`, `user_mode_stats` (per-mode stats, keyed by user + mode), `user_avatar`, `user_survey`, `user_admin`, `app_meta`, `card_ideas`, `card_idea_votes`, `bug_reports` and the anonymous `analytics_matches`, `analytics_plays`, `analytics_timeline`, `analytics_draft_picks` tables. Legacy `user_stats` rows were migrated into the `duels` mode. Auth secret is generated into `DATA_DIR/auth-secret` unless `BETTER_AUTH_SECRET` is set. |
 | Matchmaking   | Authenticated matchmaking queues per game mode (Quick play / Duels / Drafts) pair players FIFO within the same mode only into a normal room; one queue entry per account (joining another mode replaces the old entry); queueing while already in an active room is rejected. |
 | Stats         | Server records wins, games played, damage dealt and damage blocked per game mode from authoritative engine events when a match ends (authenticated seats only). Each mode has its own wins leaderboard, read from `user_mode_stats`; other leaderboards were removed. |
-| Analytics     | Anonymous gameplay analytics in `analytics_*` tables: one row per finished match + per-card play rows + a per-match event timeline for match inspection + draft offer/pick rows. No user ids, names, emails or IPs are stored; match/draft ids are random UUIDs. Bot seats are excluded from all aggregate tables and bot draft picks are not recorded (bot matches still record the human seat). Served to admins in the Admin → Analytics tab (`GET /api/admin/analytics`, `/api/admin/analytics/matches[/:id]`, and JSON export at `/api/admin/analytics/export`) with mode, version and time-frame filters. Covered by the Privacy Policy; anonymous data is not part of GDPR export/deletion. |
+| Analytics     | Anonymous gameplay analytics in `analytics_*` tables: one row per finished match, per-card play rows, a per-match event timeline and draft offer/pick rows. No user ids, names, emails or IPs are stored; match/draft ids are random UUIDs. Bot seats are excluded from all aggregate tables and bot draft picks are not recorded (bot matches still record the human seat). Served to admins in the Admin → Analytics tab (`GET /api/admin/analytics`, `/api/admin/analytics/matches[/:id]`, JSON export at `/api/admin/analytics/export`) with mode, version and time-frame filters. Covered by the Privacy Policy; anonymous data is not part of GDPR export/deletion. |
 | Avatars       | Authenticated uploads only: PNG/JPEG/WebP/GIF magic-byte + sharp decode validation, 5 MB upload cap, 256×256 WebP re-encode with metadata stripped, stored under 1 MB per player, served with `nosniff` and immutable versioned URLs. |
 | Survey        | Authenticated players are prompted after their 2nd completed game (skippable). If skipped, the survey returns after their 4th game and requires questions 1 and 7; all freehand answers stay optional. Responses live in `user_survey`; `npm run survey:export` prints them as JSON. |
 | Card ideas    | Ideas tab: community gallery with up/down voting (signed-in only). Signed-in players submit an idea (required functionality ≤150 chars; optional name, type, cost 0–9, description, drawn icon). Stored in `card_ideas` + `card_idea_votes`; admins can copy idea JSON and set status `added`/`rejected`. Admins and the submitting player can delete an idea (`DELETE /api/card-ideas/:id`), which also deletes its votes. Account export/delete includes ideas and votes. |
@@ -41,8 +41,11 @@ resolves against exactly one HP + block pool.
 
 ```
 shared/    rules engine, card data, types (pure)
-server/    ws transport, rooms, authoritative turn loop, timers
+server/    ws transport, rooms, authoritative turn loop, timers, auth/API, stats
 client/    React UI
+tests/     rules engine + server integration suites
+scripts/   survey/analytics export and pacing simulation
+.github/   CI/CD workflows, automated review script, PR template
 mockups/   standalone style explorations — not shipped
 ```
 
@@ -52,16 +55,50 @@ mockups/   standalone style explorations — not shipped
 - The client never derives damage, block, or draw order. It renders what the server sent.
 - Card definitions are data plus small effect functions. No effect DSL.
 - Strict TypeScript, no `any`.
-- Commit after every plan step.
 - Update this file when an architectural decision changes.
 
-## Locked v1 rules (implemented in `shared/` + `server/`)
+## CI/CD and PR workflow
+
+**Never push directly to `main`.** Every feature, fix, chore or documentation change goes through a
+pull request, even for small changes and even when an agent makes the change.
+
+1. **Branch.** Create a feature branch from up-to-date `main` (for example `feat/<short-name>`,
+   `fix/<short-name>`, `chore/<short-name>`). Commit the work there.
+2. **Verify locally** when Node is available: `npm run typecheck`, `npm test`, `npm run build`.
+3. **Open a PR** with `gh pr create` against `main`. Use the PR template: summary, test plan and
+   checklist (including whether `AGENTS.md` changed).
+4. **Automated review runs on every PR push** (`.github/workflows/automated-review.yml` +
+   `.github/scripts/automated-review.mjs`):
+   - Deterministic checks catch conflict markers, focused tests (`.only`), explicit `any`,
+     `debugger`, secrets and debug logging.
+   - GitHub Models reviews the diff for correctness, security, project-rule violations and missing
+     tests, and posts/updates a single PR comment. The **Automated review** check fails on any
+     `blocker` or `major` finding.
+5. **Required CI checks** (`.github/workflows/ci.yml`): **Typecheck**, **Test**, **Build** and
+   **Docker build**. **CodeQL** (`.github/workflows/codeql.yml`) also scans the PR for security
+   issues.
+6. **Resolve everything before merging.** Fix all failing checks and every `blocker`/`major`
+   automated-review finding (push updates to the same PR; checks rerun). Address review comments and
+   resolve conversations. Do not merge with a red check or unresolved review thread.
+7. **Merge** only when all required checks are green and the branch is up to date with `main`:
+   `gh pr merge --squash --delete-branch`. Do not bypass branch protection.
+8. **CD:** After a merge to `main`, the successful CI run triggers
+   `.github/workflows/docker-publish.yml`, which builds multi-arch images (linux/amd64 + linux/arm64)
+   and publishes `ghcr.io/sagi-cha/cardlash` (`latest`, `main` and `sha-*` tags). `v*` tags publish
+   semver tags.
+
+Branch protection on `main` is a repository ruleset that requires a PR, an up-to-date branch, the
+required checks (`Typecheck`, `Test`, `Build`, `Docker build`, `Automated review`, `CodeQL`) and
+conversation resolution, and blocks force pushes and deletion.
+
+## Locked rules
 
 - **Status decay:** Strength, Vulnerable and Weak lose 1 level per round, starting one full round after
   they were last applied (applied in round N -> still full in round N+1 -> ticks at the start of round N+2).
-- 80 HP, 4 energy, hand size 6, 83-card deck (one of each of the 63 unique cards plus duplicate attacks/wards);
-  both players draw an opening hand of 5, seat 0 (host) acts first. At turn start the active player's hand is
-  topped up to 6 (so seat 1 draws nothing on their first turn), energy refills, and their wards persist until destroyed.
+- **Match setup:** 4 energy, hand size 6, both players draw an opening hand of 5, seat 0 (host) acts
+  first. At turn start the active player's hand is topped up to 6 (so seat 1 draws nothing on their
+  first turn), energy refills, and their wards persist until destroyed.
+  Duels uses 100 HP and the 83-card starter deck; Quick play and Drafts use 80 HP and a 32-card deck.
 - **Queued resolution (phase 2):** during your turn you place cards onto the mat queue (energy paid at placement;
   tap/drag to place, tap or drag back to hand to unplace for a refund, drag sideways to reorder). Pressing End Turn resolves the queue
   left-to-right in placement order, then the hand is discarded and the turn passes. The opponent sees queued
@@ -75,37 +112,33 @@ mockups/   standalone style explorations — not shipped
   the opponent) and move to the side columns when they activate on End Turn; they lay there until they expire.
 - Turn timer per mode (Quick play 90s, Duels/Drafts 120s), started when the turn begins and **not** reset by placing/playing cards; on expiry
   the server auto-ends the turn (resolving any queued cards).
-- **Drafts:** 8 rounds of 9-card offers (4 picks each, 32-card deck total) on one 5-minute shared clock; running out
-  auto-fills random picks and starts the match. Both players pick simultaneously; a player who locked in sees the
-  opponent's status. After the 8th round the match uses the drafted 32-card decks.
+- **Drafts:** 8 rounds of 9-card offers (4 picks each, 32-card deck total) with no draft clock. Both
+  players draft independently and simultaneously; a player who locked in sees the opponent's status.
+  After the 8th round the match uses the drafted 32-card decks.
 - Reconnect grace period: 60s after a disconnect during a live match, then forfeit. Resuming requires the seat token
   (client keeps it in `sessionStorage`). A live match `leaveRoom` counts as surrender.
 - Surrender and forfeit are distinct end reasons in the log; the client confirms before surrendering.
 - Draw pile order is hidden from both players (client sees only counts); the opponent's hand is sent as a count
   only, and `draw` events are redacted per viewer.
 - Match end reasons: `hp` (lethal damage), `surrender`, `forfeit`; overlay text differs per reason.
-- **Hand discards:** each player gets 2 match-long discards (never refill). A discard lets them select any number of cards in hand, discard them, and redraw that many.
+- **Hand discards (mulligans):** each player gets 2 match-long discards (never refill). A discard lets them select any number of cards in hand, discard them, and redraw that many.
 - **Target preview:** hovering/focusing/dragging a card that targets a ward or copies an aside highlights the exact ward/aside it will affect.
 - **Rematch:** after a duel ends, either player can offer a rematch; when both accept, a fresh match starts in the same room (no new code).
-- **Rematch:** after a duel ends, either player can offer a rematch; when both accept, a fresh match starts in the same room (no new code).
-
-## Known issues
-
-None yet.
 
 ## Important files
 
-- `.opencode/plan.md` — current v2 change plan and progress (all steps complete).
-- `.opencode/map/` — section maps of shared/, server/, client/ and tests/.
+- `.github/workflows/` — CI (`ci.yml`), automated PR review (`automated-review.yml`), CodeQL
+  (`codeql.yml`) and Docker publishing (`docker-publish.yml`).
+- `.github/scripts/automated-review.mjs` — deterministic + GitHub Models PR review script.
+- `.github/PULL_REQUEST_TEMPLATE.md` — required PR summary/test/checklist.
 - `README.md` — how to run (Docker / dev / production) and verify.
 - `Dockerfile` (+ `.dockerignore`) — single-container image: serves the built client and the WS game loop on `PORT` (8080).
 - `mockups/arena.html` (+ `arena.css`, `arena.js`) — current interactive Arena prototype (chosen style; solo vs AI).
-  `mockups/duel.html` and `mockups/index.html` are superseded earlier mockups. `ai_studio_code.html` is the
-  user-supplied visual reference whose bezels/playmat/card art were ported into the prototype.
+  `mockups/duel.html` and `mockups/index.html` are superseded earlier mockups.
 
 ## Scope log
 
 - v1: room-code matches only. No deckbuilding, no meta-progression, no matchmaking queue, no bots.
 - v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey, card ideas gallery, bug reports, EU legal pages, GDPR account export/delete, instant cards, simultaneous first round, live instance stats, version/changelog, easy/hard bot matches with pause/resume, admin panel (Survey / Users / Reports), profile editing and admin-visible emails.
-- v2.5: game modes — Quick play (32-card deck, 90s turns), Duels (classic mode, private rooms), Drafts (8×4-of-9 picks on a 5-minute clock → 32-card match); per-mode queues and per-mode wins leaderboards; lobby cards with per-mode bot buttons; uniform Drafts card sizing.
+- v2.5: game modes — Quick play (32-card deck, 90s turns), Duels (83-card deck, 100 HP, private rooms), Drafts (8×4-of-9 picks, no draft clock → 32-card match); per-mode queues and per-mode wins leaderboards; lobby cards with per-mode bot buttons; uniform Drafts card sizing.
 - v2 candidates: deckbuilding, ranked, emotes, replays from the seed.
