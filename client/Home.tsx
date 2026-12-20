@@ -183,13 +183,13 @@ export function Home({
         <header className="home-header">
           <div className="home-brand">
             <div className="home-title">
-              C<span style={{ fontSize: 16 }}>ARD</span>LASH
+              C<span className="home-title__ard">ARD</span>LASH
             </div>
             <div className="home-tagline">1v1 arena duel</div>
           </div>
           <div className="home-instance-stats" aria-label="Instance stats">
-            <span>Online: {instanceStats?.online ?? '—'}</span>
-            <span>Registered: {instanceStats?.registered ?? '—'}</span>
+            <span><b>{instanceStats?.online ?? '—'}</b> online</span>
+            <span><b>{instanceStats?.registered ?? '—'}</b> registered</span>
           </div>
           <div className="home-user">
             {user ? (
@@ -198,7 +198,7 @@ export function Home({
                   {avatarUrl ? <img src={avatarUrl} alt="" /> : user.name.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="home-user__name">{user.name}</span>
-                {me?.isAdmin && <span className="home-user__admin">ADMIN</span>}
+                {me?.isAdmin && <span className="home-user__admin">Admin</span>}
                 <button
                   className="ghost-btn ghost-btn--sm"
                   type="button"
@@ -356,6 +356,7 @@ function PlayTab({
   onAuthChanged,
 }: PlayTabProps) {
   const [botModal, setBotModal] = useState<GameMode | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
   const nameValid = user != null || name.trim().length > 0;
   const codeValid = code.trim().length === ROOM_CODE_LENGTH;
   const queueCounts: QueueCounts = queue.queues ?? instanceQueues ?? EMPTY_QUEUES;
@@ -378,77 +379,90 @@ function PlayTab({
   return (
     <div className="home-grid">
       <div className="mode-stack">
-        {GAME_MODES.map(mode => {
-          const info = MODE_INFO[mode];
-          const inThisQueue = queue.inQueue && queue.mode === mode;
-          const count = queueCounts[mode] ?? 0;
-          return (
-            <section key={mode} className={`mode-card${inThisQueue ? ' mode-card--queued' : ''}`} data-mode={mode}>
-              <div className="mode-card__head">
-                <h2 className="mode-card__name">{info.name}</h2>
-                <p className="mode-card__desc">{info.description}</p>
-              </div>
-              {user ? (
-                <div className="mode-card__controls">
-                  {inThisQueue ? (
-                    <div className="mode-queue mode-queue--active">
-                      <button className="gold-btn mode-queue__btn" type="button" onClick={onQueueLeave}>
-                        <span className="queue-dot" /> Cancel queue
-                      </button>
-                      <span className="mode-queue__count" aria-live="polite">
-                        {queue.queues[mode] ?? count} In queue
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="mode-queue">
-                      <button
-                        className="gold-btn mode-queue__btn"
-                        type="button"
-                        disabled={!connected || queue.inQueue}
-                        onClick={() => onQueueJoin(mode)}
-                      >
-                        Queue
-                      </button>
-                      <span className="mode-queue__count" aria-live="polite">
-                        {count} In queue
-                      </span>
-                    </div>
-                  )}
-                  <button
-                    className="mode-card__bot"
-                    type="button"
-                    disabled={!connected}
-                    aria-label={`Play a bot in ${info.name}`}
-                    title={`Play a bot in ${info.name}`}
-                    onClick={() => setBotModal(mode)}
-                  >
-                    <BotIcon />
-                  </button>
+        <section className={`modes-panel${user ? '' : ' modes-panel--locked'}`}>
+          <div className="modes-panel__head">
+            <h2 className="modes-panel__title">Matchmaking</h2>
+            <div className="card-fan" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+          </div>
+          {GAME_MODES.map(mode => {
+            const info = MODE_INFO[mode];
+            const inThisQueue = queue.inQueue && queue.mode === mode;
+            const count = queueCounts[mode] ?? 0;
+            return (
+              <section key={mode} className={`mode-card${inThisQueue ? ' mode-card--queued' : ''}`} data-mode={mode}>
+                <div className="mode-card__head">
+                  <h3 className="mode-card__name">{info.name}</h3>
+                  <p className="mode-card__desc">{info.description}</p>
                 </div>
-              ) : (
-                <div className="mode-card__guest">
+                {user ? (
                   <div className="mode-card__controls">
-                    <div className="mode-queue">
-                      <button className="gold-btn mode-queue__btn" type="button" disabled>
-                        Queue
-                      </button>
-                      <span className="mode-queue__count">{count} In queue</span>
-                    </div>
-                    <button className="mode-card__bot" type="button" disabled aria-label="Sign in to play a bot">
+                    {inThisQueue ? (
+                      <div className="mode-queue mode-queue--active">
+                        <button className="gold-btn mode-queue__btn" type="button" onClick={onQueueLeave}>
+                          <span className="queue-dot" /> Cancel queue
+                        </button>
+                        <span className="mode-queue__count" aria-live="polite">
+                          {queue.queues[mode] ?? count} in queue
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="mode-queue">
+                        <button
+                          className="gold-btn mode-queue__btn"
+                          type="button"
+                          disabled={!connected || queue.inQueue}
+                          onClick={() => onQueueJoin(mode)}
+                        >
+                          Queue
+                        </button>
+                        <span className="mode-queue__count" aria-live="polite">
+                          {count} in queue
+                        </span>
+                      </div>
+                    )}
+                    <button
+                      className="mode-card__bot"
+                      type="button"
+                      disabled={!connected}
+                      aria-label={`Play a bot in ${info.name}`}
+                      title={`Play a bot in ${info.name}`}
+                      onClick={() => setBotModal(mode)}
+                    >
                       <BotIcon />
                     </button>
                   </div>
-                </div>
-              )}
-            </section>
-          );
-        })}
-        {!user && (
-          <div className="queue-signin">
-            <p className="home-panel__sub">Sign in to join a queue, challenge a bot and record wins on the leaderboards.</p>
-            <AuthPanel onAuthChanged={onAuthChanged} />
-          </div>
-        )}
+                ) : (
+                  <div className="mode-card__guest">
+                    <div className="mode-card__controls">
+                      <div className="mode-queue">
+                        <button className="gold-btn mode-queue__btn" type="button" disabled>
+                          Queue
+                        </button>
+                        <span className="mode-queue__count">{count} in queue</span>
+                      </div>
+                      <button className="mode-card__bot" type="button" disabled aria-label="Sign in to play a bot">
+                        <BotIcon />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+          {!user && (
+            <div className="modes-lock">
+              <p className="modes-lock__title">Log in first</p>
+              <p className="modes-lock__sub">Queues and bot matches are tied to your account.</p>
+              <button className="gold-btn" type="button" onClick={() => setAuthOpen(true)}>
+                Sign in
+              </button>
+            </div>
+          )}
+        </section>
         {status !== 'open' && <div className="connection-note">Connecting to the arena…</div>}
       </div>
 
@@ -477,12 +491,12 @@ function PlayTab({
         )}
 
         <form onSubmit={submitCreate}>
-          <button className="gold-btn" type="submit" disabled={!connected || !nameValid} style={{ width: '100%' }}>
+          <button className="gold-btn gold-btn--block" type="submit" disabled={!connected || !nameValid}>
             Create duel
           </button>
         </form>
 
-        <div className="lobby__divider">OR JOIN</div>
+        <div className="lobby__divider">or join</div>
 
         <form onSubmit={submitJoin}>
           <div className="lobby__field">
@@ -500,7 +514,7 @@ function PlayTab({
               onChange={e => onCodeChange(e.target.value.toUpperCase())}
             />
           </div>
-          <button className="gold-btn" type="submit" disabled={!connected || !nameValid || !codeValid} style={{ width: '100%' }}>
+          <button className="gold-btn gold-btn--block" type="submit" disabled={!connected || !nameValid || !codeValid}>
             Join duel
           </button>
         </form>
@@ -544,11 +558,42 @@ function PlayTab({
           </div>
         </div>
       )}
+      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onAuthChanged={onAuthChanged} />}
     </div>
   );
 }
 
 /* ================= AUTH ================= */
+
+function AuthModal({ onClose, onAuthChanged }: { onClose: () => void; onAuthChanged: () => void }) {
+  return (
+    <div className="bot-overlay" role="presentation" onClick={onClose}>
+      <div
+        className="bot-modal auth-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-modal-title"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="bot-modal__head">
+          <div>
+            <h2 id="auth-modal-title">Sign in to play</h2>
+            <p className="bot-modal__sub">Queues, bot matches and leaderboard wins need an account.</p>
+          </div>
+          <button className="ghost-btn ghost-btn--sm" type="button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        <AuthPanel
+          onAuthChanged={() => {
+            onAuthChanged();
+            onClose();
+          }}
+        />
+      </div>
+    </div>
+  );
+}
 
 function AuthPanel({ onAuthChanged }: { onAuthChanged: () => void }) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -654,7 +699,7 @@ function AuthPanel({ onAuthChanged }: { onAuthChanged: () => void }) {
           />
           {mode === 'signup' && <div className="auth-panel__hint">At least 8 characters.</div>}
         </div>
-        <button className="gold-btn" type="submit" disabled={busy} style={{ width: '100%' }}>
+        <button className="gold-btn gold-btn--block" type="submit" disabled={busy}>
           {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}
         </button>
         {message && <div className="lobby__error" role="alert">{message}</div>}
