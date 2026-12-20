@@ -144,3 +144,5 @@ conversation resolution, and blocks force pushes and deletion.
 - v2: accounts, lobby card library, quick-match queue, leaderboards, profile pictures, player survey, card ideas gallery, bug reports, EU legal pages, GDPR account export/delete, instant cards, simultaneous first round, live instance stats, version/changelog, easy/hard bot matches with pause/resume, admin panel (Survey / Users / Reports), profile editing and admin-visible emails.
 - v2.5: game modes — Quick play (32-card deck, 90s turns), Duels (83-card deck, 100 HP, private rooms), Drafts (8×4-of-9 picks, no draft clock → 32-card match); per-mode queues and per-mode wins leaderboards; lobby cards with per-mode bot buttons; uniform Drafts card sizing.
 - v2 candidates: deckbuilding, ranked, emotes, replays from the seed.
+- v2.6: Profile rebranded into Settings (appearance, career, account, data) with browser-saved color
+  themes (Dark, Light, Catppuccin, Tokyo Night, Nord, Gruvbox) applied through the `--h-*` tokens.

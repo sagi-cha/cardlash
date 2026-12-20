@@ -170,7 +170,7 @@ export function BugReportLauncher({ user }: { user: { id: string; name: string }
             {!user ? (
               <div className="bug-signin">
                 <p>Sign in to send a bug report and follow its status.</p>
-                <p className="bug-signin__hint">Use the sign-in form on the Play or Profile tab, then come back here.</p>
+                <p className="bug-signin__hint">Use the sign-in form on the Play or Settings tab, then come back here.</p>
               </div>
             ) : (
               <>

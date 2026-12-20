@@ -46,7 +46,7 @@ function Terms({ config }: { config: LegalConfig }) {
         <li>Provide a valid email address and keep your password secure.</li>
         <li>You are responsible for activity that happens under your account.</li>
         <li>Tell us promptly if you believe your account has been compromised.</li>
-        <li>You can delete your account at any time from the Profile tab.</li>
+        <li>You can delete your account at any time from the Settings tab.</li>
       </ul>
 
       <h3>4. Acceptable use</h3>
@@ -197,7 +197,7 @@ function Privacy({ config }: { config: LegalConfig }) {
         game data (games played, wins, damage dealt and blocked) is included in the export and deleted with your account.
       </p>
       <p>
-        You can exercise access, portability and erasure directly in the Profile tab with “Download my data” and
+        You can exercise access, portability and erasure directly in the Settings tab with “Download my data” and
         “Delete account”
         {config.contactEmail && (
           <>

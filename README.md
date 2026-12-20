@@ -20,12 +20,14 @@ against exactly one HP + ward pool.
 - **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Guests can still
   play private room-code duels; accounts unlock matchmaking, stats and avatars.
 - **Lobby hub** with a full card library (all 30 cards and their effects), quick-match queue,
-  leaderboards and profile.
+  leaderboards and settings.
 - **Quick-match queue** pairs authenticated players automatically into a live match.
 - **Leaderboards** track wins, damage dealt, damage blocked and games played (server-recorded
   from authoritative match events).
 - **Profile pictures**: PNG/JPEG/WebP/GIF uploads are validated, resized to 256×256 WebP and
   compressed under 1 MB per player.
+- **Color themes**: Dark, Light, Catppuccin, Tokyo Night, Nord and Gruvbox, picked in Settings and
+  saved in the browser.
 - **Player survey**: pops up after a player's 2nd completed game (skippable). If skipped, it
   returns after their 4th game and requires questions 1 and 7; all freehand answers stay optional.
   Responses are stored in `user_survey` and can be exported with `npm run survey:export`.
@@ -35,7 +37,7 @@ against exactly one HP + ward pool.
   added/rejected.
 
 - **EU legal / GDPR**: Terms of Service, Privacy Policy and Cookie Policy pages, an essential-cookies
-  notice, and self-service “Download my data” / “Delete account” in the Profile tab.
+  notice, and self-service “Download my data” / “Delete account” in the Settings tab.
 - **Instant cards**: cards with “Draw a card” resolve immediately when played, so the drawn card is usable that turn.
 - **Simultaneous first round**: both players select cards at the same time, lock in, then cards resolve alternating starting with seat 0.
 - **Live instance stats**: lobby shows online players and registered accounts for this instance.
@@ -175,7 +177,7 @@ full development workflow.
 ```
 shared/    pure deterministic rules engine, card data, types, protocol
 server/    ws transport, rooms, queue, auth/API, stats, avatars, static serving
-client/    React UI (lobby hub, card library, leaderboard, profile, waiting room, Arena match)
+client/    React UI (lobby hub, card library, leaderboard, settings, waiting room, Arena match)
 mockups/   standalone style explorations — not shipped
 ```
 
