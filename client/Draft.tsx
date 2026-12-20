@@ -70,8 +70,8 @@ export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
         <p className="draft-instruction">
           {draft.waiting
             ? draft.foePicked
-              ? 'Draft complete — starting the match…'
-              : 'Draft complete — waiting for your opponent to finish drafting…'
+              ? 'Draft complete. Starting the match…'
+              : 'Draft complete. Waiting for your opponent to finish drafting…'
             : `Choose ${draft.picksPerRound} of the ${draft.offer.length} cards offered for round ${draft.round}, then confirm.`}
         </p>
         <div className="draft-offer">
@@ -124,7 +124,7 @@ export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
           )}
         </section>
       </main>
-      {status !== 'open' && <div className="connection-note">Connection lost — reconnecting…</div>}
+      {status !== 'open' && <div className="connection-note">Connection lost. Reconnecting…</div>}
     </div>
   );
 }
