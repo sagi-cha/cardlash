@@ -159,7 +159,16 @@ npm start          # node dist/server.js — serves client + WS on PORT (default
 ```sh
 npm run typecheck  # strict TS for client and server
 npm test           # rules engine + server integration suites
+npm run build      # Vite client + bundled server
 ```
+
+## CI/CD
+
+Every change goes through a pull request to `main`. PRs run CI (typecheck, tests, build, Docker
+build), CodeQL, and an automated review workflow that posts findings and fails on blocking issues.
+All required checks must pass and review findings must be resolved before merging. After a merge to
+`main`, a successful CI run publishes the multi-arch Docker image to GHCR. See `AGENTS.md` for the
+full development workflow.
 
 ## Layout
 
