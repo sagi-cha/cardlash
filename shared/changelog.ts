@@ -6,6 +6,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.8',
+    date: '2026-12-20',
+    changes: [
+      'New ink and brass design across the lobby, tabs, modals, draft, waiting room and admin.',
+      'Sign-in is now a modal. Guests see matchmaking locked behind a "Log in first" prompt.',
+      'Arena HUD redrawn with molded full-bleed panels, and the stage now fills the viewport instead of letterboxing.',
+      'Fixes: idea form styling, gallery button contrast, Admin badge alignment, HUD padding, hand and discard bar placement.',
+    ],
+  },
+  {
     version: '0.7.7',
     date: '2026-12-18',
     changes: [
