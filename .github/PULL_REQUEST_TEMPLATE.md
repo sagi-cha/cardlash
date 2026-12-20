@@ -12,6 +12,7 @@
 
 ## Checklist
 
+- [ ] Version bumped in `package.json`/`package-lock.json` and a matching entry added to `shared/changelog.ts`
 - [ ] `AGENTS.md` updated if an architectural decision or locked rule changed
 - [ ] Automated review findings addressed and review conversations resolved
 - [ ] No direct gameplay state computed on the client
