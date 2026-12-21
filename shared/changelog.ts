@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.8.1',
+    date: '2026-12-21',
+    changes: [
+      'PR template now prompts for README, AGENTS.md, changelog, legal copy, GDPR and deployment documentation updates.',
+    ],
+  },
+  {
     version: '0.8.0',
     date: '2026-12-20',
     changes: [
