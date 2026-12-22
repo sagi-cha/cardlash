@@ -4,8 +4,12 @@ A browser 1v1 PvP card battler: Slay-the-Spire-style combat (energy, draw/discar
 block wards, status effects) but player vs player. Single target only — every card resolves
 against exactly one HP + ward pool.
 
-- **80 HP, 4 energy, hand size 6**, 120s alternating turns (seat 0 / host moves first).
-- Fixed 40-card deck: one copy of each of the 30 unique cards plus duplicate attacks and ward cards so attacks/defenses appear more often than asides.
+- **Three modes**, each with its own matchmaking queue and wins leaderboard:
+  **Quick play** (seeded 32-card deck, 80 HP, 90s turns), **Duels** (83-card starter deck, 100 HP,
+  120s turns; private room-code matches are Duels too) and **Drafts** (8 rounds of 4-of-9 picks,
+  then a 32-card, 80 HP, 120s match).
+- **4 energy, hand size 6**, alternating turns (seat 0 / host moves first). The 63 unique cards
+  ship in an 83-card Duels starter deck with duplicates of key attacks and wards.
 - Cards are **queued on the mat** during your turn (drag to place/reorder, drag back to take
   back) and only resolve, left-to-right, when you press End Turn. Your opponent sees card
   backs until then, and your foe's HP bar forecasts the damage your queue would deal.
@@ -15,15 +19,15 @@ against exactly one HP + ward pool.
   bypassing wards); Regrowth sits beside you healing 2 HP per turn for 3 rounds. Echo repeats your last aside effect on its original target.
 - **Hand discards:** each player has 2 match-long discards; select any number of cards in hand, discard them, and redraw that many.
 - **Target preview:** cards that steal/duplicate/shatter wards or copy an aside highlight the exact target on hover/focus/drag.
-- Rooms are invite-only by 5-character code; disconnects get a 60s reconnect grace period,
-  then a forfeit.
+- Private rooms are invite-only by 5-character code; disconnects get a 60s reconnect grace
+  period (in draft or match), then a forfeit.
 - **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Guests can still
   play private room-code duels; accounts unlock matchmaking, stats and avatars.
-- **Lobby hub** with a full card library (all 30 cards and their effects), quick-match queue,
+- **Lobby hub** with a full card library (all 63 cards and their effects), the three mode cards,
   leaderboards and settings.
-- **Quick-match queue** pairs authenticated players automatically into a live match.
-- **Leaderboards** track wins, damage dealt, damage blocked and games played (server-recorded
-  from authoritative match events).
+- **Matchmaking queue** pairs authenticated players FIFO within the same mode.
+- **Leaderboards** show wins per mode (ties share a rank); damage dealt, damage blocked and games
+  played are tracked per account and mode and shown in Settings.
 - **Profile pictures**: PNG/JPEG/WebP/GIF uploads are validated, resized to 256×256 WebP and
   compressed under 1 MB per player.
 - **Color themes**: Dark, Light, Catppuccin, Tokyo Night, Nord and Gruvbox, picked in Settings and
@@ -44,7 +48,7 @@ against exactly one HP + ward pool.
 - **Version + changelog**: footer shows the current version and opens the on-site changelog.
 - **Bot matches**: signed-in players can choose “Play easy bot” (deterministic random card order, no lookahead) or “Play hard bot” (greedy one-step scoring). Each bot is its own leaderboard identity, and bot matches can be paused/resumed.
 - **Bug reports**: an always-present bug button opens a report modal for signed-in players to submit reports and track their statuses. Admins triage reports in the Reports tab.
-- **Admin panel**: the first registered account becomes admin automatically. Admins get an Admin tab split into Survey (KPI overview, rating distribution charts, survey answers by question or respondent), Users (registered accounts, avatar clearing, account deletion) and Reports (bug report triage with status controls). The Analytics tab can export the filtered analytics data as JSON.
+- **Admin panel**: the first registered account becomes admin automatically. Admins get an Admin tab split into Survey (KPI overview, rating distribution charts, survey answers by question or respondent), Users (registered accounts, avatar clearing, account deletion) and Reports (bug report triage with status controls), plus an Analytics tab with anonymous match, card, draft and outcome data, filters and a JSON export.
 - Server-authoritative: the client renders personalized snapshots and replays server events
   as animations; it never computes damage, block, or draw order.
 - No image assets — all card art is inline CSS/SVG in the Arena style.
@@ -83,9 +87,9 @@ queue, browse the card library, check leaderboards and upload a profile picture.
 | `STATIC_DIR` | `dist/client` | Built client directory. |
 | `DATA_DIR` | `./data` | SQLite database (`cardlash.db`) and generated auth secret. Mount a volume here in Docker. |
 | `BETTER_AUTH_URL` | inferred from request | Public origin of the deployment. Set it in production; `https://` also marks auth cookies `Secure`. |
-| `BETTER_AUTH_SECRET` | generated in `DATA_DIR/auth-secret` | Optional 32+ character secret override. |
+| `BETTER_AUTH_SECRET` | generated in `DATA_DIR/auth-secret` | Optional secret override; must be at least 32 characters. |
 | `FORCE_HTTPS` | empty | Set to `1` to 301 plain HTTP requests to HTTPS. Requests with `X-Forwarded-Proto: http` are always redirected. |
-| `TRUSTED_PROXIES` | empty | Comma-separated proxy IPs/CIDRs used to resolve the client IP for rate limiting behind multiple proxies. |
+| `TRUSTED_PROXIES` | empty | Comma-separated proxy IPs/CIDRs. Forwarded client-IP headers (`X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP`) are only trusted when this is set. |
 | `LEGAL_ENTITY` | `Cardlash` | Operator / data controller name shown in the legal pages. |
 | `LEGAL_CONTACT_EMAIL` | empty | Contact email for privacy and legal requests. |
 | `LEGAL_ADDRESS` | empty | Optional postal address shown in the legal pages. |

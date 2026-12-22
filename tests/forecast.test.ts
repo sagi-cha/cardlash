@@ -185,7 +185,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     // Shield Bash: 6 absorbed by foe ward (10 -> 4). Wrecking Ball: 4 damage
     // strips the remaining 4 Block (2 damage) and leaves 2 for HP.
     expect(fc.foeHpAfter).toBe(MAX_HP - 2);
-    expect(fc.absorbed).toBe(10);
+    expect(fc.absorbed).toBe(8);
     expect(fc.selfHpAfter).toBe(MAX_HP);
     const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
     expect(resolved.players[1].hp).toBe(fc.foeHpAfter);

@@ -24,13 +24,11 @@ export interface CardContext {
   readonly targetHp: number;
   readonly targetVuln: number;
   readonly targetWeak: number;
-  readonly targetWardCount: number;
   readonly selfWardCount: number;
   /** Block HP of your oldest ward, or 0 when you have no wards. */
   readonly selfOldestWardHp: number;
   /** True when the enemy dealt damage to you on their most recent turn (Riposte). */
   readonly targetDealtDamageLastTurn: boolean;
-  readonly cardsPlayedThisTurn: number;
   dealDamage(amount: number, opts?: { doubleVsWards?: boolean }): DamageResult;
   /** Leave a ward on your table; Bulwark Doctrine adds its bonus. */
   leaveWard(amount: number, opts?: { spike?: number }): void;
@@ -41,7 +39,6 @@ export interface CardContext {
   removeWeak(): void;
   gainStrength(amount: number): void;
   healSelf(amount: number): number;
-  healTarget(amount: number): number;
   loseHpSelf(amount: number): DamageResult;
   drawCards(amount: number): number;
   gainEnergy(amount: number): void;
@@ -340,4 +337,22 @@ export function wardTotal(wards: readonly { hp: number }[]): number {
   let total = 0;
   for (const w of wards) total += w.hp;
   return total;
+}
+
+/** Map an aside effect kind back to the card that creates it (for hover previews / fallbacks). */
+export function asideCardIdForKind(kind: AsideKind): CardId {
+  switch (kind) {
+    case 'poisonTarget': return 'venom';
+    case 'healSelf': return 'regrowth';
+    case 'curseTarget': return 'doomstrike';
+    case 'curseSelf': return 'embercurse';
+    case 'thornsSelf': return 'thornbond';
+    case 'strengthSelf': return 'warbanner';
+    case 'energySelf': return 'wellspring';
+    case 'weakHolder': return 'lingeringfog';
+    case 'vulnTarget': return 'huntersmark';
+    case 'wardSelf': return 'rampartrite';
+    case 'pyreBoth': return 'sharedpyre';
+    case 'bombTarget': return 'timebomb';
+  }
 }

@@ -101,9 +101,13 @@ export function submitSurvey(
   answers: SurveyAnswers,
 ): { ok: true } | { ok: false; error: string } {
   const status = getSurveyStatus(db, userId);
+  if (status.completed) return { ok: false, error: 'You have already submitted the survey.' };
   if (status.gamesPlayed < SURVEY_MIN_GAMES) return { ok: false, error: 'Survey is available after 2 games.' };
   if (status.mandatory && (answers.q1 == null || answers.q7 == null)) {
     return { ok: false, error: 'Questions 1 and 7 are required.' };
+  }
+  if (Object.values(answers).every(value => value == null)) {
+    return { ok: false, error: 'Answer at least one question.' };
   }
   db.prepare(
     `INSERT INTO user_survey

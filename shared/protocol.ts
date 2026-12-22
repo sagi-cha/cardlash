@@ -47,8 +47,6 @@ export interface DraftView {
   round: number;
   totalRounds: number;
   offer: string[];
-  /** Card ids the viewer picked this round. */
-  picked: string[];
   picksPerRound: number;
   /** Card ids the viewer has drafted in earlier rounds. */
   deck: string[];

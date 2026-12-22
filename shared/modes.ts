@@ -93,6 +93,9 @@ export function buildQuickDeck(seed: number): CardId[] {
     deck.push(...shuffled.items.slice(0, quotas[type]));
   }
   const finalShuffle = shuffleWithRng(deck, rngState);
+  if (finalShuffle.items.length !== QUICK_DECK_SIZE) {
+    throw new Error(`Quick play deck must have ${QUICK_DECK_SIZE} cards, got ${finalShuffle.items.length}`);
+  }
   return finalShuffle.items;
 }
 

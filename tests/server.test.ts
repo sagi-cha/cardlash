@@ -253,6 +253,10 @@ describe('room helpers', () => {
     expect(cleanName('  Aeloria\u0000 \n the Bold  ')).toBe('Aeloria the Bold');
     expect(cleanName('x'.repeat(40))).toHaveLength(16);
     expect(cleanName('   ')).toBe('');
+    // Zero-width, bidi and other format characters are stripped, not kept.
+    expect(cleanName('Ash\u200b\u202e the Bold')).toBe('Ash the Bold');
+    // Surrogate pairs count as one code point and are never split.
+    expect(cleanName('🔥'.repeat(20))).toBe('🔥'.repeat(16));
     expect(normalizeCode(' ab-cde ')).toBe('ABCDE');
     expect(normalizeCode('abc')).toBe('ABC');
   });
@@ -286,6 +290,10 @@ describe('room helpers', () => {
     expect(parseClientMessage('{"type":"mulliganHand","cardUids":["c1","c2"]}')).toEqual({ type: 'mulliganHand', cardUids: ['c1', 'c2'] });
     expect(parseClientMessage('{"type":"mulliganHand","cardUids":[1]}')).toBeNull();
     expect(parseClientMessage('{"type":"leaveRoom"}')).toEqual({ type: 'leaveRoom' });
+    // Oversized strings and lists are rejected before they reach the engine.
+    expect(parseClientMessage(JSON.stringify({ type: 'createRoom', name: 'x'.repeat(201) }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: 'placeCard', cardUid: 'c'.repeat(101) }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: 'mulliganHand', cardUids: Array.from({ length: 65 }, (_, i) => `c${i}`) }))).toBeNull();
   });
 });
 
@@ -405,6 +413,25 @@ describe('rooms over WebSocket', () => {
     for (let i = 0; i < 150; i++) client.send({ type: 'queueLeave' });
     const err = await client.waitFor(isError);
     expect(err.code).toBe('RATE_LIMITED');
+  });
+
+  it('rejects a WebSocket upgrade from a foreign Origin but accepts a missing or matching one', async () => {
+    const harness = await startServer();
+    const foreign = new WebSocket(harness.wsUrl, { origin: 'http://evil.example' });
+    const err = await new Promise<Error>(resolve => foreign.once('error', resolve));
+    expect(String(err)).toMatch(/403/);
+
+    // Matching Origin is fine.
+    const matching = new WebSocket(harness.wsUrl, { origin: harness.httpUrl });
+    await new Promise<void>((resolve, reject) => {
+      matching.once('open', () => resolve());
+      matching.once('error', reject);
+    });
+    matching.terminate();
+
+    // Omitted Origin stays allowed for non-browser clients.
+    const plain = await connect(harness);
+    expect(plain.ws.readyState).toBe(WebSocket.OPEN);
   });
 
   it('disconnects after too many failed joinRoom attempts', async () => {
@@ -904,6 +931,14 @@ describe('HTTP server', () => {
     const secure = await fetch(`${harness.httpUrl}/api/meta`, { headers: { 'x-forwarded-proto': 'https' } });
     expect(secure.status).toBe(200);
     expect(secure.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains');
+
+    // A forged forwarded host never reaches the redirect target.
+    const spoofed = await fetch(`${harness.httpUrl}/api/meta`, {
+      headers: { 'x-forwarded-host': 'evil.example' },
+      redirect: 'manual',
+    });
+    expect(spoofed.status).toBe(301);
+    expect(spoofed.headers.get('location')).toBe(`https://${host}/api/meta`);
   });
 
   it('accepts card ideas from signed-in users and validates functionality', async () => {
@@ -912,12 +947,20 @@ describe('HTTP server', () => {
     const post = (body: unknown, withAuth = true) =>
       fetch(`${harness.httpUrl}/api/card-ideas`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...(withAuth ? { cookie } : {}) },
+        headers: { 'content-type': 'application/json', origin: harness.httpUrl, ...(withAuth ? { cookie } : {}) },
         body: JSON.stringify(body),
       });
 
     const anon = await post({ functionality: 'Deal 6 damage.' }, false);
     expect(anon.status).toBe(401);
+
+    // State-changing requests without an Origin are rejected (CSRF guard).
+    const noOrigin = await fetch(`${harness.httpUrl}/api/card-ideas`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ functionality: 'Deal 6 damage.' }),
+    });
+    expect(noOrigin.status).toBe(403);
 
     const ok = await post({ functionality: 'Deal 6 damage.', name: 'Test', type: 'attack' });
     expect(ok.status).toBe(200);
@@ -942,7 +985,7 @@ describe('HTTP server', () => {
     const post = (path: string, body: unknown, authCookie?: string) =>
       fetch(`${harness.httpUrl}${path}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...(authCookie ? { cookie: authCookie } : {}) },
+        headers: { 'content-type': 'application/json', origin: harness.httpUrl, ...(authCookie ? { cookie: authCookie } : {}) },
         body: JSON.stringify(body),
       });
 
@@ -982,7 +1025,7 @@ describe('HTTP server', () => {
     const post = (path: string, body: unknown, withAuth = true) =>
       fetch(`${harness.httpUrl}${path}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...(withAuth ? { cookie } : {}) },
+        headers: { 'content-type': 'application/json', origin: harness.httpUrl, ...(withAuth ? { cookie } : {}) },
         body: JSON.stringify(body),
       });
 
@@ -1010,7 +1053,7 @@ describe('HTTP server', () => {
     const create = async (cookie: string, functionality: string) => {
       const res = await fetch(`${harness.httpUrl}/api/card-ideas`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie },
+        headers: { 'content-type': 'application/json', cookie, origin: harness.httpUrl },
         body: JSON.stringify({ functionality }),
       });
       return (await res.json()) as { id: number };
@@ -1018,7 +1061,7 @@ describe('HTTP server', () => {
     const del = (id: number, cookie?: string) =>
       fetch(`${harness.httpUrl}/api/card-ideas/${id}`, {
         method: 'DELETE',
-        ...(cookie ? { headers: { cookie } } : {}),
+        headers: { origin: harness.httpUrl, ...(cookie ? { cookie } : {}) },
       });
     const listedIds = async () => {
       const res = await fetch(`${harness.httpUrl}/api/card-ideas`);

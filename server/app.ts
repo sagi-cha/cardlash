@@ -25,6 +25,7 @@ import {
   listAnalyticsMatches,
 } from './analytics';
 import { getMeta } from './meta';
+import { SlidingWindowRateLimiter } from './rateLimit';
 import { RoomManager, type RoomManagerOptions } from './rooms';
 import {
   createBugReport,
@@ -98,6 +99,9 @@ const AVATAR_SIZE = 256;
 const AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const AVATAR_RATE_WINDOW_MS = 10 * 60 * 1000;
 const AVATAR_RATE_MAX = 20;
+const IDEA_BODY_LIMIT_BYTES = 300 * 1024;
+const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
 
 function setSecurityHeaders(res: ServerResponse): void {
   res.setHeader('x-content-type-options', 'nosniff');
@@ -116,10 +120,27 @@ function firstHeader(req: IncomingMessage, name: string): string | undefined {
   return raw?.split(',')[0]?.trim().toLowerCase() || undefined;
 }
 
+/** Host header only (never X-Forwarded-Host), validated so it cannot inject into a redirect. */
 function requestHost(req: IncomingMessage): string | undefined {
-  const forwarded = req.headers['x-forwarded-host'];
-  const host = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0].trim() || req.headers.host;
-  return host || undefined;
+  const raw = req.headers.host?.trim().toLowerCase();
+  if (!raw) return undefined;
+  if (!/^(?:[a-z0-9.-]+|\[[0-9a-f:]+\])(?::\d{1,5})?$/.test(raw)) return undefined;
+  return raw;
+}
+
+/** Hostnames this request is allowed to claim as its own origin. */
+function allowedOriginHosts(req: IncomingMessage, baseURL?: string): Set<string> {
+  const hosts = new Set<string>();
+  const host = requestHost(req);
+  if (host) hosts.add(host);
+  if (baseURL) {
+    try {
+      hosts.add(new URL(baseURL).host.toLowerCase());
+    } catch {
+      // ignore malformed base URL
+    }
+  }
+  return hosts;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -216,14 +237,13 @@ function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
   });
 }
 
-function sameOrigin(req: IncomingMessage): boolean {
+/** CSRF guard: state-changing browser requests must carry a matching Origin header. */
+function sameOrigin(req: IncomingMessage, baseURL?: string): boolean {
   const origin = req.headers.origin;
-  if (!origin) return true;
+  if (!origin) return false;
   try {
     const parsed = new URL(origin);
-    const forwarded = req.headers['x-forwarded-host'];
-    const host = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0].trim() || req.headers.host;
-    return !!host && parsed.host === host;
+    return allowedOriginHosts(req, baseURL).has(parsed.host.toLowerCase());
   } catch {
     return false;
   }
@@ -280,7 +300,8 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
   const dataDir =
     options.dataDir ?? (process.env.NODE_ENV === 'test' ? ':memory:' : process.env.DATA_DIR ?? resolve(process.cwd(), 'data'));
   const { db, secret } = openDatabase(dataDir, options.authSecret);
-  const auth = createAuth(db, { secret, baseURL: options.baseURL ?? process.env.BETTER_AUTH_URL });
+  const publicBaseURL = options.baseURL ?? process.env.BETTER_AUTH_URL;
+  const auth = createAuth(db, { secret, baseURL: publicBaseURL });
   const ready = (async () => {
     const migrations = await getMigrations(auth.options);
     await migrations.runMigrations();
@@ -294,13 +315,17 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       db.exec('UPDATE user SET emailVerified = 0');
       db.prepare("INSERT INTO app_meta (key, value) VALUES ('email_verification_off', '1')").run();
     }
-    // One-time migration: legacy user_stats rows had no mode; treat them as Duels.
-    if (!db.prepare("SELECT 1 AS ok FROM app_meta WHERE key = 'mode_stats_migrated'").get()) {
-      db.prepare(
-        `INSERT OR IGNORE INTO user_mode_stats (user_id, mode, games_played, wins, damage_dealt, damage_blocked)
-         SELECT user_id, 'duels', games_played, wins, damage_dealt, damage_blocked FROM user_stats`,
-      ).run();
-      db.prepare("INSERT INTO app_meta (key, value) VALUES ('mode_stats_migrated', '1')").run();
+    // Prune stale Better Auth rate-limit rows: they are keyed by client IP and
+    // have no other retention mechanism.
+    try {
+      db.prepare('DELETE FROM rateLimit WHERE lastRequest < ?').run(Date.now() - 24 * 60 * 60 * 1000);
+    } catch {
+      // table absent on a fresh database before rate limiting is used
+    }
+    try {
+      db.prepare('DELETE FROM verification WHERE expiresAt < ?').run(Date.now());
+    } catch {
+      // best effort
     }
   })();
 
@@ -326,17 +351,18 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const maxUploadBytes = options.maxAvatarUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
-  const avatarUploads = new Map<string, number[]>();
+  const avatarUploadLimiter = new SlidingWindowRateLimiter({ windowMs: AVATAR_RATE_WINDOW_MS, max: AVATAR_RATE_MAX });
+  const ideaCreateLimiter = new SlidingWindowRateLimiter({ windowMs: HOUR_MS, max: 20 });
+  const ideaVoteLimiter = new SlidingWindowRateLimiter({ windowMs: MINUTE_MS, max: 120 });
+  const ideaDeleteLimiter = new SlidingWindowRateLimiter({ windowMs: MINUTE_MS, max: 30 });
+  const bugReportLimiter = new SlidingWindowRateLimiter({ windowMs: HOUR_MS, max: 30 });
+  const surveyLimiter = new SlidingWindowRateLimiter({ windowMs: HOUR_MS, max: 30 });
+  const accountExportLimiter = new SlidingWindowRateLimiter({ windowMs: HOUR_MS, max: 30 });
+  const accountDeleteLimiter = new SlidingWindowRateLimiter({ windowMs: HOUR_MS, max: 10 });
 
-  const allowAvatarUpload = (userId: string): boolean => {
-    const now = Date.now();
-    const recent = (avatarUploads.get(userId) ?? []).filter(t => now - t < AVATAR_RATE_WINDOW_MS);
-    if (recent.length >= AVATAR_RATE_MAX) {
-      avatarUploads.set(userId, recent);
-      return false;
-    }
-    recent.push(now);
-    avatarUploads.set(userId, recent);
+  const enforceRateLimit = (res: ServerResponse, limiter: SlidingWindowRateLimiter, key: string): boolean => {
+    if (limiter.allow(key)) return false;
+    sendJson(res, 429, { error: 'Too many requests, try again later.' });
     return true;
   };
 
@@ -345,7 +371,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       sendJson(res, 405, { error: 'Method not allowed' });
       return;
     }
-    if (!sameOrigin(req)) {
+    if (!sameOrigin(req, publicBaseURL)) {
       sendJson(res, 403, { error: 'Cross-origin request rejected' });
       return;
     }
@@ -354,10 +380,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       sendJson(res, 401, { error: 'Sign in required' });
       return;
     }
-    if (!allowAvatarUpload(session.user.id)) {
-      sendJson(res, 429, { error: 'Too many uploads, try again later' });
-      return;
-    }
+    if (enforceRateLimit(res, avatarUploadLimiter, session.user.id)) return;
     const contentType = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
     if (!AVATAR_TYPES.has(contentType)) {
       sendJson(res, 415, { error: 'Only PNG, JPEG, WebP or GIF images are allowed' });
@@ -589,7 +612,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
         }
-        if (!sameOrigin(req)) {
+        if (!sameOrigin(req, publicBaseURL)) {
           sendJson(res, 403, { error: 'Cross-origin request rejected' });
           return true;
         }
@@ -620,7 +643,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
         }
-        if (!sameOrigin(req)) {
+        if (!sameOrigin(req, publicBaseURL)) {
           sendJson(res, 403, { error: 'Cross-origin request rejected' });
           return true;
         }
@@ -644,7 +667,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
         }
-        if (!sameOrigin(req)) {
+        if (!sameOrigin(req, publicBaseURL)) {
           sendJson(res, 403, { error: 'Cross-origin request rejected' });
           return true;
         }
@@ -667,7 +690,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
         }
-        if (!sameOrigin(req)) {
+        if (!sameOrigin(req, publicBaseURL)) {
           sendJson(res, 403, { error: 'Cross-origin request rejected' });
           return true;
         }
@@ -710,7 +733,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       ensureAdmin(db);
       const modeStats = getUserModeStats(db, session.user.id);
       sendJson(res, 200, {
-        user: { id: session.user.id, name: session.user.name },
+        user: { id: session.user.id, name: session.user.name, email: session.user.email },
         stats: getUserStats(db, session.user.id),
         modeStats: modeStats.modes,
         avatarUrl: avatarUrlFor(db, session.user.id),
@@ -739,8 +762,8 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         metric,
         mode: modeParam,
         modes: GAME_MODES,
-        entries: rows.map((row, index) => ({
-          rank: index + 1,
+        entries: rows.map(row => ({
+          rank: row.rank,
           userId: row.userId,
           name: row.name,
           avatarUrl: row.avatarVersion == null ? null : `/api/avatar/${encodeURIComponent(row.userId)}?v=${row.avatarVersion}`,
@@ -773,7 +796,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 405, { error: 'Method not allowed' });
         return true;
       }
-      if (!sameOrigin(req)) {
+      if (!sameOrigin(req, publicBaseURL)) {
         sendJson(res, 403, { error: 'Cross-origin request rejected' });
         return true;
       }
@@ -782,6 +805,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 401, { error: 'Not signed in' });
         return true;
       }
+      if (enforceRateLimit(res, surveyLimiter, session.user.id)) return true;
       if (pathname === '/api/survey/skip') {
         const result = skipSurvey(db, session.user.id);
         if (!result.ok) {
@@ -818,15 +842,15 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       if (pathname === '/api/card-ideas') {
         if (req.method === 'GET') {
           const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
-          const voterKey = session?.user ? `user:${session.user.id}` : 'guest';
-          sendJson(res, 200, { ideas: listCardIdeas(db, voterKey) });
+          const voterKey = session?.user ? `user:${session.user.id}` : null;
+          sendJson(res, 200, { ideas: listCardIdeas(db, voterKey, session?.user?.id ?? null) });
           return true;
         }
         if (req.method !== 'POST') {
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
         }
-        if (!sameOrigin(req)) {
+        if (!sameOrigin(req, publicBaseURL)) {
           sendJson(res, 403, { error: 'Cross-origin request rejected' });
           return true;
         }
@@ -835,9 +859,10 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 401, { error: 'Sign in to submit a card idea.' });
           return true;
         }
+        if (enforceRateLimit(res, ideaCreateLimiter, session.user.id)) return true;
         let raw: unknown;
         try {
-          const body = await readBody(req, 512 * 1024);
+          const body = await readBody(req, IDEA_BODY_LIMIT_BYTES);
           raw = JSON.parse(body.toString('utf8')) as unknown;
         } catch {
           sendJson(res, 400, { error: 'Invalid card idea.' });
@@ -859,7 +884,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
         }
-        if (!sameOrigin(req)) {
+        if (!sameOrigin(req, publicBaseURL)) {
           sendJson(res, 403, { error: 'Cross-origin request rejected' });
           return true;
         }
@@ -868,6 +893,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 401, { error: 'Sign in to vote.' });
           return true;
         }
+        if (enforceRateLimit(res, ideaVoteLimiter, session.user.id)) return true;
         let raw: unknown;
         try {
           const body = await readBody(req, 16 * 1024);
@@ -897,7 +923,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
         }
-        if (!sameOrigin(req)) {
+        if (!sameOrigin(req, publicBaseURL)) {
           sendJson(res, 403, { error: 'Cross-origin request rejected' });
           return true;
         }
@@ -906,6 +932,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 401, { error: 'Sign in to delete an idea.' });
           return true;
         }
+        if (enforceRateLimit(res, ideaDeleteLimiter, session.user.id)) return true;
         ensureAdmin(db);
         const result = deleteCardIdea(db, Number(deleteMatch[1]), session.user.id, isAdmin(db, session.user.id));
         if (!result.ok) {
@@ -925,7 +952,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 405, { error: 'Method not allowed' });
         return true;
       }
-      if (req.method === 'POST' && !sameOrigin(req)) {
+      if (req.method === 'POST' && !sameOrigin(req, publicBaseURL)) {
         sendJson(res, 403, { error: 'Cross-origin request rejected' });
         return true;
       }
@@ -938,6 +965,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 200, { reports: listUserBugReports(db, session.user.id) });
         return true;
       }
+      if (enforceRateLimit(res, bugReportLimiter, session.user.id)) return true;
       let raw: unknown;
       try {
         const body = await readBody(req, 16 * 1024);
@@ -976,7 +1004,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 405, { error: 'Method not allowed' });
         return true;
       }
-      if (!sameOrigin(req)) {
+      if (!sameOrigin(req, publicBaseURL)) {
         sendJson(res, 403, { error: 'Cross-origin request rejected' });
         return true;
       }
@@ -1013,6 +1041,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
         }
+        if (enforceRateLimit(res, accountExportLimiter, session.user.id)) return true;
         const data = exportAccount(db, session.user.id);
         if (!data) {
           sendJson(res, 404, { error: 'Account not found' });
@@ -1032,10 +1061,11 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 405, { error: 'Method not allowed' });
         return true;
       }
-      if (!sameOrigin(req)) {
+      if (!sameOrigin(req, publicBaseURL)) {
         sendJson(res, 403, { error: 'Cross-origin request rejected' });
         return true;
       }
+      if (enforceRateLimit(res, accountDeleteLimiter, session.user.id)) return true;
       if (!deleteAccount(db, session.user.id)) {
         sendJson(res, 404, { error: 'Account not found' });
         return true;
@@ -1142,6 +1172,22 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
+    }
+    // Browsers always send Origin on WebSocket handshakes; reject foreign
+    // origins. Non-browser clients that omit Origin are still accepted.
+    if (req.headers.origin !== undefined) {
+      let originOk = false;
+      try {
+        const originHost = new URL(req.headers.origin).host.toLowerCase();
+        originOk = allowedOriginHosts(req, publicBaseURL).has(originHost);
+      } catch {
+        originOk = false;
+      }
+      if (!originOk) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
     }
     void (async () => {
       await ready.catch(() => undefined);
