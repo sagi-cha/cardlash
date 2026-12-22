@@ -39,6 +39,11 @@ export interface RoomManagerOptions {
   avatarUrl?: (userId: string) => string | null;
   /** Resolve a user's wins total and wins-leaderboard placement for match snapshots. */
   playerRank?: (userId: string, mode: GameMode, ruleset: RulesetId) => { rank: number; wins: number } | null;
+  /** Remember the opening seat per account pair so repeat pairings can alternate it. */
+  seatHistory?: {
+    lastFirst(userA: string, userB: string): string | null;
+    recordFirst(userA: string, userB: string, firstUserId: string): void;
+  };
   /** Delay before the bot acts (default 500ms). */
   botDelayMs?: number;
   /** Ruleset new rooms start under (default classic). Read live so an admin toggle applies without a restart. */
@@ -278,6 +283,7 @@ export class RoomManager {
   private readonly recordDraftPick: ((pick: StoredDraftPick) => void) | undefined;
   private readonly avatarUrl: ((userId: string) => string | null) | undefined;
   private readonly playerRank: ((userId: string, mode: GameMode, ruleset: RulesetId) => { rank: number; wins: number } | null) | undefined;
+  private readonly seatHistory: RoomManagerOptions['seatHistory'] | undefined;
   private readonly botDelayMs: number;
   private readonly activeRuleset: () => RulesetId;
 
@@ -292,6 +298,7 @@ export class RoomManager {
     this.recordDraftPick = options.recordDraftPick;
     this.avatarUrl = options.avatarUrl;
     this.playerRank = options.playerRank;
+    this.seatHistory = options.seatHistory;
     this.botDelayMs = options.botDelayMs ?? 500;
     this.activeRuleset = options.activeRuleset ?? (() => 'classic');
   }
@@ -1247,6 +1254,7 @@ export class RoomManager {
       classes: draft.classes,
       ruleset: room.ruleset,
     });
+    this.alternateFirstSeat(room);
     room.analyticsDraftId = room.analyticsDraftId ?? randomUUID();
     this.startAnalytics(room, room.state, room.analyticsDraftId, true);
     this.startRoomMatch(room);
@@ -1308,9 +1316,32 @@ export class RoomManager {
       classes: this.matchClasses(room, seed),
       ruleset: room.ruleset,
     });
+    this.alternateFirstSeat(room);
     room.analyticsDraftId = null;
     this.startAnalytics(room, room.state, randomUUID(), false);
     this.startRoomMatch(room);
+  }
+
+  /**
+   * Repeat pairings alternate the opening seat: whoever did not open the last
+   * match between these two accounts opens this one. Persisted in seat_history
+   * so it holds across rooms and sessions.
+   */
+  private alternateFirstSeat(room: Room): void {
+    const state = room.state;
+    const seat0 = room.seats[0];
+    const seat1 = room.seats[1];
+    if (!state || !seat0?.userId || !seat1?.userId) return;
+    if (!this.seatHistory) return;
+    const [userA, userB] = [seat0.userId, seat1.userId].sort();
+    const lastFirst = this.seatHistory.lastFirst(userA, userB);
+    const currentFirst = state.firstSeat === 0 ? seat0.userId : seat1.userId;
+    const nextFirst = lastFirst === currentFirst
+      ? (currentFirst === seat0.userId ? seat1.userId : seat0.userId)
+      : currentFirst;
+    state.firstSeat = nextFirst === seat0.userId ? 0 : 1;
+    state.active = state.firstSeat;
+    this.seatHistory.recordFirst(userA, userB, nextFirst);
   }
 
   /** Common bookkeeping once a room's match state exists (fresh match or draft handoff). */

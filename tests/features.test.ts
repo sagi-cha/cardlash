@@ -733,6 +733,9 @@ describe('account data rights', () => {
 
     recordMatch(h.app.db, [{ userId: account.user.id, mode: 'duels', ruleset: 'classic', classId: null, won: true, damageDealt: 12, damageBlocked: 4 }]);
     recordMatch(h.app.db, [{ userId: account.user.id, mode: 'duels', ruleset: 'classic', classId: null, won: false, damageDealt: 0, damageBlocked: 0 }]);
+    h.app.db
+      .prepare('INSERT INTO seat_history (user_a, user_b, first_user_id) VALUES (?, ?, ?)')
+      .run(account.user.id, 'other-account', account.user.id);
     await fetch(`${h.httpUrl}/api/survey/response`, {
       method: 'POST',
       headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
@@ -834,6 +837,10 @@ describe('account data rights', () => {
     expect(remainingVotes.n).toBe(0);
     const remainingReports = h.app.db.prepare('SELECT COUNT(*) AS n FROM bug_reports WHERE id = ?').get(bugReportId) as { n: number };
     expect(remainingReports.n).toBe(0);
+    const remainingSeats = h.app.db
+      .prepare('SELECT COUNT(*) AS n FROM seat_history WHERE user_a = ? OR user_b = ?')
+      .get(account.user.id, account.user.id) as { n: number };
+    expect(remainingSeats.n).toBe(0);
     for (const table of ['user', 'session', 'account', 'user_mode_stats', 'user_avatar', 'user_survey', 'user_active_class', 'bug_reports']) {
       const column = table === 'user' ? 'id' : table === 'session' || table === 'account' ? 'userId' : 'user_id';
       const row = h.app.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).get(account.user.id) as { n: number };

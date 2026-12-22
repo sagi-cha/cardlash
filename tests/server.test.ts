@@ -857,7 +857,9 @@ describe('rematch', () => {
     expect(newHost.snapshot.players[0].hp).toBe(MAX_HP);
     expect(newHost.snapshot.players[1].hp).toBe(MAX_HP);
     expect(newHost.snapshot.players[0].hand).toHaveLength(HAND_SIZE);
-    expect(newHost.snapshot.active).toBe(0);
+    // The opening seat alternates for a repeat pairing.
+    expect(newHost.snapshot.firstSeat).toBe(1);
+    expect(newHost.snapshot.active).toBe(1);
     // Play continues in the rematch without a new code.
     joined.host.send({ type: 'endTurn' });
     const hostReady = await joined.guest.waitFor(isUpdate);
@@ -866,7 +868,7 @@ describe('rematch', () => {
     joined.guest.send({ type: 'endTurn' });
     const resolved = await joined.guest.waitFor(isUpdate);
     expect(resolved.snapshot.planning).toBe(false);
-    expect(resolved.snapshot.active).toBe(0);
+    expect(resolved.snapshot.active).toBe(1);
     expect(resolved.snapshot.turn).toBe(2);
   });
 

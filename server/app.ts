@@ -42,6 +42,7 @@ import {
   getActiveClass,
   getAvatar,
   getLeaderboard,
+  getSeatHistory,
   getUserClassStats,
   getUserCount,
   getUserModeStats,
@@ -51,6 +52,7 @@ import {
   isGameMode,
   isLeaderboardMetric,
   recordMatch,
+  recordSeatHistory,
   saveAvatar,
   setActiveClass,
 } from './stats';
@@ -355,6 +357,10 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     },
     avatarUrl: userId => avatarUrlFor(db, userId),
     playerRank: (userId, mode, ruleset) => getWinsRank(db, userId, mode, ruleset),
+    seatHistory: {
+      lastFirst: (userA, userB) => getSeatHistory(db, userA, userB),
+      recordFirst: (userA, userB, firstUserId) => recordSeatHistory(db, userA, userB, firstUserId),
+    },
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const maxUploadBytes = options.maxAvatarUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;

@@ -287,6 +287,21 @@ export function setActiveClass(db: DatabaseSync, userId: string, classId: ClassI
   ).run(userId, classId);
 }
 
+/** Account that opened the last match between this pair, or null for a first meeting. */
+export function getSeatHistory(db: DatabaseSync, userA: string, userB: string): string | null {
+  const row = db.prepare('SELECT first_user_id FROM seat_history WHERE user_a = ? AND user_b = ?').get(userA, userB) as
+    | { first_user_id: string }
+    | undefined;
+  return row?.first_user_id ?? null;
+}
+
+export function recordSeatHistory(db: DatabaseSync, userA: string, userB: string, firstUserId: string): void {
+  db.prepare(
+    `INSERT INTO seat_history (user_a, user_b, first_user_id) VALUES (?, ?, ?)
+     ON CONFLICT(user_a, user_b) DO UPDATE SET first_user_id = excluded.first_user_id`,
+  ).run(userA, userB, firstUserId);
+}
+
 export function getAvatar(db: DatabaseSync, userId: string): { data: Uint8Array; version: number } | null {
   const row = db.prepare('SELECT data, version FROM user_avatar WHERE user_id = ?').get(userId) as
     | { data: Uint8Array; version: number }
