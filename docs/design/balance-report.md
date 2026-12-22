@@ -45,9 +45,13 @@ Class-paired runs, median / seat-0 win rate:
 | exp4                     | 5.3 / 52%  | 11.3 / 45% | 8.0 / 55%   |
 | exp5 (class HP/bleed tune) | 5.3 / 51% | 11.3 / 44% | 8.0 / 55%   |
 | exp6 (attack-only repeats) | -         | 8.7 / 50%  | -           |
+| exp7 (review fixes)      | 5.3 / 51%  | 8.7 / 50%  | 8.0 / 55%   |
 
 The final Duels figure was re-measured on 300 matches: **median 9.3 min, seat 0 49.7%,
 rounds median 8, max 22.7 min**.
+
+exp7 re-ran all three modes after the code-review fixes (per-card proc budget, class data).
+The numbers did not move: Quick play 5.3 / 51%, Duels 8.7 / 50%, Drafts 8.0 / 55%.
 
 ## Final numbers vs targets
 
