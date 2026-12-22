@@ -59,7 +59,6 @@ const MAX_FAILED_JOINS = 10;
 /** Ping interval for dead-connection detection (half-open sockets never fire 'close'). */
 const HEARTBEAT_MS = 30_000;
 /** Parser bounds: one 16 kB frame is not a validation strategy. */
-const MAX_NAME_INPUT = 200;
 const MAX_CODE_INPUT = 32;
 const MAX_TOKEN_INPUT = 200;
 const MAX_CARD_UID_INPUT = 100;
@@ -184,16 +183,15 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   if (!isRecord(parsed) || typeof parsed.type !== 'string') return null;
   switch (parsed.type) {
     case 'createRoom': {
-      if (!isBoundedString(parsed.name, MAX_NAME_INPUT)) return null;
       const classId = parseOptionalClass(parsed.classId);
       if (classId === null) return null;
-      return classId === undefined ? { type: 'createRoom', name: parsed.name } : { type: 'createRoom', name: parsed.name, classId };
+      return classId === undefined ? { type: 'createRoom' } : { type: 'createRoom', classId };
     }
     case 'joinRoom': {
-      if (!isBoundedString(parsed.code, MAX_CODE_INPUT) || !isBoundedString(parsed.name, MAX_NAME_INPUT)) return null;
+      if (!isBoundedString(parsed.code, MAX_CODE_INPUT)) return null;
       const classId = parseOptionalClass(parsed.classId);
       if (classId === null) return null;
-      const msg: ClientMessage = { type: 'joinRoom', code: parsed.code, name: parsed.name };
+      const msg: ClientMessage = { type: 'joinRoom', code: parsed.code };
       if (classId !== undefined) msg.classId = classId;
       if (isBoundedString(parsed.token, MAX_TOKEN_INPUT) && parsed.token.length > 0) msg.token = parsed.token;
       return msg;

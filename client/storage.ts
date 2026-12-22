@@ -3,7 +3,6 @@ import type { ClassId, PlayerIndex } from '../shared/types';
 
 export interface StoredSession {
   code: string;
-  name: string;
   token: string;
   you: PlayerIndex;
 }
@@ -25,10 +24,10 @@ export function loadSession(): StoredSession | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
   const you = v.you === 0 || v.you === 1 ? v.you : null;
-  if (typeof v.code !== 'string' || typeof v.name !== 'string' || typeof v.token !== 'string' || you === null) {
+  if (typeof v.code !== 'string' || typeof v.token !== 'string' || you === null) {
     return null;
   }
-  return { code: v.code, name: v.name, token: v.token, you };
+  return { code: v.code, token: v.token, you };
 }
 
 export function saveSession(session: StoredSession): void {

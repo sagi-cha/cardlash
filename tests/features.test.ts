@@ -412,16 +412,16 @@ describe('matchmaking queue', () => {
     const h = await startServer();
     const alice = await signUp(h, 'onetab@example.com', 'Alice');
     const first = await WsClient.connect(h.wsUrl, alice.cookie);
-    first.send({ type: 'createRoom', name: 'Alice' });
+    first.send({ type: 'createRoom' });
     const session = await first.waitFor(isSession);
     await first.waitFor(m => m.type === 'waiting');
 
     const second = await WsClient.connect(h.wsUrl, alice.cookie);
     // A second tab cannot take the remaining seat of the same room...
-    second.send({ type: 'joinRoom', code: session.code, name: 'Alice' });
+    second.send({ type: 'joinRoom', code: session.code });
     expect((await second.waitFor(isError)).code).toBe('INVALID_MESSAGE');
     // ...nor open another room while the account is still seated.
-    second.send({ type: 'createRoom', name: 'Alice' });
+    second.send({ type: 'createRoom' });
     expect((await second.waitFor(isError)).code).toBe('INVALID_MESSAGE');
   });
 });
@@ -1828,7 +1828,7 @@ describe('game modes: queues and timers', () => {
     await new Promise(resolve => setTimeout(resolve, 50));
 
     const a2 = await WsClient.connect(h.wsUrl, alice.cookie);
-    a2.send({ type: 'joinRoom', code: aSession.code, name: 'ignored-on-resume', token: aSession.token });
+    a2.send({ type: 'joinRoom', code: aSession.code, token: aSession.token });
     expect((await a2.waitFor(isSession)).you).toBe(0);
     const resumed = (await a2.waitFor(isDraft)).draft;
     expect(resumed.round).toBe(before.round);

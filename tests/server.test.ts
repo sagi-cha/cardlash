@@ -197,12 +197,12 @@ async function joinMatch(harness: Harness, names: [string, string] = ['Aeloria',
   const host = hostAuth.client;
   const guest = guestAuth.client;
 
-  host.send({ type: 'createRoom', name: names[0] });
+  host.send({ type: 'createRoom' });
   const hostSession = await host.waitFor(isSession);
   await host.waitFor(isWaiting);
   expect(hostSession.you).toBe(0);
 
-  guest.send({ type: 'joinRoom', code: hostSession.code, name: names[1] });
+  guest.send({ type: 'joinRoom', code: hostSession.code });
   const guestSession = await guest.waitFor(isSession);
   expect(guestSession.you).toBe(1);
 
@@ -283,18 +283,16 @@ describe('room helpers', () => {
       cardUid: 'c1',
       toIndex: 2,
     });
-    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE"}')).toBeNull();
-    expect(parseClientMessage('{"type":"createRoom","name":"Ash"}')).toEqual({ type: 'createRoom', name: 'Ash' });
-    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE","name":"Ash","token":"t"}')).toEqual({
+    expect(parseClientMessage('{"type":"joinRoom"}')).toBeNull();
+    expect(parseClientMessage('{"type":"createRoom"}')).toEqual({ type: 'createRoom' });
+    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE","token":"t"}')).toEqual({
       type: 'joinRoom',
       code: 'ABCDE',
-      name: 'Ash',
       token: 't',
     });
-    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE","name":"Ash","token":""}')).toEqual({
+    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE","token":""}')).toEqual({
       type: 'joinRoom',
       code: 'ABCDE',
-      name: 'Ash',
     });
     expect(parseClientMessage('{"type":"endTurn"}')).toEqual({ type: 'endTurn' });
     expect(parseClientMessage('{"type":"surrender"}')).toEqual({ type: 'surrender' });
@@ -303,7 +301,6 @@ describe('room helpers', () => {
     expect(parseClientMessage('{"type":"mulliganHand","cardUids":[1]}')).toBeNull();
     expect(parseClientMessage('{"type":"leaveRoom"}')).toEqual({ type: 'leaveRoom' });
     // Oversized strings and lists are rejected before they reach the engine.
-    expect(parseClientMessage(JSON.stringify({ type: 'createRoom', name: 'x'.repeat(201) }))).toBeNull();
     expect(parseClientMessage(JSON.stringify({ type: 'placeCard', cardUid: 'c'.repeat(101) }))).toBeNull();
     expect(parseClientMessage(JSON.stringify({ type: 'mulliganHand', cardUids: Array.from({ length: 65 }, (_, i) => `c${i}`) }))).toBeNull();
   });
@@ -361,14 +358,14 @@ describe('rooms over WebSocket', () => {
     const bad = await probe.waitFor(isError);
     expect(bad.code).toBe('INVALID_MESSAGE');
 
-    probe.send({ type: 'createRoom', name: '   ' });
+    probe.send({ type: 'createRoom' });
     expect((await probe.waitFor(isError)).code).toBe('SIGN_IN_REQUIRED');
 
-    probe.send({ type: 'joinRoom', code: 'ZZZZZ', name: 'Ash' });
+    probe.send({ type: 'joinRoom', code: 'ZZZZZ' });
     expect((await probe.waitFor(isError)).code).toBe('SIGN_IN_REQUIRED');
 
     const member = (await connectAs(harness, 'Ash')).client;
-    member.send({ type: 'joinRoom', code: 'ZZZZZ', name: 'Ash' });
+    member.send({ type: 'joinRoom', code: 'ZZZZZ' });
     expect((await member.waitFor(isError)).code).toBe('ROOM_NOT_FOUND');
   });
 
@@ -377,7 +374,7 @@ describe('rooms over WebSocket', () => {
     const joined = await joinMatch(harness);
 
     const third = (await connectAs(harness, 'Intruder')).client;
-    third.send({ type: 'joinRoom', code: joined.code, name: 'Intruder' });
+    third.send({ type: 'joinRoom', code: joined.code });
     const err = await third.waitFor(isError);
     expect(err.code).toBe('ROOM_FULL');
   });
@@ -386,13 +383,13 @@ describe('rooms over WebSocket', () => {
     const harness = await startServer();
     const hostCookie = await signUpAndGetCookie(harness, 'Host');
     const host = await connect(harness, hostCookie);
-    host.send({ type: 'createRoom', name: 'Host' });
+    host.send({ type: 'createRoom' });
     const session = await host.waitFor(isSession);
     await host.waitFor(isWaiting);
     await host.close();
 
     const host2 = await connect(harness, hostCookie);
-    host2.send({ type: 'joinRoom', code: session.code, name: 'Host', token: session.token });
+    host2.send({ type: 'joinRoom', code: session.code, token: session.token });
     const resumed = await host2.waitFor(isSession);
     expect(resumed.you).toBe(0);
     expect(resumed.code).toBe(session.code);
@@ -401,7 +398,7 @@ describe('rooms over WebSocket', () => {
 
     // A guest can now join the resumed room and start the match.
     const guest = (await connectAs(harness, 'Guest')).client;
-    guest.send({ type: 'joinRoom', code: session.code, name: 'Guest' });
+    guest.send({ type: 'joinRoom', code: session.code });
     expect((await guest.waitFor(isSession)).you).toBe(1);
     const hostUpdate = await host2.waitFor(isUpdate);
     expect(hostUpdate.initial).toBe(true);
@@ -413,14 +410,14 @@ describe('rooms over WebSocket', () => {
   it('deletes a waiting room when the host leaves', async () => {
     const harness = await startServer();
     const host = (await connectAs(harness, 'Host')).client;
-    host.send({ type: 'createRoom', name: 'Host' });
+    host.send({ type: 'createRoom' });
     const session = await host.waitFor(isSession);
     await host.waitFor(isWaiting);
     host.send({ type: 'leaveRoom' });
     await new Promise(resolve => setTimeout(resolve, 30));
 
     const guest = (await connectAs(harness, 'Guest')).client;
-    guest.send({ type: 'joinRoom', code: session.code, name: 'Guest' });
+    guest.send({ type: 'joinRoom', code: session.code });
     expect((await guest.waitFor(isError)).code).toBe('ROOM_NOT_FOUND');
   });
 
@@ -454,7 +451,7 @@ describe('rooms over WebSocket', () => {
   it('disconnects after too many failed joinRoom attempts', async () => {
     const harness = await startServer();
     const client = (await connectAs(harness, 'Probe')).client;
-    for (let i = 0; i < 10; i++) client.send({ type: 'joinRoom', code: `ZZZZ${i}`, name: 'Probe' });
+    for (let i = 0; i < 10; i++) client.send({ type: 'joinRoom', code: `ZZZZ${i}` });
     const info = await client.waitClosed();
     expect(info.code).toBe(4008);
   });
@@ -668,7 +665,7 @@ describe('presence, reconnect, forfeit and surrender', () => {
     expect(presenceDown.graceDeadline).toBeTypeOf('number');
 
     const guest2 = await connect(harness, joined.guestCookie);
-    guest2.send({ type: 'joinRoom', code: joined.code, name: 'ignored-on-resume', token: joined.guestToken });
+    guest2.send({ type: 'joinRoom', code: joined.code, token: joined.guestToken });
     const session = await guest2.waitFor(isSession);
     expect(session.you).toBe(1);
     expect(session.token).toBe(joined.guestToken);
@@ -706,7 +703,7 @@ describe('presence, reconnect, forfeit and surrender', () => {
     const joined = await joinMatch(harness);
 
     const guest2 = await connect(harness, joined.guestCookie);
-    guest2.send({ type: 'joinRoom', code: joined.code, name: 'Malakor', token: joined.guestToken });
+    guest2.send({ type: 'joinRoom', code: joined.code, token: joined.guestToken });
     await guest2.waitFor(isSession);
     await guest2.waitFor(isUpdate);
     await guest2.waitFor(isPresence);
@@ -757,7 +754,7 @@ describe('presence, reconnect, forfeit and surrender', () => {
 
     // The forfeiting player can still resume the room and see the result.
     const guest2 = await connect(harness, joined.guestCookie);
-    guest2.send({ type: 'joinRoom', code: joined.code, name: 'Malakor', token: joined.guestToken });
+    guest2.send({ type: 'joinRoom', code: joined.code, token: joined.guestToken });
     expect((await guest2.waitFor(isSession)).you).toBe(1);
     const resumed = await guest2.waitFor(isUpdate);
     expect(resumed.initial).toBe(true);

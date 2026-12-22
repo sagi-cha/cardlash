@@ -163,7 +163,6 @@ export function App() {
           code: msg.code,
           you: msg.you,
           token: msg.token,
-          name: msg.name,
         };
         sessionRef.current = stored;
         saveSession(stored);
@@ -233,7 +232,7 @@ export function App() {
           sessionRef.current = stored;
           setSession(stored);
           setWaitingCode(stored.code);
-          socketRef.current?.send({ type: 'joinRoom', code: stored.code, name: stored.name, token: stored.token, classId: classRef.current });
+          socketRef.current?.send({ type: 'joinRoom', code: stored.code, token: stored.token, classId: classRef.current });
         } else if (queuedModeRef.current) {
           socketRef.current?.send({ type: 'queueJoin', mode: queuedModeRef.current, classId: classRef.current });
         }
@@ -316,7 +315,7 @@ export function App() {
       return;
     }
     setError(null);
-    send({ type: 'createRoom', name: userRef.current.name, classId: classRef.current });
+    send({ type: 'createRoom', classId: classRef.current });
   };
 
   const handleJoin = () => {
@@ -330,7 +329,7 @@ export function App() {
       return;
     }
     setError(null);
-    send({ type: 'joinRoom', code: normalized, name: userRef.current.name, classId: classRef.current });
+    send({ type: 'joinRoom', code: normalized, classId: classRef.current });
   };
 
   const handleQueueJoin = (mode: GameMode) => {

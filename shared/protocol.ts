@@ -5,8 +5,8 @@ import type { ClassId, GameEvent, GameMode, GameSnapshot, PlayerIndex } from './
 export type BotDifficulty = 'easy' | 'hard';
 
 export type ClientMessage =
-  | { type: 'createRoom'; name: string; classId?: ClassId }
-  | { type: 'joinRoom'; code: string; name: string; token?: string; classId?: ClassId }
+  | { type: 'createRoom'; classId?: ClassId }
+  | { type: 'joinRoom'; code: string; token?: string; classId?: ClassId }
   | { type: 'placeCard'; cardUid: string }
   | { type: 'unplaceCard'; cardUid: string }
   | { type: 'moveQueued'; cardUid: string; toIndex: number }
