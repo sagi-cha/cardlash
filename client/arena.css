@@ -1448,7 +1448,6 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   --h-brass-bright:#e2b466;
   --h-brass-ink:#1a1206;
   --h-good:#4cc38a;
-  --h-bad:#e5484d;
   --h-tint:rgba(238,240,245,.02);
   --h-tint-strong:rgba(238,240,245,.04);
   --h-tint-hover:rgba(238,240,245,.06);
@@ -1490,7 +1489,6 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   --h-brass-bright:#7c5314;
   --h-brass-ink:#fff9ec;
   --h-good:#2e7d55;
-  --h-bad:#b3372e;
   --h-tint:rgba(38,32,24,.03);
   --h-tint-strong:rgba(38,32,24,.05);
   --h-tint-hover:rgba(38,32,24,.07);
@@ -1524,7 +1522,6 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   --h-brass-bright:#fce8bd;
   --h-brass-ink:#1e1e2e;
   --h-good:#a6e3a1;
-  --h-bad:#f38ba8;
   --h-tint:rgba(205,214,244,.03);
   --h-tint-strong:rgba(205,214,244,.05);
   --h-tint-hover:rgba(205,214,244,.07);
@@ -1548,7 +1545,6 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   --h-brass-bright:#edc17f;
   --h-brass-ink:#1a1b26;
   --h-good:#9ece6a;
-  --h-bad:#f7768e;
   --h-tint:rgba(169,177,214,.03);
   --h-tint-strong:rgba(169,177,214,.05);
   --h-tint-hover:rgba(169,177,214,.07);
@@ -1572,7 +1568,6 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   --h-brass-bright:#f2d9a6;
   --h-brass-ink:#2e3440;
   --h-good:#a3be8c;
-  --h-bad:#bf616a;
   --h-tint:rgba(216,222,233,.03);
   --h-tint-strong:rgba(216,222,233,.05);
   --h-tint-hover:rgba(216,222,233,.07);
@@ -1596,7 +1591,6 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   --h-brass-bright:#fabd2f;
   --h-brass-ink:#1d2021;
   --h-good:#b8bb26;
-  --h-bad:#fb4934;
   --h-tint:rgba(235,219,178,.03);
   --h-tint-strong:rgba(235,219,178,.05);
   --h-tint-hover:rgba(235,219,178,.07);

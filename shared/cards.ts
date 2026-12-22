@@ -418,7 +418,7 @@ export const CARDS: Record<CardId, CardDef> = {
     listener: {
       on: 'cardPlayed',
       text: 'Gain 1 Energy next turn when you play an Instant.',
-      effect: ctx => { if (ctx.cardType === 'instant') ctx.gainEnergy(1); },
+      effect: ctx => { if (ctx.cardType === 'instant') ctx.gainEnergyNextTurn(1); },
     },
     play: () => {},
   },
@@ -619,7 +619,7 @@ export const CARDS: Record<CardId, CardDef> = {
     listener: {
       on: 'cardPlayed',
       text: 'Gain 1 Energy next turn when you play a Power.',
-      effect: ctx => { if (ctx.cardType === 'power') ctx.gainEnergy(1); },
+      effect: ctx => { if (ctx.cardType === 'power') ctx.gainEnergyNextTurn(1); },
     },
     play: ctx => { ctx.leaveAside(0, 3, 'mark'); },
   },
@@ -875,7 +875,7 @@ export const CARDS: Record<CardId, CardDef> = {
     listener: {
       on: 'cardPlayed',
       text: 'Gain 1 Energy next turn when you play a Power.',
-      effect: ctx => { if (ctx.cardType === 'power') ctx.gainEnergy(1); },
+      effect: ctx => { if (ctx.cardType === 'power') ctx.gainEnergyNextTurn(1); },
     },
     play: () => {},
   },

@@ -25,14 +25,12 @@ export type ClientMessage =
 export type ErrorCode =
   | 'ROOM_NOT_FOUND'
   | 'ROOM_FULL'
-  | 'INVALID_NAME'
   | 'INVALID_MESSAGE'
   | 'ILLEGAL_ACTION'
   | 'NOT_IN_ROOM'
   | 'NOT_AUTHENTICATED'
   | 'SIGN_IN_REQUIRED'
-  | 'RATE_LIMITED'
-  | 'SERVER_ERROR';
+  | 'RATE_LIMITED';
 
 /** Per-mode matchmaking queue counts (plus the total, which equals the sum). */
 export interface QueueCounts {

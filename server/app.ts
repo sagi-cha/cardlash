@@ -18,7 +18,6 @@ import { getLegalConfig } from './legal';
 import {
   getAnalyticsExport,
   getAnalyticsMatchDetail,
-  getAnalyticsOptions,
   getAnalyticsSummary,
   insertAnalyticsDraftPick,
   insertAnalyticsMatch,
@@ -553,7 +552,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         return true;
       }
 
-      if (pathname === '/api/admin/analytics' || pathname === '/api/admin/analytics/options') {
+      if (pathname === '/api/admin/analytics') {
         if (req.method !== 'GET') {
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
@@ -570,10 +569,6 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           from: num('from'),
           to: num('to'),
         };
-        if (pathname === '/api/admin/analytics/options') {
-          sendJson(res, 200, getAnalyticsOptions(db));
-          return true;
-        }
         sendJson(res, 200, getAnalyticsSummary(db, filters));
         return true;
       }

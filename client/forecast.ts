@@ -1,4 +1,5 @@
 import { previewEndTurnResolution } from '../shared/engine';
+import { MAX_TRIGGERS_PER_LISTENER } from '../shared/procs';
 
 import type { GameSnapshot, GameState, PlayerIndex, PlayerView } from '../shared/types';
 
@@ -104,8 +105,13 @@ export function forecastStateFromSnapshot(snapshot: GameSnapshot, me: PlayerInde
     reason: snapshot.reason,
     players,
     log: [],
-    procCounts: {},
-    listenerTriggers: 0,
+    // Seed the ledger so listeners already exhausted this turn do not preview as firing.
+    procCounts: Object.fromEntries(
+      [snapshot.players[0], snapshot.players[1]].flatMap(p =>
+        p.listeners.map(l => [`l:${l.uid}`, MAX_TRIGGERS_PER_LISTENER - l.remainingTriggers] as const),
+      ),
+    ),
+    listenerTriggers: snapshot.listenerTriggers,
   };
 }
 

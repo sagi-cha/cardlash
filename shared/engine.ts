@@ -786,6 +786,9 @@ function coreEffects(
         events.push({ type: 'energyGained', player: side, amount, energyAfter: p.energy });
       }
     },
+    gainEnergyNextTurn(amount) {
+      state.players[side].bonusEnergy += amount;
+    },
   };
 }
 

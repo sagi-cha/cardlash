@@ -1,11 +1,8 @@
-import { CARDS, CARD_IDS, CLASSIC_CARD_IDS } from './cards';
+import { CARDS, CARD_IDS } from './cards';
 import { CLASS_CARDS, CLASS_CARDS_PER_DECK } from './classes';
 import { quickTypeQuotas, QUICK_DECK_SIZE } from './modes';
 import { shuffleWithRng } from './rng';
 import type { CardId, CardType, ClassId } from './types';
-
-/** Classic plays exactly the original 63-card pool. Frozen forever. */
-export const CLASSIC_POOL: readonly CardId[] = CLASSIC_CARD_IDS;
 
 const CLASS_CARD_SET: ReadonlySet<CardId> = new Set(Object.values(CLASS_CARDS).flat());
 

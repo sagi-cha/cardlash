@@ -607,10 +607,6 @@ export class RoomManager {
       return;
     }
     const name = conn.userName || 'Player';
-    if (!name) {
-      this.sendError(conn, 'INVALID_NAME', 'Enter a name before joining.');
-      return;
-    }
     const seat1: Seat = {
       token: randomUUID(),
       name,
@@ -1090,20 +1086,7 @@ export class RoomManager {
     room.state = null;
     room.analytics = null;
     room.analyticsDraftId = randomUUID();
-    room.status = 'playing';
-    room.paused = false;
-    room.pausedRemainingMs = null;
-    room.rematch = [false, false];
-    room.stats = [
-      { damageDealt: 0, damageBlocked: 0 },
-      { damageDealt: 0, damageBlocked: 0 },
-    ];
-    room.statsRecorded = false;
-    if (room.cleanupTimer) {
-      clearTimeout(room.cleanupTimer);
-      room.cleanupTimer = null;
-    }
-    room.seq += 1;
+    this.resetRoomForNewGame(room);
     this.scheduleDraftBot(room);
     this.sendDraft(room, 0);
     this.sendDraft(room, 1);
@@ -1344,8 +1327,8 @@ export class RoomManager {
     this.seatHistory.recordFirst(userA, userB, nextFirst);
   }
 
-  /** Common bookkeeping once a room's match state exists (fresh match or draft handoff). */
-  private startRoomMatch(room: Room): void {
+  /** Clear per-match room state before a new match or draft begins. */
+  private resetRoomForNewGame(room: Room): void {
     room.status = 'playing';
     room.paused = false;
     room.pausedRemainingMs = null;
@@ -1362,6 +1345,11 @@ export class RoomManager {
     // seq keeps increasing across a rematch (0 + 1 for the first match);
     // clients adopt initial=true snapshots regardless of seq.
     room.seq += 1;
+  }
+
+  /** Common bookkeeping once a room's match state exists (fresh match or draft handoff). */
+  private startRoomMatch(room: Room): void {
+    this.resetRoomForNewGame(room);
     this.startTurnTimer(room);
     this.sendUpdate(room, 0, [], true);
     this.sendUpdate(room, 1, [], true);

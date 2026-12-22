@@ -14,7 +14,8 @@ import { Draft } from './Draft';
 
 import { SvgDefs } from './cards';
 import { playAdopted, playEvents } from './effects';
-import { Home, type SessionUser } from './Home';
+import { Home } from './Home';
+import type { SessionUser } from './me';
 import { LegalPage, type LegalPageId } from './Legal';
 import { WaitingRoom } from './Lobby';
 import { Match } from './Match';

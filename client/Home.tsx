@@ -18,7 +18,6 @@ import { AuthModal } from './Auth';
 import type { MeResponse, SessionUser } from './me';
 import { SettingsTab } from './SettingsTab';
 
-export type { SessionUser } from './me';
 
 interface LeaderboardEntry {
   rank: number;

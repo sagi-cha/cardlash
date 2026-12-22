@@ -5,11 +5,7 @@ import { CLASSIC_POWER_ART } from './power';
 import { CLASSIC_ASIDE_ART } from './aside';
 import { CLASSIC_INSTANT_ART } from './instant';
 
-/**
- * Hand-crafted replacement icons for the classic set. Entries here take
- * priority over the original art in cardArt.ts, which is removed once every
- * classic card has been redrawn.
- */
+/** Hand-crafted icons for the classic set, one entry per classic card. */
 export const CLASSIC_ART: Partial<Record<CardId, string>> = {
   ...CLASSIC_ATTACK_ART,
   ...CLASSIC_SKILL_ART,

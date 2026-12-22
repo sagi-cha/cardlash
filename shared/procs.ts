@@ -38,7 +38,10 @@ export interface EffectContext {
   gainStrength(amount: number): void;
   healSelf(amount: number): number;
   loseHpSelf(amount: number): DamageResult;
+  /** Energy now (instants, turn-start effects). */
   gainEnergy(amount: number): void;
+  /** Energy banked for the next turn (effects that resolve during End Turn). */
+  gainEnergyNextTurn(amount: number): void;
 }
 
 /**
