@@ -1,5 +1,6 @@
 import { CARDS } from '../shared/cards';
 import type { CardId, CardType } from '../shared/types';
+import { GENERATED_ART } from './cardIcons';
 
 /** Static inline SVG art and presentation constants for cards (no image assets). */
 
@@ -717,14 +718,6 @@ export const TYPE_PALETTE: Record<CardType, [string, string, string, string, str
   instant: ['#1f7a7a', '#115050', '#5fe0d0', '#d2fffb', '#eafffd'],
 };
 
-const DEFAULT_ART: Record<CardType, string> = {
-  attack: artWrap('rgba(201,64,68,0.26)', '<g transform="rotate(45 60 40)"><path d="M60 5 66 16v32H54V16z" fill="#ffd9d2"/><rect x="44" y="48" width="32" height="6" rx="3" fill="#f07578"/><rect x="56.6" y="54" width="6.8" height="11" rx="3" fill="#ffd9d2"/><circle cx="60" cy="69" r="4.4" fill="#f07578"/></g><path d="M26 22 34 26M22 36H31M78 66l7-3" stroke="#f07578" stroke-width="2.6" stroke-linecap="round" opacity=".8"/>'),
-  skill: artWrap('rgba(47,120,201,0.28)', '<path d="M60 9 88 20v14c0 13-11 23-28 29-17-6-28-16-28-29V20z" fill="rgba(160,210,255,0.24)" stroke="#cfe8ff" stroke-width="3.4" stroke-linejoin="round"/><path d="M60 17.5 81 25.8v8.4c0 9.8-8.3 17.4-21 22.3-12.7-4.9-21-12.5-21-22.3v-8.4z" fill="none" stroke="#cfe8ff" stroke-width="1.5" opacity=".55"/><path d="M60 29 67.5 40 60 51 52.5 40z" fill="rgba(207,232,255,0.3)" stroke="#cfe8ff" stroke-width="2.6" stroke-linejoin="round"/>'),
-  power: artWrap('rgba(201,154,58,0.3)', '<path d="M34 58 38 30l13 12 9-17 9 17 13-12 4 28z" fill="rgba(255,230,150,0.4)" stroke="#ffe9a8" stroke-width="3" stroke-linejoin="round"/><path d="M34 58h52v8H34z" fill="rgba(255,230,150,0.55)" stroke="#ffe9a8" stroke-width="3" stroke-linejoin="round"/><circle cx="38" cy="26" r="2.6" fill="#fff7dc"/><circle cx="60" cy="21" r="2.6" fill="#fff7dc"/><circle cx="82" cy="26" r="2.6" fill="#fff7dc"/>'),
-  aside: artWrap('rgba(63,158,99,0.3)', '<path d="M86 15C57 17 35 36 31 68c20-2 38-11 48-27 8-12 9-19 7-26z" fill="rgba(160,255,190,0.26)" stroke="#d2ffd9" stroke-width="3.2" stroke-linejoin="round"/><path d="M34 66C46 49 60 34 82 19" fill="none" stroke="#d2ffd9" stroke-width="2.6" stroke-linecap="round"/><path d="M47 54l-11 2M55 44l-2-11M63 35l10 4" stroke="#d2ffd9" stroke-width="2" stroke-linecap="round" opacity=".8"/>'),
-  instant: artWrap('rgba(31,122,122,0.32)', '<path d="M68 9 34 47h20l-7 26 35-39H62z" fill="rgba(160,255,245,0.32)" stroke="#d2fffb" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 22h12M20 34h9M84 52h12M80 62h8" stroke="#d2fffb" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>'),
-};
-
 const DEFAULT_PILL: Record<CardType, { icon: PillIcon; value: number }> = {
   attack: { icon: 'sword', value: 0 },
   skill: { icon: 'shield', value: 0 },
@@ -733,9 +726,9 @@ const DEFAULT_PILL: Record<CardType, { icon: PillIcon; value: number }> = {
   instant: { icon: 'bolt', value: 0 },
 };
 
-/** Cards without bespoke art fall back to their type's emblem. */
+/** Hand-drawn art for the classic set, a generated icon for every other card. */
 export function cardArtFor(cardId: CardId): string {
-  return CARD_ART[cardId] ?? DEFAULT_ART[CARDS[cardId].type];
+  return CARD_ART[cardId] ?? GENERATED_ART[cardId];
 }
 
 /** Cards without hand-written HTML rules text fall back to their plain text, numbers bolded. */
