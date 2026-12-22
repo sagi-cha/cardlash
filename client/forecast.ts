@@ -53,6 +53,7 @@ function clonePlayer(view: PlayerView, own: boolean): GameState['players'][numbe
     vulnRound: view.vulnRound,
     weakRound: view.weakRound,
     nextAttackBonus: view.nextAttackBonus,
+    nextAttackVuln: 0,
     bloodPact: view.bloodPact,
     bulwark: view.bulwark,
     ironSkin: view.ironSkin,

@@ -91,6 +91,8 @@ export interface PlayerState {
   lastAside: { cardId?: CardId; kind: AsideKind; amount: number; rounds: number; onTarget: boolean } | null;
   /** Bonus damage applied to the next attack card played this turn (Focus). */
   nextAttackBonus: number;
+  /** Vulnerable applied by the next attack card this turn (Battle Focus). */
+  nextAttackVuln: number;
   /** Persistent power stacks. */
   bloodPact: number;
   bulwark: number;

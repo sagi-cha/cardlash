@@ -28,6 +28,8 @@ export const CARD_ID_LIST = [
   'shieldwall',
   'ignite', 'frostvial', 'hexmark', 'bloodmark', 'ironmark',
   'bloodlust', 'guardianangel', 'vengeance', 'study', 'battlerhythm', 'arcanecho',
+  'readtheroom', 'hexsnap', 'smokestep', 'arcanespark', 'invigorate', 'cleansepulse', 'battlefocus',
+  'dash', 'venomsnap', 'frostsnap', 'embersnap', 'frostward', 'soulspark', 'duelistsgambit', 'channel',
 ] as const;
 
 export type CardId = (typeof CARD_ID_LIST)[number];

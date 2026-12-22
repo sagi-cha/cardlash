@@ -40,6 +40,8 @@ export interface CardContext {
   readonly targetCurse: number;
   /** Distinct reaction tags among the asides sitting on the enemy. */
   readonly targetTags: readonly CardTag[];
+  /** Number of asides (marks, curses, poison) sitting on the enemy. */
+  readonly targetAsideCount: number;
   readonly handCount: number;
   readonly handTypes: readonly CardType[];
   /** Cards still queued after this one (this card is already out of the queue). */
@@ -71,6 +73,8 @@ export interface CardContext {
   gainEnergy(amount: number): void;
   /** Bonus damage for the next attack card this turn. */
   empowerNextAttack(amount: number): void;
+  /** Vulnerable applied by the next attack card this turn. */
+  empowerNextAttackVuln(amount: number): void;
   /** Add Block HP to your oldest ward (also raises its max Block). Returns Block added, 0 if no ward. */
   reinforceOldestWard(amount: number): number;
   /** Shatter the target's oldest ward (it goes to the target's discard). Returns its Block HP, 0 if none. */
@@ -129,35 +133,11 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- New attacks ----
   cleave: { id: 'cleave', name: 'Cleave', cost: 1, type: 'attack', text: 'Deal 2 damage. Shatter the enemy\u2019s oldest ward.', play: ctx => { ctx.dealDamage(2); ctx.shatterOldestWard(); } },
   executioner: { id: 'executioner', name: 'Executioner', cost: 3, type: 'attack', text: 'Deal 11 damage. +7 if enemy is Vulnerable.', play: ctx => { const wasVuln = ctx.targetVuln > 0; ctx.dealDamage(wasVuln ? 18 : 11); } },
-  flurry: {
-    id: 'flurry', name: 'Flurry', cost: 1, type: 'attack',
-    text: 'Deal 2 damage twice. If the enemy is Bleeding, one extra hit.',
-    tags: ['bleed'],
-    play: ctx => {
-      const hits = 2 + (ctx.targetBleed > 0 ? 1 : 0);
-      for (let i = 0; i < hits; i++) { if (ctx.dealDamage(2).lethal) break; }
-    },
-  },
+  flurry: { id: 'flurry', name: 'Flurry', cost: 1, type: 'attack', text: 'Deal 2 damage 2 times.', play: ctx => { for (let i = 0; i < 2; i++) { if (ctx.dealDamage(2).lethal) break; } } },
   lunge: { id: 'lunge', name: 'Lunge', cost: 1, type: 'attack', text: 'Deal 7 damage. Apply 2 Vulnerable to yourself.', play: ctx => { const r = ctx.dealDamage(7); if (!r.lethal) ctx.applyVulnerableToSelf(2); } },
   bloodletting: { id: 'bloodletting', name: 'Bloodletting', cost: 0, type: 'instant', text: 'Lose 3 HP. Gain 2 Energy. Draw a card.', play: ctx => { ctx.loseHpSelf(3); ctx.gainEnergy(2); ctx.drawCards(1); } },
-  venomstrike: {
-    id: 'venomstrike', name: 'Venomstrike', cost: 2, type: 'attack',
-    text: 'Deal 4 damage. +3 if the enemy is already Poisoned. Poison 2 rounds: 2 damage at enemy turn start.',
-    tags: ['poison'],
-    play: ctx => {
-      const r = ctx.dealDamage(ctx.targetPoison > 0 ? 7 : 4);
-      if (!r.lethal) ctx.poisonAside(2, 2);
-    },
-  },
-  doomstrike: {
-    id: 'doomstrike', name: 'Doomstrike', cost: 2, type: 'attack',
-    text: 'Deal 3 damage. +3 if the enemy is already Cursed. Curse 2 rounds: 2 damage at enemy turn start.',
-    tags: ['arcane'],
-    play: ctx => {
-      const r = ctx.dealDamage(ctx.targetCurse > 0 ? 6 : 3);
-      if (!r.lethal) ctx.leaveAsideOnTarget(2, 2, 'curseTarget');
-    },
-  },
+  venomstrike: { id: 'venomstrike', name: 'Venomstrike', cost: 2, type: 'attack', text: 'Deal 4 damage. Poison 2 rounds: 2 damage at enemy turn start.', tags: ['poison'], play: ctx => { const r = ctx.dealDamage(4); if (!r.lethal) ctx.poisonAside(2, 2); } },
+  doomstrike: { id: 'doomstrike', name: 'Doomstrike', cost: 2, type: 'attack', text: 'Deal 3 damage. Curse 2 rounds: 2 damage at enemy turn start.', tags: ['arcane'], play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.leaveAsideOnTarget(2, 2, 'curseTarget'); } },
   sabotage: { id: 'sabotage', name: 'Sabotage', cost: 1, type: 'attack', text: 'Deal 2 damage. Apply 1 Weak and 1 Vulnerable.', play: ctx => { const r = ctx.dealDamage(2); if (!r.lethal) { ctx.applyWeak(1); ctx.applyVulnerable(1); } } },
   ruin: { id: 'ruin', name: 'Ruin', cost: 1, type: 'attack', text: 'Deal 4 damage. Shatter all enemy wards.', play: ctx => { const r = ctx.dealDamage(4); if (!r.lethal) { while (ctx.shatterOldestWard() > 0) { /* shatter rest */ } } } },
 
@@ -644,6 +624,95 @@ export const CARDS: Record<CardId, CardDef> = {
       effect: ctx => { if (ctx.cardType === 'power') ctx.gainEnergy(1); },
     },
     play: ctx => { ctx.leaveAside(0, 3, 'mark'); },
+  },
+
+  // ---- Instant batch ----
+  readtheroom: {
+    id: 'readtheroom', name: 'Read the Room', cost: 0, type: 'instant',
+    text: 'Draw a card. Draw another if the enemy has a ward.',
+    tags: ['draw'],
+    play: ctx => { ctx.drawCards(1); if (ctx.targetWardCount > 0) ctx.drawCards(1); },
+  },
+  hexsnap: {
+    id: 'hexsnap', name: 'Hex Snap', cost: 0, type: 'instant',
+    text: 'Draw a card. Draw another if the enemy has an aside.',
+    tags: ['draw', 'arcane'],
+    play: ctx => { ctx.drawCards(1); if (ctx.targetAsideCount > 0) ctx.drawCards(1); },
+  },
+  smokestep: {
+    id: 'smokestep', name: 'Smoke Step', cost: 0, type: 'instant',
+    text: 'Apply 1 Weak. Draw a card if the enemy has a ward.',
+    play: ctx => { ctx.applyWeak(1); if (ctx.targetWardCount > 0) ctx.drawCards(1); },
+  },
+  arcanespark: {
+    id: 'arcanespark', name: 'Arcane Spark', cost: 0, type: 'instant',
+    text: 'Gain 1 Energy. Draw a card if you have a ward.',
+    tags: ['energy', 'arcane'],
+    play: ctx => { ctx.gainEnergy(1); if (ctx.selfWardCount > 0) ctx.drawCards(1); },
+  },
+  invigorate: {
+    id: 'invigorate', name: 'Invigorate', cost: 0, type: 'instant',
+    text: 'Gain 1 Energy. Draw a card. Lose 1 HP.',
+    tags: ['energy', 'draw'],
+    play: ctx => { ctx.gainEnergy(1); ctx.drawCards(1); ctx.loseHpSelf(1); },
+  },
+  cleansepulse: {
+    id: 'cleansepulse', name: 'Cleanse Pulse', cost: 0, type: 'instant',
+    text: 'Remove your Weak. Draw a card.',
+    play: ctx => { ctx.removeWeak(); ctx.drawCards(1); },
+  },
+  battlefocus: {
+    id: 'battlefocus', name: 'Battle Focus', cost: 0, type: 'instant',
+    text: 'Your next Attack this turn also applies 1 Vulnerable.',
+    play: ctx => { ctx.empowerNextAttackVuln(1); },
+  },
+  dash: {
+    id: 'dash', name: 'Dash', cost: 0, type: 'instant',
+    text: 'Draw a card. Gain 1 Energy if you hold an Attack.',
+    tags: ['draw'],
+    play: ctx => { ctx.drawCards(1); if (ctx.handTypes.includes('attack')) ctx.gainEnergy(1); },
+  },
+  venomsnap: {
+    id: 'venomsnap', name: 'Venom Snap', cost: 0, type: 'instant',
+    text: 'Poison 1 round: 1 damage at enemy turn start.',
+    tags: ['poison'],
+    play: ctx => { ctx.poisonAside(1, 1); },
+  },
+  frostsnap: {
+    id: 'frostsnap', name: 'Frost Snap', cost: 0, type: 'instant',
+    text: 'Apply 1 Weak. Draw a card if the enemy has a Frost mark.',
+    tags: ['frost'],
+    play: ctx => { ctx.applyWeak(1); if (ctx.targetTags.includes('frost')) ctx.drawCards(1); },
+  },
+  embersnap: {
+    id: 'embersnap', name: 'Ember Snap', cost: 0, type: 'instant',
+    text: 'Deal 1 damage. +3 if the enemy has a Fire mark.',
+    tags: ['fire'],
+    play: ctx => { ctx.dealDamage(ctx.targetTags.includes('fire') ? 4 : 1); },
+  },
+  frostward: {
+    id: 'frostward', name: 'Frost Ward', cost: 0, type: 'instant',
+    text: 'Leave a 2 Block ward. Apply 1 Weak to yourself.',
+    tags: ['ward', 'frost'],
+    play: ctx => { ctx.leaveWard(2); ctx.applyWeakToSelf(1); },
+  },
+  soulspark: {
+    id: 'soulspark', name: 'Soul Spark', cost: 0, type: 'instant',
+    text: 'Heal 1 HP. Draw a card if you are below half HP.',
+    tags: ['heal'],
+    play: ctx => { const low = ctx.selfHp * 2 < ctx.selfMaxHp; ctx.healSelf(1); if (low) ctx.drawCards(1); },
+  },
+  duelistsgambit: {
+    id: 'duelistsgambit', name: 'Duelist\u2019s Gambit', cost: 0, type: 'instant',
+    text: 'Draw 2 cards. Apply 1 Vulnerable to yourself.',
+    tags: ['draw'],
+    play: ctx => { ctx.drawCards(2); ctx.applyVulnerableToSelf(1); },
+  },
+  channel: {
+    id: 'channel', name: 'Channel', cost: 0, type: 'instant',
+    text: 'Gain 1 Energy. Apply 1 Vulnerable to yourself.',
+    tags: ['energy'],
+    play: ctx => { ctx.gainEnergy(1); ctx.applyVulnerableToSelf(1); },
   },
   hamstring: {
     id: 'hamstring', name: 'Hamstring', cost: 1, type: 'attack',

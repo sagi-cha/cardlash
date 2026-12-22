@@ -61,6 +61,7 @@ function newPlayer(name: string, classId: ClassId | null, maxHp: number = MAX_HP
     weakRound: 0,
     lastAside: null,
     nextAttackBonus: 0,
+    nextAttackVuln: 0,
     bloodPact: 0,
     bulwark: 0,
     ironSkin: 0,
@@ -937,6 +938,7 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   }
   p.turnPlays = [];
   p.nextAttackBonus = 0;
+  p.nextAttackVuln = 0;
   p.overspendCardUid = null;
   p.discountCardUid = null;
   drawToHandSize(state, player, events);
@@ -1160,6 +1162,8 @@ function resolveCard(
   // Focus: the bonus applies to the next attack card resolved this turn.
   const pendingAttackBonus = def.type === 'attack' ? p.nextAttackBonus : 0;
   if (def.type === 'attack') p.nextAttackBonus = 0;
+  const pendingAttackVuln = def.type === 'attack' ? p.nextAttackVuln : 0;
+  if (def.type === 'attack') p.nextAttackVuln = 0;
   let bonusUsed = pendingAttackBonus <= 0;
   let wardCalls = 0;
 
@@ -1191,6 +1195,7 @@ function resolveCard(
       }
       return [...tags];
     },
+    get targetAsideCount() { return state.players[target].asides.length; },
     get handCount() { return state.players[side].hand.length; },
     get handTypes() { return state.players[side].hand.map(c => CARDS[c.cardId].type); },
     get queuedCount() { return state.players[side].queued.length; },
@@ -1359,6 +1364,10 @@ function resolveCard(
       events.push({ type: 'nextAttackBoosted', player: side, amount, total: s.nextAttackBonus });
     },
 
+    empowerNextAttackVuln(amount: number): void {
+      state.players[side].nextAttackVuln += amount;
+    },
+
     reinforceOldestWard(amount: number): number {
       const added = reinforceWard(state, side, amount, events);
       outcome.reinforced += added;
@@ -1523,6 +1532,14 @@ function resolveCard(
   };
 
   def.play(ctx);
+
+  // Battle Focus: the charged Vulnerable lands with the attack that consumed it.
+  if (pendingAttackVuln > 0 && state.players[target].hp > 0) {
+    const t = state.players[target];
+    t.vuln += pendingAttackVuln;
+    t.vulnRound = state.turn;
+    events.push({ type: 'vulnApplied', source: side, target, amount: pendingAttackVuln, vulnAfter: t.vuln, absorbed: 0 });
+  }
 
   // A Power carrying a listener registers it permanently.
   if (def.listener && def.type === 'power') {

@@ -1590,6 +1590,27 @@ describe('card pool smoke tests', () => {
     expect(endTurn(cur, 0).state.players[1]!.hp).toBe(MAX_HP - 6 - 4);
   });
 
+  it('battle focus charges the next attack with Vulnerable', () => {
+    const s = craft({ p0: ['battlefocus', 'strike'], ruleset: 'experimental' });
+    const focus = s.players[0]!.hand.find(c => c.cardId === 'battlefocus')!;
+    const strike = s.players[0]!.hand.find(c => c.cardId === 'strike')!;
+    let cur = place(s, 0, focus).state;
+    cur = place(cur, 0, strike).state;
+    expect(endTurn(cur, 0).state.players[1]!.vuln).toBe(1);
+  });
+
+  it('keeps every classic card definition frozen', () => {
+    const frozen = CLASSIC_CARD_IDS
+      .map(id => [id, CARDS[id].name, CARDS[id].cost, CARDS[id].type, CARDS[id].text].join('|'))
+      .join('\n');
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < frozen.length; i++) {
+      hash ^= frozen.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    expect(hash).toBe(2735158795);
+  });
+
   it('poison payoffs see poison already on the enemy', () => {
     const s = craft({ p0: ['venom', 'drainingslash'], p0Energy: 4 });
     const venom = s.players[0]!.hand.find(c => c.cardId === 'venom')!;
