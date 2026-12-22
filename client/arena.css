@@ -1835,8 +1835,9 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .auth-modal{width:min(480px, 100%)}
 .modes-panel--locked .modes-panel__head{opacity:.7}
 .modes-panel--locked .mode-card{filter:blur(3px); opacity:.45; pointer-events:none; user-select:none}
+.modes-panel__body{position:relative}
 .modes-lock{
-  position:absolute; inset:56px 0 0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:8px; padding:24px; text-align:center; background:var(--h-scrim-soft);
 }
 .modes-lock__title{font-family:var(--h-serif); font-size:24px; font-weight:500; letter-spacing:-.01em; color:var(--h-text)}

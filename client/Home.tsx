@@ -430,6 +430,7 @@ function PlayTab({
               </p>
             </div>
           )}
+          <div className="modes-panel__body">
           {GAME_MODES.map(mode => {
             const info = MODE_INFO[mode];
             const inThisQueue = queue.inQueue && queue.mode === mode;
@@ -504,6 +505,7 @@ function PlayTab({
               </button>
             </div>
           )}
+          </div>
         </section>
         {status !== 'open' && <div className="connection-note">Connecting to the arena…</div>}
       </div>
