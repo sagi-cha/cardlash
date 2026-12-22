@@ -33,7 +33,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     title: 'The Unbroken',
     blurb: 'Stands behind the wall until the wall starts hitting back.',
     hpMod: 6,
-    passive: 'Start with a 4 Block ward. Wards you create gain +1 Block.',
+    passive: 'Start with a 5 Block ward. Wards you create gain +1 Block.',
     openingWard: 4,
     wardBonus: 1,
   },

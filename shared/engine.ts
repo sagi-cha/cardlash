@@ -826,10 +826,15 @@ interface MarkInstance {
 }
 
 /** Locate the mark a reaction would consume, or null when it is absent. */
-function findMark(state: GameState, target: PlayerIndex, mark: ReactionMark): MarkInstance | null {
+function findMark(
+  state: GameState,
+  target: PlayerIndex,
+  mark: ReactionMark,
+  ignoreAsides?: ReadonlySet<string>,
+): MarkInstance | null {
   const t = state.players[target];
   if (mark.kind === 'asideTag') {
-    const aside = t.asides.find(a => (CARDS[a.cardId].tags ?? []).includes(mark.tag));
+    const aside = t.asides.find(a => !ignoreAsides?.has(a.uid) && (CARDS[a.cardId].tags ?? []).includes(mark.tag));
     if (!aside) return null;
     return {
       consume: (_source, events) => {
@@ -875,7 +880,13 @@ function findMark(state: GameState, target: PlayerIndex, mark: ReactionMark): Ma
  * Resolve tag reactions after a card resolves: at most MAX_PROCS_PER_CARD proc
  * events per card and chains of at most MAX_CHAIN_DEPTH.
  */
-function triggerReactions(state: GameState, side: PlayerIndex, cardId: CardId, events: GameEvent[]): void {
+function triggerReactions(
+  state: GameState,
+  side: PlayerIndex,
+  cardId: CardId,
+  events: GameEvent[],
+  ownAsides: ReadonlySet<string> = new Set(),
+): void {
   if (state.ruleset !== 'experimental' || state.status !== 'playing') return;
   const tags = CARDS[cardId].tags ?? [];
   if (tags.length === 0) return;
@@ -889,7 +900,7 @@ function triggerReactions(state: GameState, side: PlayerIndex, cardId: CardId, e
       let proc: { reaction: ReactionDef; mark: MarkInstance } | null = null;
       for (const reaction of REACTIONS) {
         if (reaction.trigger !== current) continue;
-        const mark = findMark(state, target, reaction.mark);
+        const mark = findMark(state, target, reaction.mark, ownAsides);
         if (mark) {
           proc = { reaction, mark };
           break;
@@ -1225,6 +1236,8 @@ function resolveCard(
   if (def.type === 'attack') p.nextAttackVuln = 0;
   let bonusUsed = pendingAttackBonus <= 0;
   let wardCalls = 0;
+  // Marks this card leaves do not react to the card that created them.
+  const ownAsides = new Set<string>();
 
   const ctx: CardContext = {
     ...coreEffects(state, side, target, events, { outcome, listenerDepth: 0, deferEnergy }),
@@ -1479,6 +1492,7 @@ function resolveCard(
         undefined,
         !isAsideCard,
       );
+      ownAsides.add(placed.uid);
       outcome.aside = { amount: placed.amount, rounds: placed.roundsLeft, onTarget: true };
     },
 
@@ -1498,6 +1512,7 @@ function resolveCard(
         undefined,
         !isAsideCard,
       );
+      ownAsides.add(placed.uid);
       outcome.aside = { amount: placed.amount, rounds: placed.roundsLeft, onTarget: false };
     },
 
@@ -1517,6 +1532,7 @@ function resolveCard(
         undefined,
         !isAsideCard,
       );
+      ownAsides.add(placed.uid);
       outcome.aside = { amount: placed.amount, rounds: placed.roundsLeft, onTarget: true };
     },
 
@@ -1569,7 +1585,7 @@ function resolveCard(
   }
 
   // Tag reactions run after the card's own effect and class riders.
-  triggerReactions(state, side, card.cardId, events);
+  triggerReactions(state, side, card.cardId, events, ownAsides);
 
   // Only the played card itself can stay on the table (as its ward or true
   // aside). Generated children and card effects (Pilfer, Mirror Ward, Echo,

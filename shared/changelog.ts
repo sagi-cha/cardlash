@@ -16,6 +16,10 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Stats and leaderboards are kept separate per ruleset, both visible with Experimental badged; the profile adds a per-class wins/losses/win-rate widget.',
       'Experimental draft: 10 rounds of 3-of-15 picks plus an 11th class round (pick 4 of your 8 class cards) for a 34-card deck.',
       'Arena Collapse ends experimental stalemates after round 15, and the first seat is rolled from the match seed.',
+      'Repeat pairings alternate the opening seat, remembered per account pair, so rematches and later games even out the first-turn edge.',
+      'Every match now needs an account (private room-code duels included); the chosen class is saved on the account and follows you across devices.',
+      'Hand-crafted art for all 206 cards: the classic set was redrawn and every new card has its own icon, plus an emblem per class.',
+      'The card library groups class cards by class, and selecting a card previews its immediate tag combos while the HP forecast counts their damage.',
     ],
   },
   {

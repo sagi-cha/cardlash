@@ -47,6 +47,7 @@ Class-paired runs, median / seat-0 win rate:
 | exp5 (class HP/bleed tune) | 5.3 / 51% | 11.3 / 44% | 8.0 / 55%   |
 | exp6 (attack-only repeats) | -         | 8.7 / 50%  | -           |
 | exp7 (review fixes)      | 5.3 / 51%  | 8.7 / 50%  | 8.0 / 55%   |
+| exp8 (card tuning)       | 5.7 / 52%  | 8.7 / 50%  | 8.0 / 55%   |
 
 The final Duels figure was re-measured on 300 matches: **median 9.3 min, seat 0 49.7%,
 rounds median 8, max 22.7 min**.
@@ -54,13 +55,18 @@ rounds median 8, max 22.7 min**.
 exp7 re-ran all three modes after the code-review fixes (per-card proc budget, class data).
 The numbers did not move: Quick play 5.3 / 51%, Duels 8.7 / 50%, Drafts 8.0 / 55%.
 
+exp8 followed the card-design pass (outlier and weak-card tuning: Onslaught capped, Momentum
++1/card, Feint 1 damage, Soul Harvest and Duelist's Poise to 3 energy, Regeneration 3, Living Wall
+1 energy, Unyielding 3/ward, Lethal Tempo 3/5, Ward Song 50%). Quick play moved to 5.7 min
+(+14%); Duels and Drafts were unchanged. Duelist stays high in Duels (58.4%, it was 59.2%).
+
 ## Final numbers vs targets
 
 | Mode       | Median | vs target | Seat 0 | In target band |
 | ---------- | ------ | --------- | ------ | -------------- |
-| Quick play | 5.3    | +6%       | 51.3%  | 48%            |
-| Duels      | 9.3    | -7%       | 49.7%  | 50%            |
-| Drafts     | 8.0    | 0%        | 55.1%  | 51%            |
+| Quick play | 5.7    | +14%      | 51.7%  | 44%            |
+| Duels      | 8.7    | -13%      | 49.5%  | 49%            |
+| Drafts     | 8.0    | 0%        | 55.2%  | 48%            |
 
 Class win rates pooled across the exp5 paired runs (~1,800 matches per class): Warden 53.8%,
 Assassin 44.4%, Berserker 50.2%, Arcanist 49.3%, Oracle 48.9%, Duelist 53.3%. In the Duels runs

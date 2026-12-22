@@ -1615,7 +1615,7 @@ describe('card pool smoke tests', () => {
     const momentum = craft({ p0: ['strike', 'momentum'] });
     let cur = momentum;
     for (const card of [...cur.players[0]!.hand]) cur = place(cur, 0, card).state;
-    expect(endTurn(cur, 0).state.players[1]!.hp).toBe(MAX_HP - 6 - 4);
+    expect(endTurn(cur, 0).state.players[1]!.hp).toBe(MAX_HP - 6 - 3);
   });
 
   it('battle focus charges the next attack with Vulnerable', () => {
@@ -1697,6 +1697,24 @@ describe('procs', () => {
     expect(out.state.players[1]!.vuln).toBe(2);
   });
 
+  it('does not let a card react to the mark it just left', () => {
+    const s = craft({ p0: ['ignite'], ruleset: 'experimental' });
+    const ignite = s.players[0]!.hand.find(c => c.cardId === 'ignite')!;
+    const out = endTurn(place(s, 0, ignite).state, 0);
+    expect(reactionIds(out.events)).not.toContain('combust');
+    expect(out.state.players[1]!.asides.some(a => a.kind === 'mark')).toBe(true);
+  });
+
+  it('still combusts a fire mark left by an earlier card', () => {
+    const s = craft({ p0: ['ignite', 'firearrow'], ruleset: 'experimental' });
+    const ignite = s.players[0]!.hand.find(c => c.cardId === 'ignite')!;
+    const arrow = s.players[0]!.hand.find(c => c.cardId === 'firearrow')!;
+    let cur = place(s, 0, ignite).state;
+    cur = place(cur, 0, arrow).state;
+    const out = endTurn(cur, 0);
+    expect(reactionIds(out.events)).toContain('combust');
+  });
+
   it('permanent listeners trigger on their event', () => {
     const s = craft({ p0: ['vampiric', 'strike'], p0Hp: 80, ruleset: 'experimental' });
     const power = s.players[0]!.hand.find(c => c.cardId === 'vampiric')!;
@@ -1736,13 +1754,13 @@ describe('procs', () => {
     r = place(r, 0, r.players[0]!.hand[0]!).state;
     r = endTurn(r, 0).state;
     r = endTurn(r, 1).state;
-    expect(r.players[0]!.hp).toBe(82);
+    expect(r.players[0]!.hp).toBe(83);
   });
 
   it('chance listeners roll on the seeded RNG', () => {
     const s = craft({ p0: ['wardsong', 'tonic'], p0Hp: 80, ruleset: 'experimental' });
     let st = s.rngState;
-    while (nextRandom(st).value >= 0.25) st = nextRandom(st).state;
+    while (nextRandom(st).value >= 0.5) st = nextRandom(st).state;
     s.rngState = st;
     const power = s.players[0]!.hand.find(c => c.cardId === 'wardsong')!;
     const tonic = s.players[0]!.hand.find(c => c.cardId === 'tonic')!;
