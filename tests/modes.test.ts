@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { CARDS, DECK_SIZE, CLASSIC_STARTER_DECK } from '../shared/cards';
+import { CLASS_CARDS } from '../shared/classes';
 import { applyAction, createDraftMatch, createMatch } from '../shared/engine';
+import {
+  EXPERIMENTAL_EXCLUDED,
+  EXPERIMENTAL_POOL,
+  buildExperimentalDuelDeck,
+  buildExperimentalQuickDeck,
+  classCardsFor,
+} from '../shared/pools';
 import {
   DRAFT_DECK_SIZE,
   DRAFT_OFFER_SIZE,
@@ -146,6 +154,64 @@ describe('game modes', () => {
     expect(card).toBeDefined();
     const result = applyAction(state, { type: 'placeCard', side: 0, cardUid: card!.uid });
     expect(result.ok).toBe(true);
+  });
+});
+
+describe('experimental pool', () => {
+  it('is exactly 150 unique global cards, without class cards or excluded variants', () => {
+    expect(EXPERIMENTAL_POOL).toHaveLength(150);
+    expect(new Set(EXPERIMENTAL_POOL).size).toBe(150);
+    const classCards = new Set(Object.values(CLASS_CARDS).flat());
+    for (const id of EXPERIMENTAL_POOL) {
+      expect(CARDS[id]).toBeDefined();
+      expect(classCards.has(id)).toBe(false);
+      expect(EXPERIMENTAL_EXCLUDED).not.toContain(id);
+    }
+  });
+
+  it('deals 4 of a class card, deterministically and per class', () => {
+    const warden = classCardsFor('warden', 42);
+    expect(warden).toHaveLength(4);
+    expect(new Set(warden).size).toBe(4);
+    expect(warden).toEqual(classCardsFor('warden', 42));
+    for (const id of warden) expect(CLASS_CARDS.warden).toContain(id);
+    expect(classCardsFor('assassin', 42)).not.toEqual(warden);
+  });
+
+  it('builds a 32-card experimental quick deck with the class cards and the mode quotas', () => {
+    const quotas = quickTypeQuotas();
+    for (const seed of [1, 42, 999]) {
+      const deck = buildExperimentalQuickDeck(seed, 'warden');
+      expect(deck).toHaveLength(QUICK_DECK_SIZE);
+      expect(typeCounts(deck)).toEqual(quotas);
+      for (const id of classCardsFor('warden', seed)) expect(deck).toContain(id);
+    }
+    expect(buildExperimentalQuickDeck(42, 'warden')).toEqual(buildExperimentalQuickDeck(42, 'warden'));
+  });
+
+  it('builds a Duels deck from the whole pool plus the class cards', () => {
+    const deck = buildExperimentalDuelDeck(42, 'assassin');
+    for (const id of EXPERIMENTAL_POOL) expect(deck).toContain(id);
+    for (const id of classCardsFor('assassin', 42)) expect(deck).toContain(id);
+    expect(buildExperimentalDuelDeck(42, 'assassin')).toEqual(buildExperimentalDuelDeck(42, 'assassin'));
+  });
+
+  it('wires the experimental ruleset into createMatch while classic stays frozen', () => {
+    const experimental = createMatch({
+      seed: 9,
+      names: ['A', 'B'],
+      ruleset: 'experimental',
+      classes: ['warden', 'assassin'],
+    });
+    expect(experimental.ruleset).toBe('experimental');
+    const all = [...experimental.players[0].hand, ...experimental.players[0].draw].map(c => c.cardId);
+    for (const id of classCardsFor('warden', 9)) expect(all).toContain(id);
+
+    const classic = createMatch({ seed: 9, names: ['A', 'B'] });
+    expect(classic.ruleset).toBe('classic');
+    expect(classic.players[0].hand.length + classic.players[0].draw.length).toBe(DECK_SIZE);
+    const classicAll = [...classic.players[0].hand, ...classic.players[0].draw].map(c => c.cardId);
+    for (const id of classicAll) expect(CLASSIC_STARTER_DECK).toContain(id);
   });
 });
 

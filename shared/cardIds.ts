@@ -37,6 +37,7 @@ export const CARD_ID_LIST = [
   'sigilofpower', 'arcanemissile', 'runicbarrier', 'manaburn', 'spellweave', 'insight', 'arcanemark', 'counterspell',
   'foresight', 'hexweaver', 'eternalflame', 'omen', 'temporalecho', 'cursedveil', 'doomsight', 'fatesealer',
   'perfecttiming', 'bladedance', 'quickwits', 'perfectform', 'fencerspoise', 'counterplay', 'ripostecut', 'finalflourish',
+  'bloodtithe', 'overwhelm', 'bloodhound', 'sacrificialshield', 'leyline', 'gather', 'wardingblade',
 ] as const;
 
 export type CardId = (typeof CARD_ID_LIST)[number];

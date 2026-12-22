@@ -1047,6 +1047,57 @@ export const CARDS: Record<CardId, CardDef> = {
     text: 'Deal 4 damage. +2 per Instant played this turn.',
     play: ctx => { ctx.dealDamage(4 + 2 * ctx.playedTypesThisTurn.filter(t => t === 'instant').length); },
   },
+
+  // ---- Pool fillers ----
+  bloodtithe: {
+    id: 'bloodtithe', name: 'Blood Tithe', cost: 1, type: 'aside',
+    text: '2 rounds: at your turn start, lose 1 HP and draw a card.',
+    listener: {
+      on: 'turnStarted',
+      text: 'Lose 1 HP and draw a card at turn start.',
+      effect: ctx => { ctx.loseHpSelf(1); ctx.drawCards(1); },
+    },
+    play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
+  },
+  overwhelm: {
+    id: 'overwhelm', name: 'Overwhelm', cost: 2, type: 'attack',
+    text: 'Deal 4 damage. +4 if the enemy has 3 or more asides.',
+    play: ctx => { ctx.dealDamage(4 + (ctx.targetAsideCount >= 3 ? 4 : 0)); },
+  },
+  bloodhound: {
+    id: 'bloodhound', name: 'Bloodhound', cost: 1, type: 'attack',
+    text: 'Deal 2 damage. Draw a card if the enemy is Bleeding.',
+    tags: ['bleed', 'draw'],
+    play: ctx => { ctx.dealDamage(2); if (ctx.targetBleed > 0) ctx.drawCards(1); },
+  },
+  sacrificialshield: {
+    id: 'sacrificialshield', name: 'Sacrificial Shield', cost: 1, type: 'skill',
+    text: 'Shatter your oldest ward. Gain 2 Energy.',
+    tags: ['energy'],
+    play: ctx => { ctx.shatterSelfOldestWard(); ctx.gainEnergy(2); },
+  },
+  leyline: {
+    id: 'leyline', name: 'Ley Line', cost: 1, type: 'power',
+    text: 'Whenever you play an Aside, leave a 1 Block ward.',
+    listener: {
+      on: 'cardPlayed',
+      text: 'Leave a 1 Block ward when you play an Aside.',
+      effect: ctx => { if (ctx.cardType === 'aside') ctx.leaveWard(1); },
+    },
+    play: () => {},
+  },
+  gather: {
+    id: 'gather', name: 'Gather', cost: 0, type: 'instant',
+    text: 'Draw a card. Gain 1 Energy if you have 3 or more cards in hand.',
+    tags: ['draw'],
+    play: ctx => { ctx.drawCards(1); if (ctx.handCount >= 3) ctx.gainEnergy(1); },
+  },
+  wardingblade: {
+    id: 'wardingblade', name: 'Warding Blade', cost: 1, type: 'attack',
+    text: 'Deal 3 damage. Leave a 2 Block ward.',
+    tags: ['ward'],
+    play: ctx => { ctx.dealDamage(3); ctx.leaveWard(2); },
+  },
   hamstring: {
     id: 'hamstring', name: 'Hamstring', cost: 1, type: 'attack',
     text: 'Deal 4 damage. Apply 1 Weak.',

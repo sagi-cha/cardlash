@@ -1,6 +1,7 @@
 import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
 import { CLASSES } from './classes';
 import { buildQuickDeck, MODE_INFO } from './modes';
+import { buildExperimentalDuelDeck, buildExperimentalQuickDeck } from './pools';
 import {
   MAX_CHAIN_DEPTH,
   MAX_LISTENER_TRIGGERS_PER_TURN,
@@ -206,12 +207,20 @@ export function createMatch(config: CreateMatchConfig): GameState {
   const seed = config.seed >>> 0;
   const mode: GameMode = config.mode ?? 'duels';
   const classes = seatClasses(config.classes);
-  const quickDeck = mode === 'quicks' ? (config.deck ?? buildQuickDeck(seed)) : undefined;
+  const ruleset: RulesetId = config.ruleset ?? 'classic';
+  const classicQuick = mode === 'quicks' && ruleset === 'classic' ? (config.deck ?? buildQuickDeck(seed)) : undefined;
+  const seatDeck = (seat: PlayerIndex): readonly CardId[] => {
+    if (config.deck) return config.deck;
+    if (mode === 'quicks') {
+      return ruleset === 'experimental' ? buildExperimentalQuickDeck(seed, classes[seat]) : classicQuick!;
+    }
+    return ruleset === 'experimental' ? buildExperimentalDuelDeck(seed, classes[seat]) : CLASSIC_STARTER_DECK;
+  };
   const state: GameState = {
     seed,
     rngState: seed,
     mode,
-    ruleset: config.ruleset ?? 'classic',
+    ruleset,
     nextUid: 1,
     turn: 1,
     active: 0,
@@ -232,7 +241,7 @@ export function createMatch(config: CreateMatchConfig): GameState {
   const ignore: GameEvent[] = [];
   applyClassSetup(state, ignore);
   for (const seat of [0, 1] as const) {
-    state.players[seat].draw = makeDeck(state, config.deck ?? quickDeck ?? CLASSIC_STARTER_DECK);
+    state.players[seat].draw = makeDeck(state, seatDeck(seat));
     drawCards(state, seat, state.players[seat].handSize, ignore);
   }
   return state;
