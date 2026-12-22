@@ -1,7 +1,6 @@
 import { CARDS, asideCardIdForKind } from './cards';
+import { MAX_LISTENER_TRIGGERS_PER_TURN, MAX_TRIGGERS_PER_LISTENER } from './procs';
 import type { AsideKind, CardId, GameEvent, GameSnapshot, GameState, PlayerIndex, PlayerState, PlayerView } from './types';
-
-export { asideCardIdForKind } from './cards';
 
 export interface SnapshotMeta {
   seq: number;
@@ -29,6 +28,7 @@ function toPlayerView(
   wins: number,
   winsRank: number | null,
   isBot: boolean,
+  procCounts: Record<string, number>,
 ): PlayerView {
   return {
     name: p.name,
@@ -69,6 +69,16 @@ function toPlayerView(
     discardCount: p.discard.length,
     wards: p.wards.map(w => ({ ...w })),
     mulligansLeft: own ? p.mulligansLeft : 0,
+    classId: p.classId,
+    handSize: p.handSize,
+    overspendCardUid: own ? p.overspendCardUid : null,
+    discountCardUid: own ? p.discountCardUid : null,
+    bleed: p.bleed,
+    listeners: p.listeners.map(l => ({
+      ...l,
+      remainingTriggers: Math.max(0, MAX_TRIGGERS_PER_LISTENER - (procCounts[`l:${l.uid}`] ?? 0)),
+    })),
+    powerCards: p.powerCards.slice(),
   };
 }
 
@@ -79,13 +89,15 @@ export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: Snapshot
   const winsRank = meta.winsRank ?? [null, null];
   const isBot = meta.isBot ?? [false, false];
   const players: [PlayerView, PlayerView] = [
-    toPlayerView(state.players[0], viewer === 0, avatars[0], wins[0], winsRank[0], isBot[0]),
-    toPlayerView(state.players[1], viewer === 1, avatars[1], wins[1], winsRank[1], isBot[1]),
+    toPlayerView(state.players[0], viewer === 0, avatars[0], wins[0], winsRank[0], isBot[0], state.procCounts),
+    toPlayerView(state.players[1], viewer === 1, avatars[1], wins[1], winsRank[1], isBot[1], state.procCounts),
   ];
   return {
     seq: meta.seq,
     you: viewer,
     mode: state.mode,
+    ruleset: state.ruleset,
+    firstSeat: state.firstSeat,
     turn: state.turn,
     active: state.active,
     planning: state.planning,
@@ -100,6 +112,8 @@ export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: Snapshot
     serverNow: meta.serverNow,
     turnTimeMs: meta.turnTimeMs,
     log: state.log.map(entry => ({ ...entry })),
+    listenerTriggers: state.listenerTriggers,
+    listenerTriggerCap: MAX_LISTENER_TRIGGERS_PER_TURN,
   };
 }
 
@@ -232,5 +246,6 @@ export function asideKindLabel(kind: AsideKind): string {
     case 'wardSelf': return 'Rampart Rite';
     case 'pyreBoth': return 'Shared Pyre';
     case 'bombTarget': return 'Time Bomb';
+    case 'mark': return 'Mark';
   }
 }

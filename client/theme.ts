@@ -21,7 +21,7 @@ export function applyTheme(id: ThemeId): void {
   if (meta) meta.content = theme.swatch[0];
 }
 
-export function saveTheme(id: ThemeId): void {
+function saveTheme(id: ThemeId): void {
   try {
     localStorage.setItem(THEME_KEY, id);
   } catch {

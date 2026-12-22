@@ -1,26 +1,38 @@
 /** Core Cardlash types. Pure data — no DOM or Node APIs. */
 
+import type { CardId } from './cardIds';
+
+export type { CardId } from './cardIds';
+
 export type PlayerIndex = 0 | 1;
-export type CardId =
-  | 'strike' | 'sunder' | 'defend' | 'sharpen' | 'venom' | 'regrowth'
-  | 'cleave' | 'executioner' | 'flurry' | 'lunge' | 'bloodletting' | 'venomstrike' | 'doomstrike' | 'sabotage' | 'ruin'
-  | 'bulwark' | 'barricade' | 'tonic' | 'hearthfire' | 'pilfer' | 'mirrorward' | 'rally' | 'sap'
-  | 'juggernaut' | 'whetstone' | 'frenzy'
-  | 'embercurse' | 'thornbond' | 'warbanner' | 'echo'
-  | 'ricochet' | 'hamstring' | 'opportunist' | 'finisher' | 'shieldbash' | 'barrage'
-  | 'lifedrinker' | 'gambit' | 'plaguedart' | 'wreckingball' | 'riposte' | 'hemorrhage'
-  | 'phalanx' | 'fortifyline' | 'reinforce' | 'cleanse' | 'siphonward' | 'spikedward' | 'capacitor'
-  | 'bloodpact' | 'bulwarkdoctrine' | 'glasscannon' | 'ironskin'
-  | 'wellspring' | 'lingeringfog' | 'huntersmark' | 'rampartrite' | 'sharedpyre' | 'timebomb'
-  | 'adrenaline' | 'flashward' | 'taunt' | 'focus';
+
+/** Playable arena classes. The rules for each live in shared/classes.ts. */
+export type ClassId = 'warden' | 'assassin' | 'berserker' | 'arcanist' | 'oracle' | 'duelist';
+
+/** Rules version a match was created under. Classic is the original game, frozen. */
+export type RulesetId = 'classic' | 'experimental';
+
+export const RULESETS: readonly RulesetId[] = ['classic', 'experimental'];
+
+export function isRulesetId(value: unknown): value is RulesetId {
+  return typeof value === 'string' && (RULESETS as readonly string[]).includes(value);
+}
 export type CardType = 'attack' | 'skill' | 'power' | 'aside' | 'instant';
 export type GameMode = 'quicks' | 'duels' | 'drafts';
-export type GameStatus = 'playing' | 'over';
+type GameStatus = 'playing' | 'over';
 export type MatchEndReason = 'hp' | 'surrender' | 'forfeit';
 
 export interface CardInstance {
   uid: string;
   cardId: CardId;
+}
+
+/** Result of applying damage or HP loss. */
+export interface DamageResult {
+  amount: number;
+  absorbed: number;
+  hpLoss: number;
+  lethal: boolean;
 }
 
 /**
@@ -47,7 +59,9 @@ export interface Ward {
 /** Tick behaviour of an aside. */
 export type AsideKind =
   | 'poisonTarget' | 'healSelf' | 'curseTarget' | 'curseSelf' | 'thornsSelf' | 'strengthSelf'
-  | 'energySelf' | 'weakHolder' | 'vulnTarget' | 'wardSelf' | 'pyreBoth' | 'bombTarget';
+  | 'energySelf' | 'weakHolder' | 'vulnTarget' | 'wardSelf' | 'pyreBoth' | 'bombTarget'
+  /** Pure label: carries reaction tags and/or a listener, ticks nothing on its own. */
+  | 'mark';
 
 export interface Aside {
   uid: string;
@@ -63,6 +77,17 @@ export interface Aside {
   sourceCardId?: CardId;
   /** True when this card was created/cloned by another card's effect (not the played card itself). */
   child?: boolean;
+}
+
+/** A permanent listener card active for one seat (from a Power). */
+export interface ListenerState {
+  uid: string;
+  cardId: CardId;
+}
+
+/** A listener as shown to its owner, with the triggers it has left this turn. */
+export interface ListenerView extends ListenerState {
+  remainingTriggers: number;
 }
 
 export interface PlayerState {
@@ -84,6 +109,8 @@ export interface PlayerState {
   lastAside: { cardId?: CardId; kind: AsideKind; amount: number; rounds: number; onTarget: boolean } | null;
   /** Bonus damage applied to the next attack card played this turn (Focus). */
   nextAttackBonus: number;
+  /** Vulnerable applied by the next attack card this turn (Battle Focus). */
+  nextAttackVuln: number;
   /** Persistent power stacks. */
   bloodPact: number;
   bulwark: number;
@@ -102,6 +129,23 @@ export interface PlayerState {
 
   /** Mulligan/discards remaining for the whole match (never refills). */
   mulligansLeft: number;
+
+  /** Chosen class, or null for a classless baseline match (tests, tutorials). */
+  classId: ClassId | null;
+  /** Cards the hand tops up to at turn start (Duelist keeps one extra). */
+  handSize: number;
+  /** Berserker: queued card that was paid for with this turn's 1-Energy overspend. */
+  overspendCardUid: string | null;
+  /** HP actually paid for that overspend, refunded if the card is taken back. */
+  overspendHpLost: number;
+  /** Arcanist: queued Power that used this turn's once-per-turn discount. */
+  discountCardUid: string | null;
+  /** Bleed stacks: at the end of your turn lose this much HP, then the stacks decay by one. */
+  bleed: number;
+  /** Permanent listener cards from Powers. Aside listeners are derived from `asides`. */
+  listeners: ListenerState[];
+  /** Every Power card resolved this match, in order (for Power-count payoffs and the effects panel). */
+  powerCards: CardId[];
 }
 
 export type LogEntry =
@@ -118,6 +162,10 @@ export interface GameState {
   rngState: number;
   /** Game mode this match belongs to (affects deck rules only). */
   mode: GameMode;
+  /** Rules version pinned when the match was created; never changes mid-match. */
+  ruleset: RulesetId;
+  /** Seat that moves first this match. Classic always gives it to seat 0; experimental rolls it from the seed. */
+  firstSeat: PlayerIndex;
   nextUid: number;
   /** Duel round: 1 on the first player's turn, increments when that player's turn comes around again. */
   turn: number;
@@ -131,6 +179,10 @@ export interface GameState {
   reason: MatchEndReason | null;
   players: [PlayerState, PlayerState];
   log: LogEntry[];
+  /** Per-turn proc bookkeeping (reaction and listener counts), reset at each turn start. */
+  procCounts: Record<string, number>;
+  /** Listener triggers used this turn. */
+  listenerTriggers: number;
 }
 
 /* ================= EVENTS (deltas the client animates / replays) ================= */
@@ -193,6 +245,10 @@ export type GameEvent =
   | { type: 'handDiscarded'; player: PlayerIndex; count: number }
   | { type: 'handMulliganed'; player: PlayerIndex; cards: CardInstance[]; drawn: number }
   | { type: 'vulnTicked'; player: PlayerIndex; from: number; to: number }
+  | { type: 'bleedApplied'; source: PlayerIndex; target: PlayerIndex; amount: number; bleedAfter: number }
+  | { type: 'bleedTicked'; player: PlayerIndex; amount: number; hpAfter: number; lethal: boolean }
+  | { type: 'reaction'; player: PlayerIndex; reactionId: string; name: string; depth: number; amount: number }
+  | { type: 'listenerTriggered'; player: PlayerIndex; cardId: CardId; event: string; amount: number }
   | { type: 'turnStart'; player: PlayerIndex; turn: number }
   | { type: 'playerReady'; player: PlayerIndex }
   | { type: 'shuffle'; player: PlayerIndex; count: number }
@@ -275,6 +331,21 @@ export interface PlayerView {
 
   /** Mulligans remaining for this player across the whole match (own seat only). */
   mulligansLeft: number;
+
+  /** Chosen class, or null for a classless baseline match. */
+  classId: ClassId | null;
+  /** Cards the hand tops up to at turn start. */
+  handSize: number;
+  /** Berserker: queued card paid for with this turn's overspend (own seat only). */
+  overspendCardUid: string | null;
+  /** Arcanist: queued Power that used this turn's discount (own seat only). */
+  discountCardUid: string | null;
+  /** Bleed stacks on this player. */
+  bleed: number;
+  /** Permanent listener cards active for this player. */
+  listeners: ListenerView[];
+  /** Power cards resolved this match. */
+  powerCards: CardId[];
 }
 
 export interface GameSnapshot {
@@ -282,6 +353,10 @@ export interface GameSnapshot {
   you: PlayerIndex;
   /** Game mode of this match. */
   mode: GameMode;
+  /** Rules version pinned when the match was created. */
+  ruleset: RulesetId;
+  /** Seat that moved first this match. */
+  firstSeat: PlayerIndex;
   turn: number;
   active: PlayerIndex;
   planning: boolean;
@@ -300,4 +375,7 @@ export interface GameSnapshot {
   serverNow: number;
   turnTimeMs: number;
   log: LogEntry[];
+  /** Listener triggers used this turn and the per-turn cap (for the HUD). */
+  listenerTriggers: number;
+  listenerTriggerCap: number;
 }

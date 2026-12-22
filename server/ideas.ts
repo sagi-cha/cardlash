@@ -1,11 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-export const IDEA_FUNCTIONALITY_MAX = 150;
-export const IDEA_NAME_MAX = 40;
-export const IDEA_DESCRIPTION_MAX = 500;
+const IDEA_FUNCTIONALITY_MAX = 150;
+const IDEA_NAME_MAX = 40;
+const IDEA_DESCRIPTION_MAX = 500;
 /** Maximum decoded PNG icon size in bytes. */
-export const IDEA_ICON_MAX_BYTES = 150 * 1024;
-export const IDEA_COST_MAX = 9;
+const IDEA_ICON_MAX_BYTES = 150 * 1024;
+const IDEA_COST_MAX = 9;
 
 const ICON_DATA_URL_PREFIX = 'data:image/png;base64,';
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -15,7 +15,7 @@ const MAX_ICON_BASE64_CHARS = Math.ceil(IDEA_ICON_MAX_BYTES / 3) * 4;
 const IDEA_TYPES = ['attack', 'skill', 'power', 'aside', 'instant'] as const;
 const IDEA_STATUSES = ['pending', 'added', 'rejected'] as const;
 
-export type IdeaType = (typeof IDEA_TYPES)[number];
+type IdeaType = (typeof IDEA_TYPES)[number];
 export type IdeaStatus = (typeof IDEA_STATUSES)[number];
 
 export interface CardIdeaInput {

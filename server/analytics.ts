@@ -15,20 +15,22 @@ import type {
   StatSummary,
 } from '../shared/analytics';
 
-import type { CardId, GameMode, GameState, MatchEndReason, PlayerIndex } from '../shared/types';
+import type { CardId, ClassId, GameMode, GameState, MatchEndReason, PlayerIndex, RulesetId } from '../shared/types';
 
 import type { GameEvent } from '../shared/types';
 
 /* ================= collector ================= */
 
-export interface AnalyticsSeatInit {
+interface AnalyticsSeatInit {
   type: AnalyticsSeatType;
+  classId: ClassId | null;
   deck: readonly CardId[];
 }
 
 export interface AnalyticsMatchInit {
   id: string;
   mode: GameMode;
+  ruleset: RulesetId;
   seats: [AnalyticsSeatInit, AnalyticsSeatInit];
   draft: boolean;
   /** True when the match used the simultaneous first-round planning phase. */
@@ -125,6 +127,7 @@ export interface AnalyticsMatchRecord {
   startedAt: number;
   endedAt: number;
   mode: GameMode;
+  ruleset: RulesetId;
   durationMs: number;
   rounds: number;
   turns: number;
@@ -142,7 +145,7 @@ export interface AnalyticsMatchRecord {
 
 const MAX_TIMELINE = 6000;
 /** Schema version for the stored seat summaries and timeline event payloads. */
-export const ANALYTICS_SCHEMA_VERSION = 2;
+const ANALYTICS_SCHEMA_VERSION = 2;
 const MAX_EXPORT_MATCHES = 2000;
 const MAX_EXPORT_PLAYS = 50_000;
 const MAX_EXPORT_DRAFT_PICKS = 20_000;
@@ -529,6 +532,7 @@ export class MatchAnalytics {
     const seats: AnalyticsSeatSummary[] = ([0, 1] as const).map(i => ({
       type: this.init.seats[i].type,
       recorded: this.init.seats[i].type !== 'bot',
+      classId: this.init.seats[i].classId,
       maxHp: this.maxHp[i],
       hp: opts.state.players[i].hp,
       cardsPlayed: this.accum[i].cardsPlayed,
@@ -551,6 +555,7 @@ export class MatchAnalytics {
       startedAt: this.init.startedAt,
       endedAt: opts.endedAt,
       mode: this.init.mode,
+      ruleset: this.init.ruleset,
       durationMs: Math.max(0, opts.endedAt - this.init.startedAt),
       rounds: opts.state.turn,
       turns: this.turns,
@@ -573,9 +578,9 @@ export class MatchAnalytics {
 export function insertAnalyticsMatch(db: DatabaseSync, record: AnalyticsMatchRecord, version: string): void {
   const insertMatch = db.prepare(`
     INSERT OR REPLACE INTO analytics_matches
-      (id, started_at, ended_at, version, mode, duration_ms, rounds, turns, end_reason, winner_seat,
+      (id, started_at, ended_at, version, mode, ruleset, duration_ms, rounds, turns, end_reason, winner_seat,
        first_round, draft, seat_types, seats, summary, timeline_truncated, schema_version)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertPlay = db.prepare(`
     INSERT INTO analytics_plays
@@ -596,6 +601,7 @@ export function insertAnalyticsMatch(db: DatabaseSync, record: AnalyticsMatchRec
       record.endedAt,
       version,
       record.mode,
+      record.ruleset,
       record.durationMs,
       record.rounds,
       record.turns,
@@ -949,7 +955,7 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
       if (winner !== null && seatSummaries[winner]?.recorded) draftSeatWins += 1;
     }
 
-    // Seat-0 advantage is only meaningful for recorded human/guest matches.
+    // Seat-0 advantage is only meaningful for recorded human matches.
     const firstWon = !botMatch && winner !== null ? winner === 0 : null;
     if (firstWon !== null) {
       heuristics.firstGames += 1;
@@ -1506,6 +1512,7 @@ interface MatchRowSql {
   ended_at: number;
   version: string;
   mode: GameMode;
+  ruleset: RulesetId;
   duration_ms: number;
   rounds: number;
   turns: number;
@@ -1533,6 +1540,7 @@ function rowToMatchRow(r: MatchRowSql): AnalyticsMatchRow {
     endedAt: r.ended_at,
     version: r.version,
     mode: r.mode,
+    ruleset: r.ruleset,
     durationMs: r.duration_ms,
     rounds: r.rounds,
     turns: r.turns,
@@ -1571,7 +1579,7 @@ export function listAnalyticsMatches(db: DatabaseSync, raw: RawFilter, opts: Mat
   const page = Math.min(requestedPage, maxPage);
   const rows = db
     .prepare(
-      `SELECT m.id, m.started_at, m.ended_at, m.version, m.mode, m.duration_ms, m.rounds, m.turns, m.end_reason,
+      `SELECT m.id, m.started_at, m.ended_at, m.version, m.mode, m.ruleset, m.duration_ms, m.rounds, m.turns, m.end_reason,
               m.winner_seat, m.first_round, m.draft, m.seat_types, m.seats
        FROM analytics_matches m WHERE ${clauses.join(' AND ')}
        ORDER BY ${sortCol} ${dir}, m.id ASC LIMIT ? OFFSET ?`,
@@ -1606,7 +1614,7 @@ export function getAnalyticsExport(db: DatabaseSync, raw: RawFilter, includeTime
   const where = filterSql(filters);
   const matchRows = db
     .prepare(
-      `SELECT m.id, m.started_at AS startedAt, m.ended_at AS endedAt, m.version, m.mode,
+      `SELECT m.id, m.started_at AS startedAt, m.ended_at AS endedAt, m.version, m.mode, m.ruleset,
               m.duration_ms AS durationMs, m.rounds, m.turns, m.end_reason AS endReason,
               m.winner_seat AS winnerSeat, m.first_round AS firstRound, m.draft,
               m.seat_types AS seatTypes, m.seats, m.summary, m.timeline_truncated AS timelineTruncated,
@@ -1683,7 +1691,7 @@ export function getAnalyticsExport(db: DatabaseSync, raw: RawFilter, includeTime
 export function getAnalyticsMatchDetail(db: DatabaseSync, id: string): AnalyticsMatchDetail | null {
   const row = db
     .prepare(
-      `SELECT id, started_at, ended_at, version, mode, duration_ms, rounds, turns, end_reason, winner_seat,
+      `SELECT id, started_at, ended_at, version, mode, ruleset, duration_ms, rounds, turns, end_reason, winner_seat,
               first_round, draft, seat_types, seats, summary, timeline_truncated, schema_version
        FROM analytics_matches WHERE id = ?`,
     )

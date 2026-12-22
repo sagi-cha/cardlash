@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-export const BUG_REPORT_BODY_MAX = 2000;
-export const BUG_REPORT_STATUSES = ['open', 'in_progress', 'planned', 'resolved', 'rejected'] as const;
+const BUG_REPORT_BODY_MAX = 2000;
+const BUG_REPORT_STATUSES = ['open', 'in_progress', 'planned', 'resolved', 'rejected'] as const;
 export type BugReportStatus = (typeof BUG_REPORT_STATUSES)[number];
 
 export interface BugReportView {

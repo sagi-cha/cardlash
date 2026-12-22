@@ -1,7 +1,7 @@
 import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { CARDS } from '../shared/cards';
 import type { CardId } from '../shared/types';
-import { CARD_ART, CARD_DESC_HTML, CRACK_SVG, PILL_ICON_SVG, PILL_INFO } from './cardArt';
+import { CRACK_SVG, PILL_ICON_SVG, cardArtFor, cardDescHtmlFor, pillInfoFor } from './cardArt';
 
 interface CardViewProps {
   cardId: CardId;
@@ -42,7 +42,8 @@ export function CardView({
   onBlur,
 }: CardViewProps) {
   const def = CARDS[cardId];
-  const pill = PILL_INFO[cardId];
+  const pill = pillInfoFor(cardId);
+  const pillShown = pillValue ?? pill.value;
   const classes = `card card--${def.type}${className ? ` ${className}` : ''}`;
   const interactive = onClick != null;
   return (
@@ -65,16 +66,18 @@ export function CardView({
     >
       <div className="card__cost">{def.cost}</div>
       <div className="card__frame">
-        <div className="card__art" dangerouslySetInnerHTML={{ __html: CARD_ART[cardId] }} />
+        <div className="card__art" dangerouslySetInnerHTML={{ __html: cardArtFor(cardId) }} />
         <div className="card__title">{def.name}</div>
         <div className="card__desc">
-          <span dangerouslySetInnerHTML={{ __html: CARD_DESC_HTML[cardId] }} />
+          <span dangerouslySetInnerHTML={{ __html: cardDescHtmlFor(cardId) }} />
         </div>
       </div>
-      <div className="card__pill">
-        <span className="card__pill-icon" dangerouslySetInnerHTML={{ __html: PILL_ICON_SVG[pill.icon] }} />
-        <span className="card__pill-value">{pillValue ?? pill.value}</span>
-      </div>
+      {pillShown != null && (
+        <div className="card__pill">
+          <span className="card__pill-icon" dangerouslySetInnerHTML={{ __html: PILL_ICON_SVG[pill.icon] }} />
+          <span className="card__pill-value">{pillShown}</span>
+        </div>
+      )}
       <div
         className="card__cracks"
         style={cracks != null ? { opacity: cracks } : undefined}
@@ -117,6 +120,15 @@ export function SvgDefs() {
         <g id="gem-empty">
           <polygon points="10,1 18,7 15,17 5,17 2,7" fill="url(#emptyGem)" stroke="#555e87" strokeWidth="1" />
           <polygon points="10,1 18,7 10,9 2,7" fill="rgba(255,255,255,0.08)" />
+        </g>
+        <linearGradient id="redGem" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#ff6b6b" />
+          <stop offset="100%" stopColor="#8f1414" />
+        </linearGradient>
+        <g id="gem-red">
+          <polygon points="10,1 18,7 15,17 5,17 2,7" fill="url(#redGem)" stroke="#ffb3b3" strokeWidth="1" />
+          <polygon points="10,1 18,7 10,9 2,7" fill="rgba(255,255,255,0.34)" />
+          <polygon points="10,9 18,7 15,17 10,17" fill="rgba(80,0,0,0.28)" />
         </g>
         <linearGradient id="heartGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#ff6b6e" />

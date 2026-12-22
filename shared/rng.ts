@@ -3,7 +3,7 @@
  * every shuffle is reproducible from the match seed and the action history.
  */
 
-export interface RngStep {
+interface RngStep {
   /** Uniform value in [0, 1). */
   value: number;
   /** Next RNG state. */

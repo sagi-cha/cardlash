@@ -12,13 +12,12 @@ import { createAuth, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
 import { clearAvatar, ensureAdmin, getAdminOverview, isAdmin } from './admin';
 import { ensureBotUser, isBotUserId } from './bot';
-import { openDatabase } from './db';
+import { getRuleset, openDatabase, setRuleset } from './db';
 import { deleteCardIdea, isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
 import { getLegalConfig } from './legal';
 import {
   getAnalyticsExport,
   getAnalyticsMatchDetail,
-  getAnalyticsOptions,
   getAnalyticsSummary,
   insertAnalyticsDraftPick,
   insertAnalyticsMatch,
@@ -39,18 +38,26 @@ import {
 import {
   avatarUrlFor,
   GAME_MODES,
+  getActiveClass,
   getAvatar,
   getLeaderboard,
+  getSeatHistory,
+  getUserClassStats,
   getUserCount,
   getUserModeStats,
+  getUserRulesetStats,
   getUserStats,
   getWinsRank,
   isGameMode,
   isLeaderboardMetric,
   recordMatch,
+  recordSeatHistory,
   saveAvatar,
+  setActiveClass,
 } from './stats';
 import { getSurveyStatus, parseSurveyAnswers, skipSurvey, submitSurvey } from './survey';
+import { isClassId } from '../shared/classes';
+import { isRulesetId, RULESETS } from '../shared/types';
 
 export interface AppServerOptions extends RoomManagerOptions {
   /** Directory containing the built client (index.html + assets). Defaults to `dist/client`. */
@@ -331,6 +338,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
 
   const rooms = new RoomManager({
     ...options,
+    activeRuleset: () => getRuleset(db),
     recordMatch: records => recordMatch(db, records),
     recordAnalytics: record => {
       try {
@@ -347,7 +355,11 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       }
     },
     avatarUrl: userId => avatarUrlFor(db, userId),
-    playerRank: (userId, mode) => getWinsRank(db, userId, mode),
+    playerRank: (userId, mode, ruleset) => getWinsRank(db, userId, mode, ruleset),
+    seatHistory: {
+      lastFirst: (userA, userB) => getSeatHistory(db, userA, userB),
+      recordFirst: (userA, userB, firstUserId) => recordSeatHistory(db, userA, userB, firstUserId),
+    },
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const maxUploadBytes = options.maxAvatarUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
@@ -462,6 +474,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
 
     if (
       pathname === '/api/admin/overview' ||
+      pathname === '/api/admin/ruleset' ||
       pathname.startsWith('/api/admin/analytics') ||
       pathname === '/api/admin/bug-reports' ||
       pathname.startsWith('/api/admin/bug-reports/') ||
@@ -483,6 +496,32 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           return true;
         }
         sendJson(res, 200, getAdminOverview(db));
+        return true;
+      }
+      if (pathname === '/api/admin/ruleset') {
+        if (req.method === 'GET') {
+          sendJson(res, 200, { ruleset: getRuleset(db) });
+          return true;
+        }
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        const body = await readBody(req, 4096);
+        let raw: unknown;
+        try {
+          raw = JSON.parse(body.toString('utf8'));
+        } catch {
+          sendJson(res, 400, { error: 'Invalid JSON' });
+          return true;
+        }
+        const value = (raw as { ruleset?: unknown } | null)?.ruleset;
+        if (value !== 'classic' && value !== 'experimental') {
+          sendJson(res, 400, { error: 'ruleset must be classic or experimental' });
+          return true;
+        }
+        setRuleset(db, value);
+        sendJson(res, 200, { ruleset: value });
         return true;
       }
       if (pathname === '/api/admin/analytics/export') {
@@ -513,7 +552,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         return true;
       }
 
-      if (pathname === '/api/admin/analytics' || pathname === '/api/admin/analytics/options') {
+      if (pathname === '/api/admin/analytics') {
         if (req.method !== 'GET') {
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
@@ -530,10 +569,6 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           from: num('from'),
           to: num('to'),
         };
-        if (pathname === '/api/admin/analytics/options') {
-          sendJson(res, 200, getAnalyticsOptions(db));
-          return true;
-        }
         sendJson(res, 200, getAnalyticsSummary(db, filters));
         return true;
       }
@@ -736,6 +771,9 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         user: { id: session.user.id, name: session.user.name, email: session.user.email },
         stats: getUserStats(db, session.user.id),
         modeStats: modeStats.modes,
+        rulesetStats: getUserRulesetStats(db, session.user.id),
+        classStats: getUserClassStats(db, session.user.id),
+        activeClass: getActiveClass(db, session.user.id),
         avatarUrl: avatarUrlFor(db, session.user.id),
         isAdmin: isAdmin(db, session.user.id),
       });
@@ -757,10 +795,17 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 400, { error: 'Unknown game mode' });
         return true;
       }
-      const rows = getLeaderboard(db, modeParam, 50);
+      const rulesetParam = url.searchParams.get('ruleset') ?? 'classic';
+      if (!isRulesetId(rulesetParam)) {
+        sendJson(res, 400, { error: 'Unknown ruleset' });
+        return true;
+      }
+      const rows = getLeaderboard(db, modeParam, rulesetParam, 50);
       sendJson(res, 200, {
         metric,
         mode: modeParam,
+        ruleset: rulesetParam,
+        rulesets: RULESETS,
         modes: GAME_MODES,
         entries: rows.map(row => ({
           rank: row.rank,
@@ -1071,6 +1116,38 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         return true;
       }
       sendJson(res, 200, { ok: true });
+      return true;
+    }
+
+    if (pathname === '/api/profile/class') {
+      if (req.method !== 'PUT') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session?.user) {
+        sendJson(res, 401, { error: 'Not signed in' });
+        return true;
+      }
+      if (!sameOrigin(req, publicBaseURL)) {
+        sendJson(res, 403, { error: 'Cross-origin request rejected' });
+        return true;
+      }
+      let raw: unknown;
+      try {
+        const body = await readBody(req, 4096);
+        raw = JSON.parse(body.toString('utf8'));
+      } catch {
+        sendJson(res, 400, { error: 'Invalid JSON body' });
+        return true;
+      }
+      const classId = (raw as { classId?: unknown } | null)?.classId;
+      if (!isClassId(classId)) {
+        sendJson(res, 400, { error: 'Unknown class' });
+        return true;
+      }
+      setActiveClass(db, session.user.id, classId);
+      sendJson(res, 200, { classId });
       return true;
     }
 

@@ -1,12 +1,12 @@
-import type { GameEvent, GameMode, GameSnapshot, PlayerIndex } from './types';
+import type { ClassId, GameEvent, GameMode, GameSnapshot, PlayerIndex } from './types';
 
 /** WebSocket message protocol shared by browser client and server. */
 
 export type BotDifficulty = 'easy' | 'hard';
 
 export type ClientMessage =
-  | { type: 'createRoom'; name: string }
-  | { type: 'joinRoom'; code: string; name: string; token?: string }
+  | { type: 'createRoom'; classId?: ClassId }
+  | { type: 'joinRoom'; code: string; token?: string; classId?: ClassId }
   | { type: 'placeCard'; cardUid: string }
   | { type: 'unplaceCard'; cardUid: string }
   | { type: 'moveQueued'; cardUid: string; toIndex: number }
@@ -15,9 +15,9 @@ export type ClientMessage =
   | { type: 'surrender' }
   | { type: 'leaveRoom' }
   | { type: 'rematch' }
-  | { type: 'queueJoin'; mode?: GameMode }
+  | { type: 'queueJoin'; mode?: GameMode; classId?: ClassId }
   | { type: 'queueLeave' }
-  | { type: 'playBot'; difficulty?: BotDifficulty; mode?: GameMode }
+  | { type: 'playBot'; difficulty?: BotDifficulty; mode?: GameMode; classId?: ClassId }
   | { type: 'pauseBot' }
   | { type: 'resumeBot' }
   | { type: 'draftPick'; cardIds: string[] };
@@ -25,13 +25,12 @@ export type ClientMessage =
 export type ErrorCode =
   | 'ROOM_NOT_FOUND'
   | 'ROOM_FULL'
-  | 'INVALID_NAME'
   | 'INVALID_MESSAGE'
   | 'ILLEGAL_ACTION'
   | 'NOT_IN_ROOM'
   | 'NOT_AUTHENTICATED'
-  | 'RATE_LIMITED'
-  | 'SERVER_ERROR';
+  | 'SIGN_IN_REQUIRED'
+  | 'RATE_LIMITED';
 
 /** Per-mode matchmaking queue counts (plus the total, which equals the sum). */
 export interface QueueCounts {
@@ -55,9 +54,11 @@ export interface DraftView {
   waiting: boolean;
   /** True once the opponent has picked all rounds. */
   foePicked: boolean;
+  /** True on the experimental 11th round, which offers the seat's class cards. */
+  classRound: boolean;
 }
 
-export interface QueueStateMessage {
+interface QueueStateMessage {
   type: 'queueState';
   inQueue: boolean;
   waiting: number;

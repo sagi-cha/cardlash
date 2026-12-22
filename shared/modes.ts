@@ -1,4 +1,4 @@
-import { TURN_TIME_MS, CARDS, MAX_HP, STARTER_DECK } from './cards';
+import { TURN_TIME_MS, CARDS, MAX_HP, CLASSIC_STARTER_DECK } from './cards';
 import { shuffleWithRng } from './rng';
 import type { CardId, CardType, GameMode } from './types';
 
@@ -21,25 +21,31 @@ export function isGameMode(value: unknown): value is GameMode {
   return typeof value === 'string' && (GAME_MODES as readonly string[]).includes(value);
 }
 
+/** The experimental ruleset starts every mode 10 HP lower to keep matches near target. */
+export const EXPERIMENTAL_HP_OFFSET = -10;
+
+/** After this round the experimental arena collapses, damaging both seats more each round. */
+export const ARENA_COLLAPSE_ROUND = 15;
+
 export const MODE_INFO: Record<GameMode, ModeInfo> = {
   quicks: {
     id: 'quicks',
     name: 'Quick play',
-    description: 'Damage-heavy random 32-card decks and a brisk 90-second turn timer.',
+    description: 'Damage-heavy random decks and a brisk turn timer.',
     turnTimeMs: 90_000,
     maxHp: 80,
   },
   duels: {
     id: 'duels',
     name: 'Duels',
-    description: 'Full 83-card deck, 100 HP, classic 120-second turns, pure duel.',
+    description: 'The full card pool with more HP and longer turns.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: MAX_HP,
   },
   drafts: {
     id: 'drafts',
     name: 'Drafts',
-    description: 'Pick 4 of 9 cards, 8 rounds, then duel.',
+    description: 'Draft your deck over several rounds, then duel.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: 80,
   },
@@ -51,19 +57,12 @@ export const QUICK_DECK_SIZE = 32;
 
 const TYPE_ORDER: readonly CardType[] = ['attack', 'skill', 'power', 'aside', 'instant'];
 
-/** How many copies of each card type the full starter deck contains. */
-export function starterDeckTypeCounts(): Record<CardType, number> {
-  const counts: Record<CardType, number> = { attack: 0, skill: 0, power: 0, aside: 0, instant: 0 };
-  for (const id of STARTER_DECK) counts[CARDS[id].type] += 1;
-  return counts;
-}
-
 /**
  * Quick play gets a fixed attack-heavy mix: half the 32-card deck is attacks so
  * games are damage-focused, with the remaining cards spread across the other
  * types (at least one of each).
  */
-export const QUICK_TYPE_QUOTAS: Record<CardType, number> = {
+const QUICK_TYPE_QUOTAS: Record<CardType, number> = {
   attack: 16,
   skill: 6,
   power: 3,
@@ -84,7 +83,7 @@ export function quickTypeQuotas(): Record<CardType, number> {
 export function buildQuickDeck(seed: number): CardId[] {
   const quotas = quickTypeQuotas();
   const byType: Record<CardType, CardId[]> = { attack: [], skill: [], power: [], aside: [], instant: [] };
-  for (const id of STARTER_DECK) byType[CARDS[id].type].push(id);
+  for (const id of CLASSIC_STARTER_DECK) byType[CARDS[id].type].push(id);
   let rngState = seed >>> 0;
   const deck: CardId[] = [];
   for (const type of TYPE_ORDER) {
@@ -106,8 +105,17 @@ export const DRAFT_PICKS_PER_ROUND = 4;
 export const DRAFT_ROUNDS = 8;
 export const DRAFT_DECK_SIZE = DRAFT_PICKS_PER_ROUND * DRAFT_ROUNDS;
 
+/* Experimental draft: 10 global rounds then an 11th class round. */
+export const EXPERIMENTAL_DRAFT_ROUNDS = 10;
+export const EXPERIMENTAL_DRAFT_OFFER_SIZE = 15;
+export const EXPERIMENTAL_DRAFT_PICKS_PER_ROUND = 3;
+export const EXPERIMENTAL_DRAFT_CLASS_PICKS = 4;
+export const EXPERIMENTAL_DRAFT_CLASS_ROUND = EXPERIMENTAL_DRAFT_ROUNDS + 1;
+export const EXPERIMENTAL_DRAFT_DECK_SIZE =
+  EXPERIMENTAL_DRAFT_ROUNDS * EXPERIMENTAL_DRAFT_PICKS_PER_ROUND + EXPERIMENTAL_DRAFT_CLASS_PICKS;
+
 /** Draft offers are dealt from the full starter deck, copies included. */
-export const DRAFT_POOL: readonly CardId[] = STARTER_DECK;
+const DRAFT_POOL: readonly CardId[] = CLASSIC_STARTER_DECK;
 
 /**
  * Deal the offers for a sequence of round seeds. Each round offers 9 distinct
