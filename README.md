@@ -8,8 +8,10 @@ against exactly one HP + ward pool.
   **Quick play** (seeded 32-card deck, 80 HP, 90s turns), **Duels** (83-card starter deck, 100 HP,
   120s turns; private room-code matches are Duels too) and **Drafts** (8 rounds of 4-of-9 picks,
   then a 32-card, 80 HP, 120s match).
-- **4 energy, hand size 6**, alternating turns (seat 0 / host moves first). The 63 unique cards
-  ship in an 83-card Duels starter deck with duplicates of key attacks and wards.
+- **4 energy, hand size 6**, alternating turns. Classic always gives the first seat to seat 0 / the
+  host and plays the frozen original 63-card pool in an 83-card Duels starter deck. The
+  experimental ruleset rolls the first seat, adds six classes, procs and a 150-card pool behind an
+  admin toggle (Arena Collapse ends stalemates after round 15).
 - Cards are **queued on the mat** during your turn (drag to place/reorder, drag back to take
   back) and only resolve, left-to-right, when you press End Turn. Your opponent sees card
   backs until then, and your foe's HP bar forecasts the damage your queue would deal.
@@ -23,11 +25,11 @@ against exactly one HP + ward pool.
   period (in draft or match), then a forfeit.
 - **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Guests can still
   play private room-code duels; accounts unlock matchmaking, stats and avatars.
-- **Lobby hub** with a full card library (all 63 cards and their effects), the three mode cards,
-  leaderboards and settings.
+- **Lobby hub** with a full card library (every card and its effects), the three mode cards,
+  a class picker, leaderboards per ruleset and settings.
 - **Matchmaking queue** pairs authenticated players FIFO within the same mode.
-- **Leaderboards** show wins per mode (ties share a rank); damage dealt, damage blocked and games
-  played are tracked per account and mode and shown in Settings.
+- **Leaderboards** show wins per mode and ruleset (ties share a rank); damage dealt, damage
+  blocked and games played are tracked per account, mode and ruleset and shown in Settings.
 - **Profile pictures**: PNG/JPEG/WebP/GIF uploads are validated, resized to 256×256 WebP and
   compressed under 1 MB per player.
 - **Color themes**: Dark, Light, Catppuccin, Tokyo Night, Nord and Gruvbox, picked in Settings and

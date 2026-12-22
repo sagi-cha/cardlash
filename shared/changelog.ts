@@ -6,6 +6,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.9.0',
+    date: '2026-12-22',
+    changes: [
+      'Six arena classes with signature cards: Warden, Assassin, Berserker, Arcanist, Oracle and Duelist, each with its own passive and 8 class cards.',
+      'Two-layer proc system: tag reactions (Explosion, Cauterize, Melt, Overcharge…) with capped chains, and listener cards such as “whenever you deal damage, heal 1”.',
+      'A 150-card experimental pool plus 48 class cards, with the original 63-card pool and starter deck frozen for classic.',
+      'Admin ruleset toggle: switch between Classic and Experimental live. Games in progress keep the ruleset they started with; new games use the selected one.',
+      'Stats and leaderboards are kept separate per ruleset, both visible with Experimental badged; the profile adds a per-class wins/losses/win-rate widget.',
+      'Experimental draft: 10 rounds of 3-of-15 picks plus an 11th class round (pick 4 of your 8 class cards) for a 34-card deck.',
+      'Arena Collapse ends experimental stalemates after round 15, and the first seat is rolled from the match seed.',
+    ],
+  },
+  {
     version: '0.8.2',
     date: '2026-12-22',
     changes: [
