@@ -2,10 +2,24 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { RulesetId } from '../shared/types';
 
 export interface OpenedDb {
   db: DatabaseSync;
   secret: string;
+}
+
+/**
+ * Active ruleset for new games, kept in app_meta so the admin toggle applies
+ * without a restart. Live rooms pin their ruleset when they start.
+ */
+export function getRuleset(db: DatabaseSync): RulesetId {
+  const row = db.prepare("SELECT value FROM app_meta WHERE key = 'ruleset'").get() as { value: string } | undefined;
+  return row?.value === 'experimental' ? 'experimental' : 'classic';
+}
+
+export function setRuleset(db: DatabaseSync, ruleset: RulesetId): void {
+  db.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('ruleset', ?)").run(ruleset);
 }
 
 interface Migration {
@@ -215,6 +229,74 @@ const MIGRATIONS: readonly Migration[] = [
       if (!hasColumn(db, 'analytics_matches', 'schema_version')) {
         db.exec('ALTER TABLE analytics_matches ADD COLUMN schema_version INTEGER NOT NULL DEFAULT 1');
       }
+    },
+  },
+  {
+    version: 5,
+    name: 'ruleset-separated stats and class stats',
+    up(db) {
+      db.exec(`
+        ALTER TABLE user_mode_stats RENAME TO user_mode_stats_old;
+        CREATE TABLE user_mode_stats (
+          user_id TEXT NOT NULL,
+          mode TEXT NOT NULL,
+          ruleset TEXT NOT NULL DEFAULT 'classic',
+          games_played INTEGER NOT NULL DEFAULT 0,
+          wins INTEGER NOT NULL DEFAULT 0,
+          damage_dealt INTEGER NOT NULL DEFAULT 0,
+          damage_blocked INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (user_id, mode, ruleset)
+        );
+        INSERT INTO user_mode_stats (user_id, mode, ruleset, games_played, wins, damage_dealt, damage_blocked)
+          SELECT user_id, mode, 'classic', games_played, wins, damage_dealt, damage_blocked FROM user_mode_stats_old;
+        DROP TABLE user_mode_stats_old;
+        CREATE INDEX IF NOT EXISTS user_mode_stats_leaderboard_idx
+          ON user_mode_stats (mode, ruleset, wins DESC, games_played DESC);
+        CREATE TABLE IF NOT EXISTS user_class_stats (
+          user_id TEXT NOT NULL,
+          class_id TEXT NOT NULL,
+          games_played INTEGER NOT NULL DEFAULT 0,
+          wins INTEGER NOT NULL DEFAULT 0,
+          damage_dealt INTEGER NOT NULL DEFAULT 0,
+          damage_blocked INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (user_id, class_id)
+        );
+      `);
+    },
+  },
+  {
+    version: 6,
+    name: 'analytics ruleset',
+    up(db) {
+      if (!hasColumn(db, 'analytics_matches', 'ruleset')) {
+        db.exec("ALTER TABLE analytics_matches ADD COLUMN ruleset TEXT NOT NULL DEFAULT 'classic'");
+      }
+    },
+  },
+  {
+    version: 7,
+    name: 'active class per account',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS user_active_class (
+          user_id TEXT PRIMARY KEY,
+          class_id TEXT NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    version: 8,
+    name: 'opening seat history per pairing',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS seat_history (
+          user_a TEXT NOT NULL,
+          user_b TEXT NOT NULL,
+          first_user_id TEXT NOT NULL,
+          PRIMARY KEY (user_a, user_b)
+        );
+      `);
     },
   },
 ];

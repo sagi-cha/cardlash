@@ -1,12 +1,30 @@
-import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
-import { buildQuickDeck, MODE_INFO } from './modes';
-import { shuffleWithRng } from './rng';
+import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext } from './cards';
+import { CLASSES, canAffordByOverspend, classDiscount, type ClassDef } from './classes';
+import { ARENA_COLLAPSE_ROUND, buildQuickDeck, EXPERIMENTAL_HP_OFFSET, MODE_INFO } from './modes';
+import { buildExperimentalDuelDeck, buildExperimentalQuickDeck } from './pools';
+import {
+  MAX_CHAIN_DEPTH,
+  MAX_LISTENER_TRIGGERS_PER_TURN,
+  MAX_PROCS_PER_CARD,
+  MAX_TRIGGERS_PER_LISTENER,
+  REACTIONS,
+  type CardTag,
+  type EffectContext,
+  type ProcContext,
+  type ProcEventKind,
+  type ReactionDef,
+  type ReactionMark,
+} from './procs';
+import { nextRandom, shuffleWithRng } from './rng';
 import type {
   ActionResult,
   Aside,
   AsideKind,
   CardId,
   CardInstance,
+  CardType,
+  ClassId,
+  DamageResult,
   GameAction,
   GameEvent,
   GameMode,
@@ -16,6 +34,7 @@ import type {
   PlayerIndex,
   PlayerState,
   RuleErrorCode,
+  RulesetId,
   Ward,
 } from './types';
 
@@ -24,9 +43,20 @@ const MAX_SPIKE_DEPTH = 32;
 
 export const otherPlayer = (side: PlayerIndex): PlayerIndex => (side === 0 ? 1 : 0);
 
-function newPlayer(name: string, maxHp: number = MAX_HP): PlayerState {
+/** Class data for a seat, or null for a classless match. */
+function classDef(classId: ClassId | null): ClassDef | null {
+  return classId ? CLASSES[classId] : null;
+}
+
+function newPlayer(name: string, classId: ClassId | null, maxHp: number = MAX_HP): PlayerState {
   return {
     name,
+    classId,
+    handSize: HAND_SIZE + (classDef(classId)?.handBonus ?? 0),
+    overspendCardUid: null,
+    overspendHpLost: 0,
+    discountCardUid: null,
+    bleed: 0,
     hp: maxHp,
     maxHp,
     energy: MAX_ENERGY,
@@ -40,6 +70,7 @@ function newPlayer(name: string, maxHp: number = MAX_HP): PlayerState {
     weakRound: 0,
     lastAside: null,
     nextAttackBonus: 0,
+    nextAttackVuln: 0,
     bloodPact: 0,
     bulwark: 0,
     ironSkin: 0,
@@ -53,6 +84,8 @@ function newPlayer(name: string, maxHp: number = MAX_HP): PlayerState {
     wards: [],
     turnPlays: [],
     mulligansLeft: MAX_MULLIGANS_PER_MATCH,
+    listeners: [],
+    powerCards: [],
   };
 }
 
@@ -74,6 +107,8 @@ function clonePlayer(p: PlayerState): PlayerState {
     wards: p.wards.map(w => ({ ...w })),
     turnPlays: p.turnPlays.slice(),
     lastAside: p.lastAside ? { ...p.lastAside } : null,
+    listeners: p.listeners.map(l => ({ ...l })),
+    powerCards: p.powerCards.slice(),
   };
 }
 
@@ -83,6 +118,7 @@ function cloneState(s: GameState): GameState {
     ready: [s.ready[0], s.ready[1]],
     players: [clonePlayer(s.players[0]), clonePlayer(s.players[1])],
     log: s.log.map(entry => ({ ...entry })),
+    procCounts: { ...s.procCounts },
   };
 }
 
@@ -124,10 +160,10 @@ function drawCards(state: GameState, player: PlayerIndex, count: number, events:
   return drawn;
 }
 
-/** Draw back up to a full hand. At turn start the hand is normally empty, so this draws HAND_SIZE. */
+/** Draw back up to a full hand. At turn start the hand is normally empty, so this draws handSize. */
 function drawToHandSize(state: GameState, player: PlayerIndex, events: GameEvent[]): void {
   const p = state.players[player];
-  const missing = Math.max(0, HAND_SIZE - p.hand.length);
+  const missing = Math.max(0, p.handSize - p.hand.length);
   if (missing > 0) drawCards(state, player, missing, events);
 }
 
@@ -141,78 +177,132 @@ export interface CreateMatchConfig {
   seed: number;
   names: readonly [string, string];
   firstRound?: boolean;
-  /** Defaults to 'duels' (the full 83-card STARTER_DECK). */
+  /** Defaults to 'duels' (the full 83-card CLASSIC_STARTER_DECK). */
   mode?: GameMode;
   /** Shared deck used by both seats (Quick play passes the balanced 32-card deck here). */
   deck?: readonly CardId[];
+  /** Per-seat classes; omit for a classless baseline match. */
+  classes?: readonly [ClassId | null, ClassId | null];
+  /** Rules version to pin. Defaults to classic. */
+  ruleset?: RulesetId;
+}
+
+/** Mode HP (with the experimental offset) plus the seat's class modifier, never below 1. */
+function maxHpFor(mode: GameMode, classId: ClassId | null, ruleset: RulesetId): number {
+  const base = MODE_INFO[mode].maxHp + (ruleset === 'experimental' ? EXPERIMENTAL_HP_OFFSET : 0);
+  return Math.max(1, base + (classId ? CLASSES[classId].hpMod : 0));
+}
+
+function seatClasses(classes?: readonly [ClassId | null, ClassId | null]): [ClassId | null, ClassId | null] {
+  return [classes?.[0] ?? null, classes?.[1] ?? null];
 }
 
 /**
- * Create a fresh match. Both players draw a HAND_SIZE opening hand; seat 0 takes the
- * first turn. Pure: the same config always produces the same state.
- * In `quicks`, a balanced random 32-card deck is generated from the seed unless one is passed.
- * In `drafts`, pass the 32-card deck each player drafted via `buildDraftMatch`.
+ * Who moves first. Classic always gives it to seat 0 (frozen rules). The
+ * experimental ruleset rolls it from the seed, so neither player is favoured
+ * by seat and the long-run first-seat advantage is split 50/50.
  */
-export function createMatch(config: CreateMatchConfig): GameState {
-  const seed = config.seed >>> 0;
-  const mode: GameMode = config.mode ?? 'duels';
-  const quickDeck = mode === 'quicks' ? (config.deck ?? buildQuickDeck(seed)) : undefined;
+function firstSeatFor(seed: number, ruleset: RulesetId): PlayerIndex {
+  if (ruleset === 'classic') return 0;
+  return nextRandom((seed ^ 0x9e3779b9) >>> 0).value < 0.5 ? 0 : 1;
+}
+
+/** Table state granted by a class at match start (currently the Warden's opening ward). */
+function applyClassSetup(state: GameState, events: GameEvent[]): void {
+  for (const seat of [0, 1] as const) {
+    const opening = classDef(state.players[seat].classId)?.openingWard ?? 0;
+    if (opening > 0) addWard(state, seat, 'defend', opening, `c${state.nextUid++}`, events, undefined, true);
+  }
+}
+
+/** Shared match scaffold: seats, classes, HP, first seat, class setup and opening draws. */
+function initMatch(
+  mode: GameMode,
+  seed: number,
+  ruleset: RulesetId,
+  names: readonly [string, string],
+  classes: [ClassId | null, ClassId | null],
+  planning: boolean,
+  deckFor: (seat: PlayerIndex) => readonly CardId[],
+): GameState {
   const state: GameState = {
     seed,
     rngState: seed,
     mode,
+    ruleset,
+    firstSeat: firstSeatFor(seed, ruleset),
     nextUid: 1,
     turn: 1,
     active: 0,
-    planning: config.firstRound ?? false,
+    planning,
     ready: [false, false],
     status: 'playing',
     winner: null,
     reason: null,
-    players: [newPlayer(config.names[0], MODE_INFO[mode].maxHp), newPlayer(config.names[1], MODE_INFO[mode].maxHp)],
+    players: [
+      newPlayer(names[0], classes[0], maxHpFor(mode, classes[0], ruleset)),
+      newPlayer(names[1], classes[1], maxHpFor(mode, classes[1], ruleset)),
+    ],
     log: [{ kind: 'system', code: 'start' }],
+    procCounts: {},
+    listenerTriggers: 0,
   };
-
+  state.active = state.firstSeat;
   const ignore: GameEvent[] = [];
+  applyClassSetup(state, ignore);
   for (const seat of [0, 1] as const) {
-    state.players[seat].draw = makeDeck(state, config.deck ?? quickDeck ?? STARTER_DECK);
-    drawCards(state, seat, HAND_SIZE, ignore);
+    state.players[seat].draw = makeDeck(state, deckFor(seat));
+    drawCards(state, seat, state.players[seat].handSize, ignore);
   }
   return state;
+}
+
+/**
+ * Create a fresh match. Both players draw their opening hand (6 cards, 7 for the Duelist);
+ * the first seat takes the first turn. Pure: the same config always produces the same state.
+ * In `quicks`, a balanced random 32-card deck is generated from the seed unless one is passed.
+ * In `drafts`, pass the deck each player drafted via `createDraftMatch`.
+ */
+export function createMatch(config: CreateMatchConfig): GameState {
+  const seed = config.seed >>> 0;
+  const mode: GameMode = config.mode ?? 'duels';
+  const classes = seatClasses(config.classes);
+  const ruleset: RulesetId = config.ruleset ?? 'classic';
+  const classicQuick = mode === 'quicks' && ruleset === 'classic' ? (config.deck ?? buildQuickDeck(seed)) : undefined;
+  const seatDeck = (seat: PlayerIndex): readonly CardId[] => {
+    if (config.deck) return config.deck;
+    if (mode === 'quicks') {
+      return ruleset === 'experimental' ? buildExperimentalQuickDeck(seed, classes[seat]) : classicQuick!;
+    }
+    return ruleset === 'experimental' ? buildExperimentalDuelDeck(seed, classes[seat]) : CLASSIC_STARTER_DECK;
+  };
+  return initMatch(mode, seed, ruleset, config.names, classes, config.firstRound ?? false, seatDeck);
 }
 
 export interface DraftMatchConfig {
   seed: number;
   names: readonly [string, string];
-  /** Each seat's drafted deck (the 32 cards they picked during the draft). */
+  /** Each seat's drafted deck (the global picks plus the class round). */
   decks: readonly [readonly CardId[], readonly CardId[]];
   firstRound?: boolean;
+  /** Per-seat classes; omit for a classless baseline match. */
+  classes?: readonly [ClassId | null, ClassId | null];
+  /** Rules version to pin. Defaults to classic. */
+  ruleset?: RulesetId;
 }
 
 /** Create a Drafts match from each seat's drafted deck. */
 export function createDraftMatch(config: DraftMatchConfig): GameState {
   const seed = config.seed >>> 0;
-  const state: GameState = {
+  return initMatch(
+    'drafts',
     seed,
-    rngState: seed,
-    mode: 'drafts',
-    nextUid: 1,
-    turn: 1,
-    active: 0,
-    planning: config.firstRound ?? false,
-    ready: [false, false],
-    status: 'playing',
-    winner: null,
-    reason: null,
-    players: [newPlayer(config.names[0], MODE_INFO.drafts.maxHp), newPlayer(config.names[1], MODE_INFO.drafts.maxHp)],
-    log: [{ kind: 'system', code: 'start' }],
-  };
-  const ignore: GameEvent[] = [];
-  for (const seat of [0, 1] as const) {
-    state.players[seat].draw = makeDeck(state, config.decks[seat]);
-    drawCards(state, seat, HAND_SIZE, ignore);
-  }
-  return state;
+    config.ruleset ?? 'classic',
+    config.names,
+    seatClasses(config.classes),
+    config.firstRound ?? false,
+    seat => config.decks[seat],
+  );
 }
 
 interface DealDamageOptions {
@@ -224,6 +314,8 @@ interface DealDamageOptions {
   doubleVsWards?: boolean;
   /** Internal recursion depth for Spiked Ward chains. */
   spikeDepth?: number;
+  /** Internal: listeners already ran for this effect chain (prevents listener recursion). */
+  listenerDepth?: number;
 }
 
 function dealDamage(
@@ -322,7 +414,15 @@ function dealDamage(
       if (foe.hp <= 0) { finishMatch(state, target, 'hp', events); break; }
     }
   }
-  return { amount, absorbed, hpLoss, lethal };
+  if ((opts.listenerDepth ?? 0) === 0 && state.status === 'playing') {
+    const dealt = hpLoss + absorbed;
+    if (dealt > 0) {
+      fireListeners(state, 'damageDealt', source, dealt, events);
+      if (hpLoss > 0) fireListeners(state, 'damageTaken', target, hpLoss, events);
+    }
+  }
+  // A listener may have healed the target back up; report the live outcome.
+  return { amount, absorbed, hpLoss, lethal: t.hp <= 0 };
 }
 
 /** Leave a ward, applying Bulwark Doctrine's bonus Block for its owner. */
@@ -335,8 +435,10 @@ function addWard(
   events: GameEvent[],
   spike?: number,
   child?: boolean,
+  listenerDepth = 0,
 ): Ward {
-  const bonus = state.players[player].bulwark;
+  const p = state.players[player];
+  const bonus = p.bulwark + (classDef(p.classId)?.wardBonus ?? 0);
   const hp = Math.max(0, baseHp + bonus);
   const ward: Ward = {
     uid,
@@ -348,7 +450,28 @@ function addWard(
   };
   state.players[player].wards.push(ward);
   events.push({ type: 'wardPlaced', player, ward: { ...ward } });
+  if (listenerDepth === 0) fireListeners(state, 'wardCreated', player, hp, events);
   return ward;
+}
+
+/** Add Block to a player's oldest ward, raising its max Block too. Returns Block added. */
+function reinforceWard(state: GameState, player: PlayerIndex, amount: number, events: GameEvent[]): number {
+  const ward = state.players[player].wards[0];
+  if (!ward || amount <= 0) return 0;
+  const hpBefore = ward.hp;
+  ward.hp += amount;
+  ward.maxHp += amount;
+  events.push({
+    type: 'wardReinforced',
+    player,
+    wardUid: ward.uid,
+    cardId: ward.cardId,
+    hpBefore,
+    hpAfter: ward.hp,
+    maxHp: ward.maxHp,
+    amount,
+  });
+  return amount;
 }
 
 /** Remove a ward from play into its owner's discard and trigger any Spiked Ward effect. */
@@ -377,6 +500,25 @@ function finishMatch(state: GameState, winner: PlayerIndex, reason: MatchEndReas
   state.reason = reason;
   events.push({ type: 'matchOver', winner, reason });
   pushLog(state, { kind: 'result', winner, reason });
+}
+
+/** End the match if a proc left either player at 0 HP. Returns true when the match ended. */
+function settleDeaths(state: GameState, events: GameEvent[]): boolean {
+  if (state.status !== 'playing') return true;
+  const [a, b] = state.players;
+  if (a.hp <= 0 && b.hp <= 0) {
+    finishMatch(state, otherPlayer(state.active), 'hp', events);
+    return true;
+  }
+  if (a.hp <= 0) {
+    finishMatch(state, 1, 'hp', events);
+    return true;
+  }
+  if (b.hp <= 0) {
+    finishMatch(state, 0, 'hp', events);
+    return true;
+  }
+  return false;
 }
 
 function expireAside(state: GameState, holder: PlayerIndex, aside: Aside, events: GameEvent[]): void {
@@ -419,6 +561,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       } else {
         events.push({ type: 'asideTicked', player, kind, amount: healed, roundsLeft, hpAfter: p.hp, lethal: false });
       }
+      if (healed > 0) fireListeners(state, 'hpHealed', player, healed, events);
       if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
       continue;
     }
@@ -512,6 +655,271 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
   return false;
 }
 
+/** Add Bleed stacks. Bleed bites at the end of the afflicted player's turn, then decays. */
+function applyBleed(state: GameState, source: PlayerIndex, target: PlayerIndex, amount: number, events: GameEvent[]): void {
+  const t = state.players[target];
+  t.bleed += amount;
+  events.push({ type: 'bleedApplied', source, target, amount, bleedAfter: t.bleed });
+}
+
+/* ================= PROCS ================= */
+
+/** Advance the deterministic RNG and report whether a percentage roll succeeds. */
+function chance(state: GameState, percent: number): boolean {
+  if (percent >= 100) return true;
+  if (percent <= 0) return false;
+  const step = nextRandom(state.rngState);
+  state.rngState = step.state;
+  return step.value * 100 < percent;
+}
+
+/**
+ * Fire every listener on `owner` watching `on`, in stable order (permanent
+ * Power listeners first, then aside listeners, each in play order). Listener
+ * effects never trigger listeners again: their proc context passes
+ * listenerDepth 1 down to the effect helpers.
+ */
+function fireListeners(
+  state: GameState,
+  on: ProcEventKind,
+  owner: PlayerIndex,
+  amount: number,
+  events: GameEvent[],
+  cardType?: CardType,
+): void {
+  if (state.ruleset !== 'experimental' || state.status !== 'playing') return;
+  const p = state.players[owner];
+  const instances = [
+    ...p.listeners.map(l => ({ uid: l.uid, cardId: l.cardId })),
+    ...p.asides.filter(a => CARDS[a.cardId]?.listener).map(a => ({ uid: a.uid, cardId: a.cardId })),
+  ];
+  for (const inst of instances) {
+    if (state.listenerTriggers >= MAX_LISTENER_TRIGGERS_PER_TURN) break;
+    const key = `l:${inst.uid}`;
+    if ((state.procCounts[key] ?? 0) >= MAX_TRIGGERS_PER_LISTENER) continue;
+    const listener = CARDS[inst.cardId]?.listener;
+    if (!listener || listener.on !== on) continue;
+    if (listener.chance != null && !chance(state, listener.chance)) continue;
+    state.procCounts[key] = (state.procCounts[key] ?? 0) + 1;
+    state.listenerTriggers += 1;
+    events.push({ type: 'listenerTriggered', player: owner, cardId: inst.cardId, event: on, amount });
+    listener.effect(makeProcContext(state, owner, otherPlayer(owner), amount, events, 1, cardType));
+    if (state.status !== 'playing') return;
+  }
+}
+
+interface CoreEffectOptions {
+  /** Card resolution reports its totals here; procs pass none. */
+  outcome?: CardOutcome;
+  /** Listener effects pass 1 so their effects never re-trigger listeners. */
+  listenerDepth: number;
+  /** Queued card resolution banks energy for the next turn. */
+  deferEnergy: boolean;
+}
+
+/** Effects shared by card resolution and procs, implemented once. */
+function coreEffects(
+  state: GameState,
+  side: PlayerIndex,
+  target: PlayerIndex,
+  events: GameEvent[],
+  opts: CoreEffectOptions,
+): EffectContext {
+  const { outcome, listenerDepth, deferEnergy } = opts;
+  return {
+    self: side,
+    target,
+    applyVulnerable(stacks) {
+      const t = state.players[target];
+      t.vuln += stacks;
+      t.vulnRound = state.turn;
+      if (outcome) outcome.vulnAmount = stacks;
+      events.push({
+        type: 'vulnApplied',
+        source: side,
+        target,
+        amount: stacks,
+        vulnAfter: t.vuln,
+        absorbed: outcome?.damage ? outcome.damage.absorbed : 0,
+      });
+    },
+    applyWeak(stacks) {
+      const t = state.players[target];
+      t.weak += stacks;
+      t.weakRound = state.turn;
+      if (outcome) outcome.weakAmount = stacks;
+      events.push({ type: 'weakApplied', source: side, target, amount: stacks, weakAfter: t.weak });
+    },
+    applyBleed(stacks) {
+      applyBleed(state, side, target, stacks, events);
+    },
+    gainStrength(stacks) {
+      const p = state.players[side];
+      p.strength += stacks;
+      p.strengthRound = state.turn;
+      if (outcome) outcome.strengthAmount = stacks;
+      events.push({ type: 'strengthGained', player: side, amount: stacks, strengthAfter: p.strength });
+    },
+    healSelf(amount) {
+      const p = state.players[side];
+      const healed = Math.min(amount, p.maxHp - p.hp);
+      p.hp += healed;
+      if (outcome) outcome.healed += healed;
+      events.push({ type: 'healed', player: side, amount: healed, hpAfter: p.hp });
+      if (healed > 0 && listenerDepth === 0) fireListeners(state, 'hpHealed', side, healed, events);
+      return healed;
+    },
+    loseHpSelf(amount) {
+      const p = state.players[side];
+      const loss = Math.min(amount, p.hp);
+      p.hp -= loss;
+      const lethal = p.hp <= 0;
+      events.push({ type: 'selfDamaged', player: side, amount: loss, hpAfter: p.hp, lethal });
+      return { amount: loss, absorbed: 0, hpLoss: loss, lethal };
+    },
+    gainEnergy(amount) {
+      const p = state.players[side];
+      if (deferEnergy) {
+        p.bonusEnergy += amount;
+      } else {
+        p.energy += amount;
+        events.push({ type: 'energyGained', player: side, amount, energyAfter: p.energy });
+      }
+    },
+    gainEnergyNextTurn(amount) {
+      state.players[side].bonusEnergy += amount;
+    },
+  };
+}
+
+/** Effect surface handed to listener and reaction effects. */
+function makeProcContext(
+  state: GameState,
+  self: PlayerIndex,
+  target: PlayerIndex,
+  amount: number,
+  events: GameEvent[],
+  listenerDepth: number,
+  cardType?: CardType,
+): ProcContext {
+  return {
+    ...coreEffects(state, self, target, events, { listenerDepth, deferEnergy: false }),
+    amount,
+    cardType,
+    selfHp: state.players[self].hp,
+    selfMaxHp: state.players[self].maxHp,
+    dealDamage(dmg, opts) {
+      dealDamage(state, self, target, dmg, events, { ...opts, listenerDepth });
+    },
+    leaveWard(block) {
+      addWard(state, self, 'defend', block, `c${state.nextUid++}`, events, undefined, true, listenerDepth);
+    },
+    drawCards(count) {
+      return drawCards(state, self, count, events).length;
+    },
+    reinforceOldestWard(block) {
+      return reinforceWard(state, self, block, events);
+    },
+  };
+}
+
+interface MarkInstance {
+  /** Remove the mark and return its magnitude. */
+  consume(source: PlayerIndex, events: GameEvent[]): number;
+}
+
+/** Locate the mark a reaction would consume, or null when it is absent. */
+function findMark(
+  state: GameState,
+  target: PlayerIndex,
+  mark: ReactionMark,
+  ignoreAsides?: ReadonlySet<string>,
+): MarkInstance | null {
+  const t = state.players[target];
+  if (mark.kind === 'asideTag') {
+    const aside = t.asides.find(a => !ignoreAsides?.has(a.uid) && (CARDS[a.cardId].tags ?? []).includes(mark.tag));
+    if (!aside) return null;
+    return {
+      consume: (_source, events) => {
+        const amount = aside.amount;
+        expireAside(state, target, aside, events);
+        return amount;
+      },
+    };
+  }
+  if (mark.kind === 'status') {
+    if (mark.status === 'bleed') {
+      if (t.bleed <= 0) return null;
+      return {
+        consume: () => {
+          const amount = t.bleed;
+          t.bleed = 0;
+          return amount;
+        },
+      };
+    }
+    if (mark.status === 'vulnerable') {
+      if (t.vuln <= 0) return null;
+      return {
+        consume: () => {
+          t.vuln -= 1;
+          return 1;
+        },
+      };
+    }
+    if (t.weak <= 0) return null;
+    return {
+      consume: () => {
+        t.weak -= 1;
+        return 1;
+      },
+    };
+  }
+  if (t.wards.length === 0) return null;
+  return { consume: (source, events) => shatterWardAt(state, target, 0, source, events) };
+}
+
+/**
+ * Resolve tag reactions after a card resolves: at most MAX_PROCS_PER_CARD proc
+ * events per card and chains of at most MAX_CHAIN_DEPTH.
+ */
+function triggerReactions(
+  state: GameState,
+  side: PlayerIndex,
+  cardId: CardId,
+  events: GameEvent[],
+  ownAsides: ReadonlySet<string> = new Set(),
+): void {
+  if (state.ruleset !== 'experimental' || state.status !== 'playing') return;
+  const tags = CARDS[cardId].tags ?? [];
+  if (tags.length === 0) return;
+  const target = otherPlayer(side);
+  let budget = MAX_PROCS_PER_CARD;
+  for (const tag of tags) {
+    let chainTag: CardTag | null = tag;
+    let depth = 0;
+    while (chainTag && depth < MAX_CHAIN_DEPTH && budget > 0) {
+      const current: CardTag = chainTag;
+      let proc: { reaction: ReactionDef; mark: MarkInstance } | null = null;
+      for (const reaction of REACTIONS) {
+        if (reaction.trigger !== current) continue;
+        const mark = findMark(state, target, reaction.mark, ownAsides);
+        if (mark) {
+          proc = { reaction, mark };
+          break;
+        }
+      }
+      if (!proc) break;
+      budget -= 1;
+      depth += 1;
+      const amount = proc.mark.consume(side, events);
+      events.push({ type: 'reaction', player: side, reactionId: proc.reaction.id, name: proc.reaction.name, depth, amount });
+      proc.reaction.effect(makeProcContext(state, side, target, amount, events, 0));
+      chainTag = proc.reaction.produces ?? null;
+    }
+  }
+}
+
 /**
  * Statuses lose 1 level per round, starting one full round after they were last raised:
  * applied in round N -> still full in round N+1 -> ticks at the start of round N+2.
@@ -538,11 +946,26 @@ function tickStatusesFor(state: GameState, player: PlayerIndex, events: GameEven
 
 /** Start `player`'s turn: tick poison/asides, refill energy, draw to a full hand. Wards persist until destroyed. */
 function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): void {
-  // The duel round advances whenever seat 0 begins a turn again.
-  if (player === 0) state.turn += 1;
+  // The duel round advances whenever the first seat begins a turn again.
+  if (player === state.firstSeat) state.turn += 1;
   state.active = player;
   events.push({ type: 'turnStart', player, turn: state.turn });
-  if (player === 0) {
+  // Arena Collapse (experimental): after round 15 the arena bites both seats
+  // harder every round, so a defensive stalemate cannot run forever.
+  if (state.ruleset === 'experimental' && player === state.firstSeat && state.turn > ARENA_COLLAPSE_ROUND) {
+    const damage = 2 * (state.turn - ARENA_COLLAPSE_ROUND);
+    for (const seat of [0, 1] as const) {
+      const victim = state.players[seat];
+      const loss = Math.min(damage, victim.hp);
+      victim.hp -= loss;
+      events.push({ type: 'selfDamaged', player: seat, amount: loss, hpAfter: victim.hp, lethal: victim.hp <= 0 });
+    }
+    if (settleDeaths(state, events)) return;
+  }
+  // Fresh proc budget for the new turn.
+  state.procCounts = {};
+  state.listenerTriggers = 0;
+  if (player === state.firstSeat) {
     tickStatusesFor(state, 0, events);
     tickStatusesFor(state, 1, events);
   }
@@ -570,6 +993,8 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   for (let i = 0; i < p.ironSkin; i++) {
     addWard(state, player, 'ironskin', 2, `c${state.nextUid++}`, events, undefined, true);
   }
+  fireListeners(state, 'turnStarted', player, 0, events);
+  if (settleDeaths(state, events)) return;
   const bonus = p.bonusEnergy + curseBonus + wellspringBonus;
   p.energy = p.maxEnergy + bonus;
   p.bonusEnergy = 0;
@@ -578,6 +1003,10 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   }
   p.turnPlays = [];
   p.nextAttackBonus = 0;
+  p.nextAttackVuln = 0;
+  p.overspendCardUid = null;
+  p.overspendHpLost = 0;
+  p.discountCardUid = null;
   drawToHandSize(state, player, events);
 }
 
@@ -604,9 +1033,24 @@ function reducePlaceCard(state: GameState, side: PlayerIndex, cardUid: string, e
   if (!card) return fail('CARD_NOT_IN_HAND', 'That card is not in your hand.');
   const def = CARDS[card.cardId];
   if (!def) return fail('BAD_ACTION', 'Unknown card.');
-  if (def.cost > p.energy) return fail('NOT_ENOUGH_ENERGY', 'Not enough energy.');
+  const discount = classDiscount(def.type, p.classId, p.discountCardUid !== null);
+  const cost = Math.max(0, def.cost - discount);
+  const canOverspend = canAffordByOverspend(p.classId, cost, p.energy, p.overspendCardUid !== null);
+  if (cost > p.energy && !canOverspend) return fail('NOT_ENOUGH_ENERGY', 'Not enough energy.');
   p.hand = p.hand.filter(c => c.uid !== cardUid);
-  p.energy -= def.cost;
+  p.energy -= cost;
+  if (discount > 0) p.discountCardUid = card.uid;
+  if (p.energy < 0) {
+    p.overspendCardUid = card.uid;
+    const loss = Math.min(2, p.hp);
+    p.overspendHpLost = loss;
+    p.hp -= loss;
+    events.push({ type: 'selfDamaged', player: side, amount: loss, hpAfter: p.hp, lethal: p.hp <= 0 });
+    if (p.hp <= 0) {
+      finishMatch(state, otherPlayer(side), 'hp', events);
+      return { ok: true, state, events };
+    }
+  }
   if (def.type === 'instant') {
     // Instant cards resolve immediately; the drawn card is usable this turn.
     resolveCard(state, side, card, events, false);
@@ -627,7 +1071,18 @@ function reduceUnplaceCard(state: GameState, side: PlayerIndex, cardUid: string,
   const def = CARDS[card.cardId];
   if (!def) return fail('BAD_ACTION', 'Unknown card.');
   p.queued = p.queued.filter(c => c.uid !== cardUid);
-  p.energy += def.cost;
+  const discount = p.discountCardUid === card.uid ? classDiscount(def.type, p.classId, false) : 0;
+  p.energy += Math.max(0, def.cost - discount);
+  if (discount > 0) p.discountCardUid = null;
+  if (p.overspendCardUid === card.uid) {
+    p.overspendCardUid = null;
+    const healed = Math.min(p.overspendHpLost, p.maxHp - p.hp);
+    p.overspendHpLost = 0;
+    if (healed > 0) {
+      p.hp += healed;
+      events.push({ type: 'healed', player: side, amount: healed, hpAfter: p.hp });
+    }
+  }
   p.hand.push({ ...card });
   events.push({ type: 'cardUnqueued', player: side, card: { ...card } });
   return { ok: true, state, events };
@@ -704,20 +1159,40 @@ function placeAside(
   sourceCardId?: CardInstance['cardId'],
   child?: boolean,
 ): Aside {
+  // Oracle: every aside she creates ticks one extra round.
+  const totalRounds = rounds + (classDef(state.players[owner].classId)?.asideRoundBonus ?? 0);
   const aside: Aside = {
     uid: cardUid,
     cardId,
     owner,
     kind,
     amount,
-    roundsLeft: rounds,
+    roundsLeft: totalRounds,
     ...(sourceCardId ? { sourceCardId } : {}),
     ...(child ? { child: true } : {}),
   };
   state.players[holder].asides.push({ ...aside });
-  state.players[owner].lastAside = { cardId: sourceCardId ?? cardId, kind, amount, rounds, onTarget: holder !== owner };
+  state.players[owner].lastAside = { cardId: sourceCardId ?? cardId, kind, amount, rounds: totalRounds, onTarget: holder !== owner };
   events.push({ type: 'asidePlaced', player: holder, source: owner, aside: { ...aside } });
   return aside;
+}
+
+/** Totals a resolved card reports back for the log and the effects panel. */
+interface CardOutcome {
+  damage: DamageResult | null;
+  vulnAmount: number;
+  weakAmount: number;
+  ward: Ward | null;
+  wardAmount: number;
+  strengthAmount: number;
+  healed: number;
+  drawn: number;
+  stolen: number;
+  shattered: number;
+  reinforced: number;
+  powerApplied: boolean;
+  aside: { amount: number; rounds: number; onTarget: boolean } | null;
+  playedCardStays: boolean;
 }
 
 function resolveCard(
@@ -740,22 +1215,7 @@ function resolveCard(
   });
 
   const target = otherPlayer(side);
-  const outcome: {
-    damage: DamageResult | null;
-    vulnAmount: number;
-    weakAmount: number;
-    ward: Ward | null;
-    wardAmount: number;
-    strengthAmount: number;
-    healed: number;
-    drawn: number;
-    stolen: number;
-    shattered: number;
-    reinforced: number;
-    powerApplied: boolean;
-    aside: { amount: number; rounds: number; onTarget: boolean } | null;
-    playedCardStays: boolean;
-  } = {
+  const outcome: CardOutcome = {
     damage: null,
     vulnAmount: 0,
     weakAmount: 0,
@@ -775,18 +1235,50 @@ function resolveCard(
   // Focus: the bonus applies to the next attack card resolved this turn.
   const pendingAttackBonus = def.type === 'attack' ? p.nextAttackBonus : 0;
   if (def.type === 'attack') p.nextAttackBonus = 0;
+  const pendingAttackVuln = def.type === 'attack' ? p.nextAttackVuln : 0;
+  if (def.type === 'attack') p.nextAttackVuln = 0;
   let bonusUsed = pendingAttackBonus <= 0;
   let wardCalls = 0;
+  // Marks this card leaves do not react to the card that created them.
+  const ownAsides = new Set<string>();
 
   const ctx: CardContext = {
-    self: side,
-    target,
+    ...coreEffects(state, side, target, events, { outcome, listenerDepth: 0, deferEnergy }),
     get selfHp() { return state.players[side].hp; },
     get targetHp() { return state.players[target].hp; },
     get targetVuln() { return state.players[target].vuln; },
     get targetWeak() { return state.players[target].weak; },
     get selfWardCount() { return state.players[side].wards.length; },
     get selfOldestWardHp() { return state.players[side].wards[0]?.hp ?? 0; },
+    get selfWardTotal() { return state.players[side].wards.reduce((sum, w) => sum + w.hp, 0); },
+    get selfMaxHp() { return state.players[side].maxHp; },
+    get selfStrength() { return state.players[side].strength; },
+    get targetMaxHp() { return state.players[target].maxHp; },
+    get targetWardCount() { return state.players[target].wards.length; },
+    get targetBleed() { return state.players[target].bleed; },
+    get selfBleed() { return state.players[side].bleed; },
+    get targetPoison() {
+      return state.players[target].asides.filter(a => a.kind === 'poisonTarget').reduce((sum, a) => sum + a.amount, 0);
+    },
+    get targetCurse() {
+      return state.players[target].asides.filter(a => a.kind === 'curseTarget').reduce((sum, a) => sum + a.amount, 0);
+    },
+    get targetTags() {
+      const tags = new Set<CardTag>();
+      for (const aside of state.players[target].asides) {
+        for (const tag of CARDS[aside.cardId].tags ?? []) tags.add(tag);
+      }
+      return [...tags];
+    },
+    get targetAsideCount() { return state.players[target].asides.length; },
+    get handCount() { return state.players[side].hand.length; },
+    get handTypes() { return state.players[side].hand.map(c => CARDS[c.cardId].type); },
+    get selfPowerCount() { return state.players[side].powerCards.length; },
+    get selfHandSize() { return state.players[side].handSize; },
+    get selfAsideCount() { return state.players[side].asides.length; },
+    get playedTypesThisTurn() { return state.players[side].turnPlays.map(id => CARDS[id].type); },
+    get queuedCount() { return state.players[side].queued.length; },
+    get cardsPlayedThisTurn() { return state.players[side].turnPlays.length; },
     get targetDealtDamageLastTurn() {
       const enemy = state.players[target];
       return enemy.dealtDamageLastTurn || enemy.dealtDamageThisTurn;
@@ -824,34 +1316,18 @@ function resolveCard(
       outcome.wardAmount += ward.hp;
     },
 
-    applyVulnerable(amount: number): void {
-      const t = state.players[target];
-      t.vuln += amount;
-      t.vulnRound = state.turn;
-      outcome.vulnAmount = amount;
-      events.push({
-        type: 'vulnApplied',
-        source: side,
-        target,
-        amount,
-        vulnAfter: t.vuln,
-        absorbed: outcome.damage ? outcome.damage.absorbed : 0,
-      });
-    },
-
-    applyWeak(amount: number): void {
-      const t = state.players[target];
-      t.weak += amount;
-      t.weakRound = state.turn;
-      outcome.weakAmount = amount;
-      events.push({ type: 'weakApplied', source: side, target, amount, weakAfter: t.weak });
-    },
-
     applyVulnerableToSelf(amount: number): void {
       const s = state.players[side];
       s.vuln += amount;
       s.vulnRound = state.turn;
       events.push({ type: 'vulnApplied', source: side, target: side, amount, vulnAfter: s.vuln, absorbed: 0 });
+    },
+
+    applyWeakToSelf(amount: number): void {
+      const s = state.players[side];
+      s.weak += amount;
+      s.weakRound = state.turn;
+      events.push({ type: 'weakApplied', source: side, target: side, amount, weakAfter: s.weak });
     },
 
     removeVulnerable(): void {
@@ -870,30 +1346,24 @@ function resolveCard(
       if (removed > 0) events.push({ type: 'weakRemoved', player: side, amount: removed });
     },
 
-    gainStrength(amount: number): void {
+    gainMaxHp(amount: number): void {
       const s = state.players[side];
-      s.strength += amount;
-      s.strengthRound = state.turn;
-      outcome.strengthAmount = amount;
-      events.push({ type: 'strengthGained', player: side, amount, strengthAfter: s.strength });
-    },
-
-    healSelf(amount: number): number {
-      const s = state.players[side];
+      s.maxHp += amount;
       const healed = Math.min(amount, s.maxHp - s.hp);
       s.hp += healed;
-      outcome.healed += healed;
       events.push({ type: 'healed', player: side, amount: healed, hpAfter: s.hp });
-      return healed;
+      if (healed > 0) fireListeners(state, 'hpHealed', side, healed, events);
     },
 
-    loseHpSelf(amount: number): DamageResult {
+    gainMaxEnergy(amount: number): void {
       const s = state.players[side];
-      const loss = Math.min(amount, s.hp);
-      s.hp -= loss;
-      const lethal = s.hp <= 0;
-      events.push({ type: 'selfDamaged', player: side, amount: loss, hpAfter: s.hp, lethal });
-      return { amount: loss, absorbed: 0, hpLoss: loss, lethal };
+      s.maxEnergy += amount;
+      s.energy += amount;
+      events.push({ type: 'energyGained', player: side, amount, energyAfter: s.energy });
+    },
+
+    gainHandSize(amount: number): void {
+      state.players[side].handSize += amount;
     },
 
     drawCards(amount: number): number {
@@ -902,48 +1372,52 @@ function resolveCard(
       return drawn.length;
     },
 
-    gainEnergy(amount: number): void {
-      const s = state.players[side];
-      if (deferEnergy) {
-        // Queued cards resolve at end of turn; bank the energy for next turn's start.
-        s.bonusEnergy += amount;
-      } else {
-        s.energy += amount;
-        events.push({ type: 'energyGained', player: side, amount, energyAfter: s.energy });
-      }
-    },
-
     empowerNextAttack(amount: number): void {
       const s = state.players[side];
       s.nextAttackBonus += amount;
       events.push({ type: 'nextAttackBoosted', player: side, amount, total: s.nextAttackBonus });
     },
 
+    empowerNextAttackVuln(amount: number): void {
+      state.players[side].nextAttackVuln += amount;
+    },
+
     reinforceOldestWard(amount: number): number {
-      const s = state.players[side];
-      const ward = s.wards[0];
-      if (!ward || amount <= 0) return 0;
-      const hpBefore = ward.hp;
-      ward.hp += amount;
-      ward.maxHp += amount;
-      outcome.reinforced += amount;
-      events.push({
-        type: 'wardReinforced',
-        player: side,
-        wardUid: ward.uid,
-        cardId: ward.cardId,
-        hpBefore,
-        hpAfter: ward.hp,
-        maxHp: ward.maxHp,
-        amount,
-      });
-      return amount;
+      const added = reinforceWard(state, side, amount, events);
+      outcome.reinforced += added;
+      return added;
     },
 
     shatterOldestWard(): number {
       const hp = shatterWardAt(state, target, 0, side, events);
       outcome.shattered += hp;
       return hp;
+    },
+
+    shatterSelfOldestWard(): number {
+      const hp = shatterWardAt(state, side, 0, side, events);
+      outcome.shattered += hp;
+      return hp;
+    },
+
+    consumeBleed(): number {
+      const t = state.players[target];
+      const stacks = t.bleed;
+      if (stacks <= 0) return 0;
+      const res = dealDamage(state, side, target, stacks, events, { addStrength: false, applyWeak: false });
+      state.players[target].bleed = 0;
+      return res.hpLoss;
+    },
+
+    removeNewestEnemyAside(): void {
+      const t = state.players[target];
+      const aside = t.asides[t.asides.length - 1];
+      if (aside) expireAside(state, target, aside, events);
+    },
+
+    removeBleed(amount: number): void {
+      const s = state.players[side];
+      s.bleed = Math.max(0, s.bleed - amount);
     },
 
     shatterNewestWard(): number {
@@ -1008,7 +1482,7 @@ function resolveCard(
       // aside is a generated child with a fresh uid.
       const isAsideCard = def.type === 'aside';
       if (isAsideCard) outcome.playedCardStays = true;
-      placeAside(
+      const placed = placeAside(
         state,
         target,
         isAsideCard ? card.uid : `c${state.nextUid++}`,
@@ -1021,13 +1495,14 @@ function resolveCard(
         undefined,
         !isAsideCard,
       );
-      outcome.aside = { amount, rounds, onTarget: true };
+      ownAsides.add(placed.uid);
+      outcome.aside = { amount: placed.amount, rounds: placed.roundsLeft, onTarget: true };
     },
 
     leaveAside(amount: number, rounds: number, kind: AsideKind = 'healSelf'): void {
       const isAsideCard = def.type === 'aside';
       if (isAsideCard) outcome.playedCardStays = true;
-      placeAside(
+      const placed = placeAside(
         state,
         side,
         isAsideCard ? card.uid : `c${state.nextUid++}`,
@@ -1040,13 +1515,14 @@ function resolveCard(
         undefined,
         !isAsideCard,
       );
-      outcome.aside = { amount, rounds, onTarget: false };
+      ownAsides.add(placed.uid);
+      outcome.aside = { amount: placed.amount, rounds: placed.roundsLeft, onTarget: false };
     },
 
     leaveAsideOnTarget(amount: number, rounds: number, kind: AsideKind): void {
       const isAsideCard = def.type === 'aside';
       if (isAsideCard) outcome.playedCardStays = true;
-      placeAside(
+      const placed = placeAside(
         state,
         target,
         isAsideCard ? card.uid : `c${state.nextUid++}`,
@@ -1059,7 +1535,8 @@ function resolveCard(
         undefined,
         !isAsideCard,
       );
-      outcome.aside = { amount, rounds, onTarget: true };
+      ownAsides.add(placed.uid);
+      outcome.aside = { amount: placed.amount, rounds: placed.roundsLeft, onTarget: true };
     },
 
     echoLastAside(): boolean {
@@ -1068,7 +1545,7 @@ function resolveCard(
       const holder = last.onTarget ? target : side;
       const sourceCardId = last.cardId ?? asideCardIdForKind(last.kind);
       // Echo always spends itself; the repeated aside is a fresh child copy.
-      placeAside(
+      const placed = placeAside(
         state,
         holder,
         `c${state.nextUid++}`,
@@ -1081,12 +1558,37 @@ function resolveCard(
         sourceCardId,
         true,
       );
-      outcome.aside = { amount: last.amount, rounds: last.rounds, onTarget: last.onTarget };
+      outcome.aside = { amount: placed.amount, rounds: placed.roundsLeft, onTarget: last.onTarget };
       return true;
     },
   };
 
   def.play(ctx);
+
+  // Battle Focus: the charged Vulnerable lands with the attack that consumed it.
+  if (pendingAttackVuln > 0 && state.players[target].hp > 0) {
+    const t = state.players[target];
+    t.vuln += pendingAttackVuln;
+    t.vulnRound = state.turn;
+    events.push({ type: 'vulnApplied', source: side, target, amount: pendingAttackVuln, vulnAfter: t.vuln, absorbed: 0 });
+  }
+
+  if (def.type === 'power') {
+    p.powerCards.push(def.id);
+    outcome.powerApplied = true;
+    // A Power carrying a listener registers it permanently.
+    if (def.listener) p.listeners.push({ uid: `c${state.nextUid++}`, cardId: def.id });
+  }
+  fireListeners(state, 'cardPlayed', side, 1, events, def.type);
+
+  const bleedChance = classDef(p.classId)?.attackBleedChance ?? 0;
+  if (bleedChance > 0 && def.type === 'attack' && state.status === 'playing' && state.players[target].hp > 0) {
+    const dealt = outcome.damage !== null && (outcome.damage.hpLoss > 0 || outcome.damage.absorbed > 0);
+    if (dealt && chance(state, bleedChance)) applyBleed(state, side, target, 1, events);
+  }
+
+  // Tag reactions run after the card's own effect and class riders.
+  triggerReactions(state, side, card.cardId, events, ownAsides);
 
   // Only the played card itself can stay on the table (as its ward or true
   // aside). Generated children and card effects (Pilfer, Mirror Ward, Echo,
@@ -1191,6 +1693,29 @@ export function previewQueueResolution(state: GameState, side: PlayerIndex): { s
   return { state: draft, events };
 }
 
+export interface ReactionForecast {
+  readonly reactionId: string;
+  readonly name: string;
+  readonly amount: number;
+  readonly depth: number;
+}
+
+/**
+ * Reactions a card would trigger right now, in resolution order. Runs the real
+ * reaction chain on a clone (input never mutated): used by the client to show
+ * the combos a selected card would set off.
+ */
+export function predictReactions(state: GameState, side: PlayerIndex, cardId: CardId): ReactionForecast[] {
+  const draft = cloneState(state);
+  const events: GameEvent[] = [];
+  triggerReactions(draft, side, cardId, events);
+  return events.flatMap(ev =>
+    ev.type === 'reaction'
+      ? [{ reactionId: ev.reactionId, name: ev.name, amount: ev.amount, depth: ev.depth }]
+      : [],
+  );
+}
+
 /**
  * Resolve the simultaneous first round: both players have locked in their
  * queues, so reveal and resolve one card at a time, alternating seats starting
@@ -1205,11 +1730,12 @@ function resolveFirstRound(state: GameState, events: GameEvent[]): void {
   state.planning = false;
   state.ready = [false, false];
 
+  const order: readonly [PlayerIndex, PlayerIndex] = state.firstSeat === 0 ? [0, 1] : [1, 0];
   while (
     state.status === 'playing' &&
     (state.players[0].queued.length > 0 || state.players[1].queued.length > 0)
   ) {
-    for (const side of [0, 1] as const) {
+    for (const side of order) {
       if (state.status !== 'playing') break;
       if (state.players[side].queued.length > 0) resolveQueuedCard(state, side, events);
     }
@@ -1227,7 +1753,9 @@ function resolveFirstRound(state: GameState, events: GameEvent[]): void {
     p.dealtDamageThisTurn = false;
   }
 
-  beginTurn(state, 0, events);
+  // The first seat keeps the first normal turn; the seat roll already splits
+  // that advantage evenly across matches.
+  beginTurn(state, state.firstSeat, events);
 }
 
 /** Resolve one normal End Turn on a draft state: queue, hand discard, then the opponent's turn start. */
@@ -1238,6 +1766,17 @@ function resolveEndTurn(state: GameState, side: PlayerIndex, events: GameEvent[]
   resolveQueue(state, side, events);
   if (state.status !== 'playing') return;
   const p = state.players[side];
+  // Bleed bites at the end of the afflicted player's turn, then loses a stack.
+  if (p.bleed > 0) {
+    const loss = Math.min(p.bleed, p.hp);
+    p.hp -= loss;
+    p.bleed -= 1;
+    events.push({ type: 'bleedTicked', player: side, amount: loss, hpAfter: p.hp, lethal: p.hp <= 0 });
+    if (p.hp <= 0) {
+      finishMatch(state, otherPlayer(side), 'hp', events);
+      return;
+    }
+  }
   const toDiscard = p.hand.filter(c => preResolutionHandUids.has(c.uid));
   const kept = p.hand.filter(c => !preResolutionHandUids.has(c.uid));
   p.discard.push(...toDiscard.map(c => ({ ...c })));

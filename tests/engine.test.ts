@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { CARDS, DECK_SIZE, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
+import { CARDS, CARD_IDS, CLASSIC_CARD_IDS, DECK_SIZE, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
 import { applyAction, createMatch, otherPlayer } from '../shared/engine';
+import { nextRandom } from '../shared/rng';
 import { queuedAsideEffect, queuedAsideHolderSeat, redactEventsFor, toSnapshot } from '../shared/view';
 import type {
   ActionResult,
   CardId,
   CardInstance,
+  ClassId,
   GameEvent,
   GameState,
   PlayerIndex,
   PlayerState,
+  RulesetId,
   Ward,
 } from '../shared/types';
 
@@ -43,11 +46,13 @@ interface CraftOptions {
   p1Vuln?: number;
   p0Wards?: number[];
   p1Wards?: number[];
+  classes?: [ClassId | null, ClassId | null];
+  ruleset?: RulesetId;
 }
 
 /** Hand-craft a state on top of a real match for focused rules tests. */
 function craft(opts: CraftOptions = {}): GameState {
-  const s = createMatch({ seed: 7, names: ['Aeloria', 'Malakor'] });
+  const s = createMatch({ seed: 7, names: ['Aeloria', 'Malakor'], classes: opts.classes, ruleset: opts.ruleset });
   s.active = opts.active ?? 0;
   const cards = (ids: CardId[] = []): CardInstance[] =>
     ids.map(cardId => ({ uid: `h${craftCounter++}`, cardId }));
@@ -852,12 +857,12 @@ describe('seed search helper sanity', () => {
 });
 
 describe('expanded card pool: new mechanics', () => {
-  it('deck has all 63 unique cards plus duplicate attacks and defensive cards', () => {
-    expect(Object.keys(CARDS)).toHaveLength(63);
+  it('deck has every unique card plus duplicate attacks and defensive cards', () => {
+    const unique = CLASSIC_CARD_IDS.length;
     const s = createMatch({ seed: 42, names: ['A', 'B'] });
     const all = [...s.players[0].hand, ...s.players[0].draw].map(c => c.cardId);
     expect(all).toHaveLength(DECK_SIZE);
-    expect(new Set(all).size).toBe(63);
+    expect(new Set(all).size).toBe(unique);
     // Duplicated attack/ward cards make them more likely than single-copy asides.
     const count = (id: CardId) => all.filter(c => c === id).length;
     expect(count('strike')).toBe(3);
@@ -1467,5 +1472,303 @@ describe('Echo targets the opponent for poison (regression)', () => {
     const last = { kind: 'poisonTarget' as const, amount: 2, rounds: 2, onTarget: true };
     expect(queuedAsideEffect([{ cardId: 'echo' as const }], 0, last)).toEqual(last);
     expect(queuedAsideHolderSeat([{ cardId: 'echo' as const }], 0, 0, last)).toBe(1);
+  });
+});
+
+describe('classes', () => {
+  it('applies HP modifiers on top of the mode base', () => {
+    const duel = createMatch({ seed: 1, names: ['A', 'B'], classes: ['warden', 'assassin'] });
+    expect(duel.players.map(p => p.maxHp)).toEqual([MAX_HP + 6, MAX_HP - 6]);
+    const quick = createMatch({ seed: 1, names: ['A', 'B'], mode: 'quicks', classes: ['warden', 'assassin'] });
+    expect(quick.players.map(p => p.maxHp)).toEqual([86, 74]);
+  });
+
+  it('applies the experimental HP offset', () => {
+    const classic = createMatch({ seed: 1, names: ['A', 'B'], classes: ['warden', 'assassin'] });
+    expect(classic.players.map(p => p.maxHp)).toEqual([MAX_HP + 6, MAX_HP - 6]);
+
+    const experimental = createMatch({ seed: 1, names: ['A', 'B'], ruleset: 'experimental', classes: ['warden', 'assassin'] });
+    expect(experimental.players.map(p => p.maxHp)).toEqual([MAX_HP - 4, MAX_HP - 16]);
+    expect(experimental.players.map(p => p.hand.length)).toEqual([HAND_SIZE, HAND_SIZE]);
+  });
+
+  it('rolls the first seat for experimental matches only', () => {
+    const seats = new Set(
+      Array.from({ length: 16 }, (_, i) => createMatch({ seed: i + 1, names: ['A', 'B'], ruleset: 'experimental' }).firstSeat),
+    );
+    expect(seats).toEqual(new Set([0, 1]));
+    expect(createMatch({ seed: 5, names: ['A', 'B'] }).firstSeat).toBe(0);
+  });
+
+  it('collapses the arena after the experimental round cap', () => {
+    const s = craft({ ruleset: 'experimental', active: 1, p0Hp: 50, p1Hp: 50 });
+    s.firstSeat = 0;
+    s.turn = 15;
+    expect(endTurn(s, 1).state.players.map(p => p.hp)).toEqual([48, 48]);
+
+    const classic = craft({ active: 1, p0Hp: 50, p1Hp: 50 });
+    classic.turn = 15;
+    expect(endTurn(classic, 1).state.players.map(p => p.hp)).toEqual([50, 50]);
+  });
+
+  it('keeps a classless match on the baseline', () => {
+    const s = createMatch({ seed: 1, names: ['A', 'B'] });
+    expect(s.players.map(p => p.handSize)).toEqual([HAND_SIZE, HAND_SIZE]);
+    expect(s.players[0]!.wards).toEqual([]);
+    expect(s.players[0]!.classId).toBeNull();
+  });
+
+  it('Warden starts with a 5 Block ward and adds +1 to every ward', () => {
+    const s = createMatch({ seed: 1, names: ['A', 'B'], classes: ['warden', 'duelist'] });
+    expect(s.players[0]!.wards).toHaveLength(1);
+    expect(s.players[0]!.wards[0]!.hp).toBe(5);
+
+    let c = craft({ classes: ['warden', null], p0: ['defend'] });
+    const defend = c.players[0]!.hand[0]!;
+    c = place(c, 0, defend).state;
+    const out = endTurn(c, 0);
+    expect(out.state.players[0]!.wards[0]!.hp).toBe(6);
+  });
+
+  it('Duelist draws one extra card', () => {
+    const s = createMatch({ seed: 1, names: ['A', 'B'], classes: ['duelist', 'duelist'] });
+    expect(s.players.map(p => p.hand.length)).toEqual([HAND_SIZE + 1, HAND_SIZE + 1]);
+  });
+
+  it('Berserker may overspend one Energy for 2 HP, and unplacing refunds both', () => {
+    const s = craft({ classes: ['berserker', null], p0: ['strike'], p0Energy: 0 });
+    const strike = s.players[0]!.hand[0]!;
+    const placed = place(s, 0, strike);
+    expect(placed.state.players[0]!.energy).toBe(-1);
+    expect(placed.state.players[0]!.hp).toBe(MAX_HP + 5 - 2);
+    expect(placed.events.some(e => e.type === 'selfDamaged')).toBe(true);
+    const un = must(applyAction(placed.state, { type: 'unplaceCard', side: 0, cardUid: strike.uid }));
+    expect(un.state.players[0]!.energy).toBe(0);
+    expect(un.state.players[0]!.hp).toBe(MAX_HP + 5);
+  });
+
+  it('Berserker cannot overspend more than one Energy or twice in a turn', () => {
+    const one = craft({ classes: ['berserker', null], p0: ['barrage'], p0Energy: 0 });
+    expectErr(applyAction(one, { type: 'placeCard', side: 0, cardUid: one.players[0]!.hand[0]!.uid }), 'NOT_ENOUGH_ENERGY');
+
+    let twice = craft({ classes: ['berserker', null], p0: ['strike', 'strike'], p0Energy: 0 });
+    const [a, b] = twice.players[0]!.hand;
+    twice = place(twice, 0, a!).state;
+    expectErr(applyAction(twice, { type: 'placeCard', side: 0, cardUid: b!.uid }), 'NOT_ENOUGH_ENERGY');
+  });
+
+  it('Arcanist gets one Power discount per turn', () => {
+    const s = craft({ classes: ['arcanist', null], p0: ['sharpen', 'sharpen'], p0Energy: 0 });
+    const [a, b] = s.players[0]!.hand;
+    const placed = place(s, 0, a!);
+    expect(placed.state.players[0]!.energy).toBe(0);
+    expectErr(applyAction(placed.state, { type: 'placeCard', side: 0, cardUid: b!.uid }), 'NOT_ENOUGH_ENERGY');
+  });
+
+  it('Oracle asides tick one extra round', () => {
+    const s = craft({ classes: ['oracle', null], p0: ['venom'] });
+    const venom = s.players[0]!.hand[0]!;
+    const out = playAndResolve(s, 0, venom);
+    const placed = out.events.find(e => e.type === 'asidePlaced');
+    expect(placed && placed.type === 'asidePlaced' ? placed.aside.roundsLeft : -1).toBe(3);
+  });
+
+  it('Assassin bleed procs on a seeded attack and bites at end of turn', () => {
+    let s = craft({ classes: ['assassin', null], p0: ['strike'] });
+    let st = s.rngState;
+    while (nextRandom(st).value >= 0.2) st = nextRandom(st).state;
+    s.rngState = st;
+    const strike = s.players[0]!.hand[0]!;
+    const out = playAndResolve(s, 0, strike);
+    expect(out.state.players[1]!.bleed).toBe(1);
+    const after = endTurn(out.state, 1);
+    expect(after.state.players[1]!.bleed).toBe(0);
+    expect(after.state.players[1]!.hp).toBe(MAX_HP - 6 - 1);
+  });
+});
+
+describe('card pool smoke tests', () => {
+  it('every card resolves cleanly from a baseline board', () => {
+    for (const id of CARD_IDS) {
+      const s = craft({ p0: [id], p0Energy: 9 });
+      const card = s.players[0]!.hand[0]!;
+      const out = playAndResolve(s, 0, card);
+      assertInvariants(out.state);
+    }
+  });
+
+  it('attack scaling reads the new context values', () => {
+    const edge = craft({ p0: ['serratededge'] });
+    expect(playAndResolve(edge, 0, edge.players[0]!.hand[0]!).state.players[1]!.bleed).toBe(1);
+
+    const open = craft({ p0: ['hexbolt'] });
+    expect(playAndResolve(open, 0, open.players[0]!.hand[0]!).state.players[1]!.hp).toBe(MAX_HP - 6);
+
+    const warded = craft({ p0: ['hexbolt'], p1Wards: [5] });
+    const wardedOut = playAndResolve(warded, 0, warded.players[0]!.hand[0]!);
+    expect(wardedOut.state.players[1]!.hp).toBe(MAX_HP);
+    expect(wardedOut.state.players[1]!.wards[0]!.hp).toBe(2);
+
+    const low = craft({ p0: ['assassinsverdict'], p1Hp: 40 });
+    expect(playAndResolve(low, 0, low.players[0]!.hand[0]!).state.players[1]!.hp).toBe(24);
+
+    const momentum = craft({ p0: ['strike', 'momentum'] });
+    let cur = momentum;
+    for (const card of [...cur.players[0]!.hand]) cur = place(cur, 0, card).state;
+    expect(endTurn(cur, 0).state.players[1]!.hp).toBe(MAX_HP - 6 - 3);
+  });
+
+  it('battle focus charges the next attack with Vulnerable', () => {
+    const s = craft({ p0: ['battlefocus', 'strike'], ruleset: 'experimental' });
+    const focus = s.players[0]!.hand.find(c => c.cardId === 'battlefocus')!;
+    const strike = s.players[0]!.hand.find(c => c.cardId === 'strike')!;
+    let cur = place(s, 0, focus).state;
+    cur = place(cur, 0, strike).state;
+    expect(endTurn(cur, 0).state.players[1]!.vuln).toBe(1);
+  });
+
+  it('keeps every classic card definition frozen', () => {
+    const frozen = CLASSIC_CARD_IDS
+      .map(id => {
+        const def = CARDS[id];
+        const listener = def.listener ? [def.listener.on, def.listener.chance ?? '', String(def.listener.effect)].join(',') : '';
+        return [id, def.name, def.cost, def.type, def.text, (def.tags ?? []).join(','), listener, String(def.play)].join('|');
+      })
+      .join('\n');
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < frozen.length; i++) {
+      hash ^= frozen.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    expect(hash).toBe(3192374575);
+  });
+
+  it('poison payoffs see poison already on the enemy', () => {
+    const s = craft({ p0: ['venom', 'drainingslash'], p0Energy: 4 });
+    const venom = s.players[0]!.hand.find(c => c.cardId === 'venom')!;
+    const slash = s.players[0]!.hand.find(c => c.cardId === 'drainingslash')!;
+    let cur = place(s, 0, venom).state;
+    cur = place(cur, 0, slash).state;
+    const out = endTurn(cur, 0);
+    // Energy from a resolved queued card is banked for the next turn.
+    expect(out.state.players[0]!.bonusEnergy).toBe(1);
+  });
+});
+
+describe('procs', () => {
+  const reactionIds = (events: GameEvent[]): string[] =>
+    events.map(e => (e.type === 'reaction' ? e.reactionId : '')).filter(Boolean);
+
+  it('never fires reactions in a classic match', () => {
+    const s = craft({ p0: ['venom', 'firearrow'] });
+    const venom = s.players[0]!.hand.find(c => c.cardId === 'venom')!;
+    const arrow = s.players[0]!.hand.find(c => c.cardId === 'firearrow')!;
+    let cur = place(s, 0, venom).state;
+    cur = place(cur, 0, arrow).state;
+    const out = endTurn(cur, 0);
+    expect(out.events.some(e => e.type === 'reaction')).toBe(false);
+  });
+
+  it('fires a tag reaction: Fire Arrow ignites Venom', () => {
+    const s = craft({ p0: ['venom', 'firearrow'], ruleset: 'experimental' });
+    const venom = s.players[0]!.hand.find(c => c.cardId === 'venom')!;
+    const arrow = s.players[0]!.hand.find(c => c.cardId === 'firearrow')!;
+    let cur = place(s, 0, venom).state;
+    cur = place(cur, 0, arrow).state;
+    const out = endTurn(cur, 0);
+    expect(reactionIds(out.events)).toEqual(['explosion']);
+    expect(out.events.find(e => e.type === 'reaction')).toMatchObject({ depth: 1, amount: 2 });
+    expect(out.state.players[1]!.hp).toBe(out.state.players[1]!.maxHp - 4 - 7);
+  });
+
+  it('chains at most two reactions per card', () => {
+    const s = craft({ p0: ['venom', 'firearrow'], ruleset: 'experimental' });
+    // A pre-existing frost mark so Explosion's fire can chain into Melt.
+    s.players[1]!.asides = [
+      { uid: 'frost1', cardId: 'lingeringfog', owner: 0, kind: 'weakHolder', amount: 1, roundsLeft: 3 },
+    ];
+    let cur = s;
+    for (const id of ['venom', 'firearrow'] as const) {
+      const card = cur.players[0]!.hand.find(c => c.cardId === id)!;
+      cur = place(cur, 0, card).state;
+    }
+    const out = endTurn(cur, 0);
+    expect(reactionIds(out.events)).toEqual(['explosion', 'melt']);
+    expect(out.state.players[1]!.vuln).toBe(2);
+  });
+
+  it('does not let a card react to the mark it just left', () => {
+    const s = craft({ p0: ['ignite'], ruleset: 'experimental' });
+    const ignite = s.players[0]!.hand.find(c => c.cardId === 'ignite')!;
+    const out = endTurn(place(s, 0, ignite).state, 0);
+    expect(reactionIds(out.events)).not.toContain('combust');
+    expect(out.state.players[1]!.asides.some(a => a.kind === 'mark')).toBe(true);
+  });
+
+  it('still combusts a fire mark left by an earlier card', () => {
+    const s = craft({ p0: ['ignite', 'firearrow'], ruleset: 'experimental' });
+    const ignite = s.players[0]!.hand.find(c => c.cardId === 'ignite')!;
+    const arrow = s.players[0]!.hand.find(c => c.cardId === 'firearrow')!;
+    let cur = place(s, 0, ignite).state;
+    cur = place(cur, 0, arrow).state;
+    const out = endTurn(cur, 0);
+    expect(reactionIds(out.events)).toContain('combust');
+  });
+
+  it('permanent listeners trigger on their event', () => {
+    const s = craft({ p0: ['vampiric', 'strike'], p0Hp: 80, ruleset: 'experimental' });
+    const power = s.players[0]!.hand.find(c => c.cardId === 'vampiric')!;
+    const strike = s.players[0]!.hand.find(c => c.cardId === 'strike')!;
+    let cur = place(s, 0, power).state;
+    cur = place(cur, 0, strike).state;
+    const out = endTurn(cur, 0);
+    expect(out.events.some(e => e.type === 'listenerTriggered')).toBe(true);
+    expect(out.state.players[0]!.hp).toBe(81);
+  });
+
+  it('mark asides feed reactions', () => {
+    const s = craft({ p0: ['ignite', 'firearrow'], ruleset: 'experimental' });
+    let cur = place(s, 0, s.players[0]!.hand.find(c => c.cardId === 'ignite')!).state;
+    cur = place(cur, 0, cur.players[0]!.hand.find(c => c.cardId === 'firearrow')!).state;
+    expect(reactionIds(endTurn(cur, 0).events)).toEqual(['combust']);
+  });
+
+  it('listener asides fire while they last', () => {
+    const s = craft({ p0: ['bloodlust', 'mend'], p0Hp: 80, ruleset: 'experimental' });
+    let cur = place(s, 0, s.players[0]!.hand.find(c => c.cardId === 'bloodlust')!).state;
+    cur = place(cur, 0, cur.players[0]!.hand.find(c => c.cardId === 'mend')!).state;
+    const out = endTurn(cur, 0);
+    expect(out.events.some(e => e.type === 'listenerTriggered')).toBe(true);
+    expect(out.state.players[0]!.hp).toBe(85);
+  });
+
+  it('turn-start and card-played listeners fire under the experimental ruleset', () => {
+    let s = craft({ p0: ['packleader', 'strike'], p0Hp: 80, ruleset: 'experimental' });
+    for (const id of ['packleader', 'strike'] as const) {
+      s = place(s, 0, s.players[0]!.hand.find(c => c.cardId === id)!).state;
+    }
+    s = endTurn(s, 0).state;
+    expect(s.players[0]!.strength).toBe(1);
+
+    let r = craft({ p0: ['regeneration'], p0Hp: 80, ruleset: 'experimental' });
+    r = place(r, 0, r.players[0]!.hand[0]!).state;
+    r = endTurn(r, 0).state;
+    r = endTurn(r, 1).state;
+    expect(r.players[0]!.hp).toBe(83);
+  });
+
+  it('chance listeners roll on the seeded RNG', () => {
+    const s = craft({ p0: ['wardsong', 'tonic'], p0Hp: 80, ruleset: 'experimental' });
+    let st = s.rngState;
+    while (nextRandom(st).value >= 0.5) st = nextRandom(st).state;
+    s.rngState = st;
+    const power = s.players[0]!.hand.find(c => c.cardId === 'wardsong')!;
+    const tonic = s.players[0]!.hand.find(c => c.cardId === 'tonic')!;
+    let cur = place(s, 0, power).state;
+    cur = place(cur, 0, tonic).state;
+    const out = endTurn(cur, 0);
+    expect(out.events.some(e => e.type === 'listenerTriggered')).toBe(true);
+    expect(out.state.players[0]!.wards).toHaveLength(1);
+    expect(out.state.players[0]!.wards[0]!.hp).toBe(1);
   });
 });

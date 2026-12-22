@@ -4,8 +4,7 @@ import { TYPE_PALETTE } from './cardArt';
 
 /** Stage coordinates and timing constants ported from the Arena prototype. */
 
-export const STAGE_W = 1600;
-export const STAGE_H = 900;
+const STAGE_W = 1600;
 export const WARD_W = 104;
 export const FIELD_W = 130;
 export const WARD_GAP = 8;
@@ -41,13 +40,6 @@ export interface CardSource {
   rot: number;
 }
 
-export interface StageLayers {
-  stage: HTMLElement;
-  fx: HTMLElement;
-  fly: HTMLElement;
-  flash: HTMLElement;
-}
-
 export const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
 export function reducedMotion(): boolean {
@@ -62,7 +54,7 @@ export function crackOpacity(hp: number, maxHp: number): number {
   return 0.45 + 0.55 * (1 - hp / maxHp);
 }
 
-export function scaleNow(stage: HTMLElement): number {
+function scaleNow(stage: HTMLElement): number {
   return stage.getBoundingClientRect().width / STAGE_W;
 }
 
@@ -152,7 +144,7 @@ const SHARD_SHAPES = [
   'polygon(50% 0,100% 100%,0 80%)',
 ];
 
-export function spawnShards(
+function spawnShards(
   fx: HTMLElement,
   pos: Point,
   type: CardType,
@@ -359,18 +351,6 @@ export function shatterCard(
   anim.finished.then(() => el.remove()).catch(() => {});
 }
 
-export function celebrateWard(fx: HTMLElement, el: Element, center: Point): void {
-  spawnRing(fx, center, { color: '#8fc6ff', from: 0.55, to: 1.35, size: 160, duration: 380, border: 3 });
-  el.animate(
-    [
-      { filter: 'brightness(1.9) drop-shadow(0 0 20px rgba(120,190,255,.9))' },
-      { filter: 'brightness(1.15) drop-shadow(0 0 10px rgba(120,190,255,.5))', offset: 0.5 },
-      { filter: 'brightness(1) drop-shadow(0 0 0 rgba(120,190,255,0))' },
-    ],
-    { duration: 420, easing: 'ease-out' },
-  );
-}
-
 export function denyCard(el: HTMLElement | null, manaEl: Element | null): void {
   shake(el, 6, 280);
   manaEl?.animate(
@@ -409,7 +389,7 @@ export function createBackClone(fly: HTMLElement, destW: number, target: Point):
 }
 
 export const QUEUE_W = 104;
-export const QUEUE_GAP = 10;
+const QUEUE_GAP = 10;
 export const ASIDE_W = 104;
 export const ASIDE_STEP = 56;
 /** Mat-plane homographies (card rect 104x146 -> quad inside the mat's gold border). */

@@ -17,7 +17,7 @@ export interface BotProfile {
   email: string;
 }
 
-export const BOT_PROFILES: Record<BotDifficulty, BotProfile> = {
+const BOT_PROFILES: Record<BotDifficulty, BotProfile> = {
   hard: { userId: BOT_USER_ID, name: BOT_NAME, email: 'bot@cardlash.invalid' },
   easy: { userId: BOT_EASY_USER_ID, name: BOT_EASY_NAME, email: 'bot-easy@cardlash.invalid' },
 };

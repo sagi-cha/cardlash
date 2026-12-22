@@ -30,9 +30,9 @@ function Terms({ config }: { config: LegalConfig }) {
     <>
       <h3>1. About these terms</h3>
       <p>
-        These Terms of Service govern your use of {entity}, a browser-based 1v1 card game. By creating an account,
-        joining the matchmaking queue or playing a duel, you agree to these terms. If you do not agree, do not use the
-        service.
+        These Terms of Service govern your use of {entity}, a browser-based 1v1 card game. You need an account to play
+        any match, including private room-code duels. By creating an account, joining the matchmaking queue or playing a
+        match, you agree to these terms. If you do not agree, do not use the service.
       </p>
 
       <h3>2. Eligibility</h3>
@@ -131,14 +131,14 @@ function Privacy({ config }: { config: LegalConfig }) {
       <ul>
         <li><b>Account data:</b> display name, email address and a hashed password.</li>
         <li><b>Session data:</b> session token, expiry time, IP address and browser user agent.</li>
-        <li><b>Rate-limit data:</b> your IP address and recent request counts, used to keep the service available and prevent abuse. These entries are short-lived and stale ones are pruned within 24 hours.</li>
-        <li><b>Game data:</b> games played, wins, damage dealt and damage blocked.</li>
-        <li><b>Anonymous gameplay analytics:</b> information about each match — game mode, app version, start and end time, duration, rounds, how the match ended, the winner's seat, cards played, energy spent, damage, wards, status effects, draft offers and picks, and a random match identifier. This data contains no account ID, display name, email address or IP address, so it cannot be linked back to you.</li>
+        <li><b>Rate-limit data:</b> your IP address and recent request counts, used to keep the service available and prevent abuse. These entries are short-lived and stale ones are pruned at server startup.</li>
+        <li><b>Game data:</b> games played, wins, damage dealt and damage blocked, recorded per game mode, ruleset and class; your saved class; the opening-seat record for each account pairing you played; and admin status where applicable.</li>
+        <li><b>Anonymous gameplay analytics:</b> information about each match — game mode, ruleset, app version, start and end time, duration, rounds, how the match ended, the winner's seat, each seat's type (human or bot), class and deck list, cards played, energy spent, damage, wards, status effects, draft offers and picks, a per-match event timeline, and a random match identifier. This data contains no account ID, display name, email address or IP address, and Cardlash does not link it to you.</li>
         <li><b>Profile picture:</b> the image you upload, stored as a compressed WebP file.</li>
         <li><b>Survey data:</b> optional 0–10 ratings and freehand answers you choose to submit.</li>
         <li><b>Card idea data:</b> optional name, type, cost and description, the required functionality text and an optional drawn icon you submit, plus the up/down votes you cast on ideas. Submitted ideas and icons are shown publicly in the community gallery, but your account name is not shown with them.</li>
         <li><b>Bug report data:</b> the description text you submit when reporting a bug, its status and timestamps. Bug reports are visible to admins and are not shown publicly.</li>
-        <li><b>Technical data:</b> standard server logs needed to operate and secure the service.</li>
+        <li><b>Technical data:</b> standard server logs needed to operate and secure the service. Cardlash keeps no access logs of its own; standard logs, if any, are the hosting provider's.</li>
       </ul>
       <p>
         Your email address is used to sign in and identify your account. It is not displayed to other
@@ -160,8 +160,8 @@ function Privacy({ config }: { config: LegalConfig }) {
       <h3>4. Cookies and local storage</h3>
       <p>
         We use a strictly necessary session cookie to keep you signed in, plus a small amount of browser storage for
-        your guest name, match reconnect token and cookie choice. We do not use analytics, advertising or third-party
-        tracking cookies. See the Cookie Policy for details.
+        your match reconnect token, colour theme, last selected class, match log preference and cookie choice. We do
+        not use analytics, advertising or third-party tracking cookies. See the Cookie Policy for details.
       </p>
 
       <h3>5. Sharing</h3>
@@ -175,8 +175,10 @@ function Privacy({ config }: { config: LegalConfig }) {
       <p>
         Account data, stats, profile pictures, survey responses, card ideas, votes and bug reports are kept until you
         delete your account. Session records expire after 7 days, verification records expire with their one-time
-        links, and rate-limit entries are pruned within 24 hours. When you delete your account, we remove your account,
-        sessions, stats, profile picture, survey response, card ideas, votes and bug reports from the live database.
+        links, and rate-limit entries are pruned at server startup once they are older than 24 hours; stale rate-limit
+        and verification rows are not deleted continuously. When you delete your account, we remove your account,
+        sign-in credentials, sessions, stats per mode, ruleset and class, per-class stats, saved class, opening-seat
+        history, admin flag, profile picture, survey response, card ideas, votes and bug reports from the live database.
       </p>
       <p>
         Anonymous gameplay analytics are kept indefinitely so balance and design decisions stay reproducible over time.
@@ -195,9 +197,11 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li>complain to your local data protection supervisory authority.</li>
       </ul>
       <p>
-        Anonymous gameplay analytics cannot be linked back to an individual player (GDPR Art. 4(1) and Recital 26),
-        so they are not included in your data export and are not erased when you delete your account. Your account-based
-        game data (games played, wins, damage dealt and blocked) is included in the export and deleted with your account.
+        Cardlash does not link anonymous gameplay analytics to you, so they are not included in your data export and
+        are not erased when you delete your account. Your account-based game data (games played, wins, damage dealt and
+        blocked per mode, ruleset and class), per-class stats, saved class and an opening-seat summary (pairings count
+        and how often you opened) are included in the export and deleted with your account, together with your sign-in
+        credentials and admin flag.
       </p>
       <p>
         You can exercise access, portability and erasure directly in the Settings tab with “Download my data” and
@@ -246,23 +250,26 @@ function Cookies({ config }: { config: LegalConfig }) {
       </p>
       <p>
         Gameplay statistics are recorded on the server as matches are played. They use no cookies, browser storage,
-        pixels or third-party scripts, contain no account identifier or IP address, and are not linked to your
-        browser or device.
+        pixels or third-party scripts, contain no account identifier or IP address, and Cardlash does not link them
+        to you.
       </p>
 
       <h3>2. Essential cookies</h3>
       <ul>
         <li>
           <b>better-auth.session_token</b> (or <b>__Secure-better-auth.session_token</b> over HTTPS): keeps you signed
-          in. HttpOnly, SameSite=Lax, Secure over HTTPS, expires after 7 days. Strictly necessary.
+          in. HttpOnly, SameSite=Lax, Secure over HTTPS, lasts 7 days from the last refresh (refreshed at most once a
+          day while in use). Strictly necessary.
         </li>
       </ul>
 
       <h3>3. Browser storage</h3>
       <ul>
-        <li><b>localStorage “cardlash.name”</b>: remembers the name you typed for guest play.</li>
+        <li><b>localStorage “cardlash.theme”</b>: your chosen colour theme.</li>
+        <li><b>localStorage “cardlash.class”</b>: your last selected class; it is also saved to your account when you are signed in.</li>
         <li><b>localStorage “cardlash.cookieConsent”</b>: remembers that you acknowledged this notice.</li>
         <li><b>sessionStorage “cardlash.session”</b>: lets you reconnect to a duel after a page reload; cleared when the tab closes.</li>
+        <li><b>sessionStorage “cardlash.logHidden”</b>: whether the match log is collapsed; cleared when the tab closes.</li>
       </ul>
 
       <h3>4. Consent</h3>
@@ -275,7 +282,7 @@ function Cookies({ config }: { config: LegalConfig }) {
       <h3>5. Managing cookies</h3>
       <p>
         You can delete or block cookies and site data in your browser settings. Blocking the session cookie will prevent
-        you from signing in, and clearing storage may sign you out or lose your guest name.
+        you from signing in, and clearing storage may sign you out or reset your saved theme, class and log preferences.
       </p>
 
       <h3>6. Contact</h3>

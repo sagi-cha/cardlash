@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ROOM_CODE_LENGTH } from '../shared/cards';
 import type { LegalConfig } from '../shared/legal';
 import type { BotDifficulty, ClientMessage, DraftView, QueueCounts, ServerMessage } from '../shared/protocol';
-import type { GameEvent, GameMode, GameSnapshot } from '../shared/types';
+import { isClassId } from '../shared/classes';
+import type { ClassId, GameEvent, GameMode, GameSnapshot } from '../shared/types';
 import { createArenaDom, type ArenaDom } from './arenaDom';
 import { authClient } from './auth';
 import { BugReportLauncher } from './BugReport';
@@ -13,12 +14,13 @@ import { Draft } from './Draft';
 
 import { SvgDefs } from './cards';
 import { playAdopted, playEvents } from './effects';
-import { Home, type SessionUser } from './Home';
+import { Home } from './Home';
+import type { SessionUser } from './me';
 import { LegalPage, type LegalPageId } from './Legal';
 import { WaitingRoom } from './Lobby';
 import { Match } from './Match';
 import { GameSocket, type ConnectionStatus } from './net';
-import { clearSession, loadName, loadSession, saveName, saveSession, type StoredSession } from './storage';
+import { clearSession, loadClass, loadSession, saveClass, saveSession, type StoredSession } from './storage';
 import { SurveyModal } from './SurveyModal';
 
 const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0 };
@@ -56,7 +58,7 @@ export function App() {
   const authUserId = user?.id ?? null;
 
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
-  const [name, setNameState] = useState<string>(() => loadName());
+  const [classId, setClassId] = useState<ClassId>(() => loadClass());
   const [code, setCode] = useState<string>(() => initialRoomCode());
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<StoredSession | null>(() => loadSession());
@@ -81,7 +83,7 @@ export function App() {
 
   const domRef = useRef<ArenaDom>(createArenaDom());
   const socketRef = useRef<GameSocket | null>(null);
-  const nameRef = useRef(name);
+  const classRef = useRef<ClassId>(classId);
   const userRef = useRef<SessionUser | null>(user);
   const sessionRef = useRef<StoredSession | null>(session);
   const snapshotRef = useRef<GameSnapshot | null>(null);
@@ -94,6 +96,24 @@ export function App() {
   const handleMessageRef = useRef<(msg: ServerMessage) => void>(() => undefined);
 
   userRef.current = user;
+  classRef.current = classId;
+
+  // The account's saved class wins over this browser's stored one on sign-in.
+  useEffect(() => {
+    if (!authUserId) return;
+    let cancelled = false;
+    void fetch('/api/me')
+      .then(res => (res.ok ? res.json() : null))
+      .then((data: { activeClass?: unknown } | null) => {
+        if (cancelled || !isClassId(data?.activeClass)) return;
+        setClassId(data.activeClass);
+        saveClass(data.activeClass);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [authUserId]);
 
   const setBusyBoth = (value: boolean) => {
     busyRef.current = value;
@@ -143,7 +163,6 @@ export function App() {
           code: msg.code,
           you: msg.you,
           token: msg.token,
-          name: msg.name,
         };
         sessionRef.current = stored;
         saveSession(stored);
@@ -213,9 +232,9 @@ export function App() {
           sessionRef.current = stored;
           setSession(stored);
           setWaitingCode(stored.code);
-          socketRef.current?.send({ type: 'joinRoom', code: stored.code, name: stored.name, token: stored.token });
+          socketRef.current?.send({ type: 'joinRoom', code: stored.code, token: stored.token, classId: classRef.current });
         } else if (queuedModeRef.current) {
-          socketRef.current?.send({ type: 'queueJoin', mode: queuedModeRef.current });
+          socketRef.current?.send({ type: 'queueJoin', mode: queuedModeRef.current, classId: classRef.current });
         }
       },
       onStatus: setStatus,
@@ -278,36 +297,39 @@ export function App() {
     return ok;
   };
 
-  const setName = (value: string) => {
-    nameRef.current = value;
-    setNameState(value);
+  const handleClassChange = (value: ClassId) => {
+    setClassId(value);
+    saveClass(value);
+    if (userRef.current) {
+      void fetch('/api/profile/class', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ classId: value }),
+      }).catch(() => undefined);
+    }
   };
 
   const handleCreate = () => {
-    const trimmed = name.trim();
-    if (!userRef.current && !trimmed) {
-      setError('Enter a name before creating a duel.');
+    if (!userRef.current) {
+      setError('Sign in to create a duel.');
       return;
     }
-    if (trimmed) saveName(trimmed);
     setError(null);
-    send({ type: 'createRoom', name: trimmed || userRef.current?.name || '' });
+    send({ type: 'createRoom', classId: classRef.current });
   };
 
   const handleJoin = () => {
-    const trimmed = name.trim();
     const normalized = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, ROOM_CODE_LENGTH);
-    if (!userRef.current && !trimmed) {
-      setError('Enter a name before joining.');
-      return;
-    }
     if (normalized.length !== ROOM_CODE_LENGTH) {
       setError('Enter the 5-character room code.');
       return;
     }
-    if (trimmed) saveName(trimmed);
+    if (!userRef.current) {
+      setError('Sign in to join a duel.');
+      return;
+    }
     setError(null);
-    send({ type: 'joinRoom', code: normalized, name: trimmed || userRef.current?.name || '' });
+    send({ type: 'joinRoom', code: normalized, classId: classRef.current });
   };
 
   const handleQueueJoin = (mode: GameMode) => {
@@ -316,7 +338,7 @@ export function App() {
       return;
     }
     setError(null);
-    send({ type: 'queueJoin', mode });
+    send({ type: 'queueJoin', mode, classId: classRef.current });
   };
 
   const handleQueueLeave = () => {
@@ -329,7 +351,7 @@ export function App() {
       return;
     }
     setError(null);
-    send({ type: 'playBot', difficulty, mode });
+    send({ type: 'playBot', difficulty, mode, classId: classRef.current });
   };
 
   const handleDraftPick = (cardIds: string[]) => {
@@ -509,12 +531,12 @@ export function App() {
       <Home
         user={user}
         authPending={authPending}
-        name={name}
         code={code}
         error={error}
         status={status}
         queue={queue}
-        onNameChange={setName}
+        classId={classId}
+        onClassChange={handleClassChange}
         onCodeChange={setCode}
         onCreate={handleCreate}
         onJoin={handleJoin}

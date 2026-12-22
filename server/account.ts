@@ -1,9 +1,20 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import type { RulesetId } from '../shared/types';
 import { listUserBugReports, type BugReportView } from './reports';
-import { getAvatar, getUserModeStats, getUserStats, type ModeStats, type PlayerStats } from './stats';
+import {
+  getActiveClass,
+  getAvatar,
+  getUserClassStats,
+  getUserModeStats,
+  getUserRulesetStats,
+  getUserStats,
+  type ClassStats,
+  type ModeStats,
+  type PlayerStats,
+} from './stats';
 
-export interface SurveyExport {
+interface SurveyExport {
   skipped: boolean;
   completedAt: number | null;
   q1: number | null;
@@ -18,7 +29,7 @@ export interface SurveyExport {
   updatedAt: number;
 }
 
-export interface CardIdeaExport {
+interface CardIdeaExport {
   id: number;
   name: string | null;
   type: string | null;
@@ -30,7 +41,7 @@ export interface CardIdeaExport {
   createdAt: number;
 }
 
-export interface CardIdeaVoteExport {
+interface CardIdeaVoteExport {
   ideaId: number;
   value: number;
   createdAt: number;
@@ -48,6 +59,10 @@ export interface AccountExport {
     updatedAt: string;
   };
   stats: PlayerStats;
+  rulesetStats: Record<RulesetId, PlayerStats>;
+  classStats: ClassStats[];
+  activeClass: string | null;
+  seatHistory: { pairings: number; opened: number };
   survey: SurveyExport | null;
   avatar: string | null;
   cardIdeas: CardIdeaExport[];
@@ -99,6 +114,13 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     .all(`user:${userId}`) as unknown as CardIdeaVoteExport[];
   const avatar = getAvatar(db, userId);
   const bugReports = listUserBugReports(db, userId);
+  const seatHistory = db
+    .prepare(
+      `SELECT COUNT(*) AS pairings,
+              COALESCE(SUM(CASE WHEN first_user_id = ? THEN 1 ELSE 0 END), 0) AS opened
+       FROM seat_history WHERE user_a = ? OR user_b = ?`,
+    )
+    .get(userId, userId, userId) as { pairings: number; opened: number };
 
   return {
     exportedAt: new Date().toISOString(),
@@ -112,6 +134,10 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     },
     stats: getUserStats(db, userId),
     modeStats: getUserModeStats(db, userId).modes,
+    rulesetStats: getUserRulesetStats(db, userId),
+    classStats: getUserClassStats(db, userId),
+    activeClass: getActiveClass(db, userId),
+    seatHistory,
     survey: survey ? { ...survey, skipped: survey.skipped === 1 } : null,
     avatar: avatar ? `data:image/webp;base64,${Buffer.from(avatar.data).toString('base64')}` : null,
     cardIdeas,
@@ -130,7 +156,10 @@ export function deleteAccount(db: DatabaseSync, userId: string): boolean {
     db.prepare('DELETE FROM account WHERE userId = ?').run(userId);
     db.prepare('DELETE FROM verification WHERE identifier = ? OR identifier LIKE ?').run(user.email, `%${user.email}%`);
     db.prepare('DELETE FROM user_mode_stats WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_class_stats WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_avatar WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_active_class WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM seat_history WHERE user_a = ? OR user_b = ?').run(userId, userId);
     db.prepare('DELETE FROM user_survey WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM card_idea_votes WHERE voter_key = ?').run(`user:${userId}`);
     db.prepare('DELETE FROM card_idea_votes WHERE idea_id IN (SELECT id FROM card_ideas WHERE user_id = ?)').run(userId);

@@ -1,9 +1,13 @@
 /**
  * Bot-vs-bot match simulator for pacing analysis.
  *
- * Usage: npx tsx scripts/simulate-matches.ts [matchesPerMode] [avgTurnSeconds]
+ * Usage: npx tsx scripts/simulate-matches.ts [matchesPerMode] [avgTurnSeconds] [policy] [mode] [shardIndex] [shardCount]
  *
- * Runs three policies in every mode:
+ * By default each policy plays itself. Set SIM_PAIRS=1 to run every ordered
+ * pairing (seat 0 policy vs seat 1 policy), or SIM_CLASS_PAIRS=1 to run every
+ * ordered class pairing. SIM_RULESET=experimental switches the ruleset.
+ *
+ * Runs these policies in every mode:
  * - aggro: plays for face damage and Strength first, like an aggressive human
  * - hard: the server's greedy scoring bot
  * - easy: the server's random-order bot
@@ -13,12 +17,14 @@
  * product goals (Quicks 4-6 min, Drafts 6-10 min, Duels 8-12 min).
  */
 import { CARDS } from '../shared/cards';
+import { CLASSES, CLASS_IDS } from '../shared/classes';
 import { applyAction, createDraftMatch, createMatch, previewQueueResolution } from '../shared/engine';
 import { DRAFT_ROUNDS, dealDraftOffer } from '../shared/modes';
+import { EXPERIMENTAL_POOL, classCardsFor } from '../shared/pools';
 import { botPlan } from '../server/bot';
 import { shuffleWithRng } from '../shared/rng';
 import type { BotDifficulty } from '../shared/protocol';
-import type { CardId, GameEvent, GameMode, GameState, PlayerIndex } from '../shared/types';
+import type { CardId, ClassId, GameEvent, GameMode, GameState, PlayerIndex, RulesetId } from '../shared/types';
 
 const N = Number(process.argv[2] ?? 300);
 const AVG_TURN_SECONDS = Number(process.argv[3] ?? 35);
@@ -28,14 +34,25 @@ const MODES = (['quicks', 'duels', 'drafts'] as const).filter(m => !process.argv
 const SHARD_INDEX = Number(process.argv[6] ?? 0);
 const SHARD_COUNT = Math.max(1, Number(process.argv[7] ?? 1));
 const JSON_OUTPUT = process.env.SIM_JSON === '1';
+const ALL_PAIRS = process.env.SIM_PAIRS === '1';
+const CLASS_PAIRS = process.env.SIM_CLASS_PAIRS === '1';
+const RULESET: RulesetId = process.env.SIM_RULESET === 'experimental' ? 'experimental' : 'classic';
 type Policy = 'aggro' | 'hard' | 'easy' | 'random';
 
 function roundSeed(baseSeed: number, round: number): number {
   return round === 1 ? baseSeed >>> 0 : ((baseSeed >>> 0) ^ Math.imul(round, 0x9e3779b1)) >>> 0;
 }
 
-/** Mirror the server's draft: bot picks the first 4 of 9, offers are cumulative without replacement. */
-function draftDeck(baseSeed: number): CardId[] {
+/**
+ * Mirror the server's draft. Classic: picks the first 4 of 9 for 8 rounds.
+ * Experimental: 10 rounds of 3 picks from the 150-card pool plus 4 class cards,
+ * approximated here from the same seed (the live draft is authoritative).
+ */
+function draftDeck(baseSeed: number, classId: ClassId | null): CardId[] {
+  if (RULESET === 'experimental') {
+    const picks = shuffleWithRng(EXPERIMENTAL_POOL, baseSeed >>> 0).items.slice(0, 30);
+    return [...picks, ...(classId ? classCardsFor(classId, baseSeed) : [])];
+  }
   const seeds = Array.from({ length: DRAFT_ROUNDS }, (_, i) => roundSeed(baseSeed, i + 1));
   const deck: CardId[] = [];
   for (let round = 1; round <= DRAFT_ROUNDS; round++) {
@@ -100,6 +117,8 @@ interface Result {
   plays: number;
   damage: number;
   winner: PlayerIndex | null;
+  /** Seat 0's HP lead over seat 1 right after round 1 (null without a first round). */
+  openingLead: number | null;
 }
 
 /** Random policy: each step plays a uniformly random card from hand; if it is
@@ -132,31 +151,40 @@ function planFor(policy: Policy, state: GameState, side: PlayerIndex) {
   return botPlan(state, side, policy satisfies BotDifficulty);
 }
 
-function runMatch(mode: GameMode, seed: number, policy: Policy): Result {
+function runMatch(
+  mode: GameMode,
+  seed: number,
+  policies: readonly [Policy, Policy],
+  classes: readonly [ClassId | null, ClassId | null] = [null, null],
+): Result {
   let state: GameState;
   if (mode === 'drafts') {
     state = createDraftMatch({
       seed,
       names: ['A', 'B'],
-      decks: [draftDeck(seed ^ 0x1111), draftDeck(seed ^ 0x2222)],
+      decks: [draftDeck(seed ^ 0x1111, classes[0]), draftDeck(seed ^ 0x2222, classes[1])],
       firstRound: FIRST_ROUND,
+      classes,
+      ruleset: RULESET,
     });
   } else {
-    state = createMatch({ seed, names: ['A', 'B'], mode, firstRound: FIRST_ROUND });
+    state = createMatch({ seed, names: ['A', 'B'], mode, firstRound: FIRST_ROUND, classes, ruleset: RULESET });
   }
 
   let turns = 0;
   let plays = 0;
   let damage = 0;
+  let openingLead: number | null = null;
   let guard = 0;
   while (state.status === 'playing' && guard++ < 5000) {
+    const firstRound = state.planning;
     const sides: PlayerIndex[] = state.planning
       ? ([0, 1] as const).filter(side => !state.ready[side])
       : [state.active];
     let progressed = false;
     for (const side of sides) {
       if (state.status !== 'playing') break;
-      const planned = planFor(policy, state, side);
+      const planned = planFor(policies[side] ?? policies[0], state, side);
       state = planned.state;
       plays += planned.events.filter(e => e.type === 'cardPlayed').length;
       progressed = true;
@@ -170,10 +198,11 @@ function runMatch(mode: GameMode, seed: number, policy: Policy): Result {
       }
     }
     if (!progressed) throw new Error('no progress');
+    if (firstRound && openingLead === null) openingLead = state.players[0].hp - state.players[1].hp;
   }
   // Round 1 is simultaneous: it takes one turn of wall-clock time but has no turnStart event.
   const totalTurns = turns + (FIRST_ROUND ? 1 : 0);
-  return { rounds: state.turn, turns: totalTurns, plays, damage, winner: state.winner };
+  return { rounds: state.turn, turns: totalTurns, plays, damage, winner: state.winner, openingLead };
 }
 
 function quantile(sorted: number[], q: number): number {
@@ -199,6 +228,9 @@ const TARGET_MINUTES: Record<GameMode, [number, number]> = {
 interface RawReport {
   mode: GameMode;
   policy: Policy;
+  policyB: Policy;
+  classA: ClassId | null;
+  classB: ClassId | null;
   rounds: number[];
   turns: number[];
   plays: number[];
@@ -208,16 +240,23 @@ interface RawReport {
 }
 const JSON_REPORTS: RawReport[] = [];
 
-function report(mode: GameMode, policy: Policy): void {
+function report(
+  mode: GameMode,
+  policy: Policy,
+  policyB: Policy,
+  classes: readonly [ClassId | null, ClassId | null] = [null, null],
+): void {
   const rounds: number[] = [];
   const turnsList: number[] = [];
   const plays: number[] = [];
   const damages: number[] = [];
   let seat0Wins = 0;
   let seat0Games = 0;
+  let aheadWins = 0;
+  let aheadGames = 0;
   for (let i = SHARD_INDEX; i < N; i += SHARD_COUNT) {
     const seed = (Math.imul(i + 1, 2654435761) + 12345) >>> 0;
-    const r = runMatch(mode, seed, policy);
+    const r = runMatch(mode, seed, [policy, policyB], classes);
     rounds.push(r.rounds);
     turnsList.push(r.turns);
     plays.push(r.plays);
@@ -226,8 +265,12 @@ function report(mode: GameMode, policy: Policy): void {
       seat0Games += 1;
       if (r.winner === 0) seat0Wins += 1;
     }
+    if (r.winner !== null && r.openingLead !== null && r.openingLead !== 0) {
+      aheadGames += 1;
+      if (r.winner === (r.openingLead > 0 ? 0 : 1)) aheadWins += 1;
+    }
   }
-  JSON_REPORTS.push({ mode, policy, rounds, turns: turnsList, plays, damage: damages, seat0Wins, seat0Games });
+  JSON_REPORTS.push({ mode, policy, policyB, classA: classes[0], classB: classes[1], rounds, turns: turnsList, plays, damage: damages, seat0Wins, seat0Games });
   if (JSON_OUTPUT) return;
   const n = turnsList.length;
   const [minMin, maxMin] = TARGET_MINUTES[mode];
@@ -237,18 +280,30 @@ function report(mode: GameMode, policy: Policy): void {
   const inRange = turnsList.filter(t => t >= loT && t <= hiT).length;
   const short = turnsList.filter(t => t < loT).length;
   const long = turnsList.filter(t => t > hiT).length;
-  console.log(`\n=== ${mode} / ${policy} (n=${n}, ${AVG_TURN_SECONDS}s per turn) ===`);
+  const classLabel = classes[0] || classes[1]
+    ? ` / ${classes[0] ? CLASSES[classes[0]].name : 'none'} vs ${classes[1] ? CLASSES[classes[1]].name : 'none'}`
+    : '';
+  console.log(`\n=== ${mode} / ${policy} vs ${policyB}${classLabel} (n=${n}, ${AVG_TURN_SECONDS}s per turn, ${RULESET}) ===`);
   console.log(`Target ${minMin}-${maxMin} min = ${loT}-${hiT} turns: in range ${((inRange / n) * 100).toFixed(1)}% | too short ${((short / n) * 100).toFixed(1)}% | too long ${((long / n) * 100).toFixed(1)}%`);
   console.log(`Damage dealt per match: ${summarize(damages)} | per turn: ${(damages.reduce((a, b) => a + b, 0) / turnsList.reduce((a, b) => a + b, 0)).toFixed(1)}`);
   console.log(`Rounds:   ${summarize(rounds)}`);
   console.log(`Turns:    ${summarize(turnsList)}`);
   console.log(`Duration: ${summarize(durationsMin)} min (turns x ${AVG_TURN_SECONDS}s, round 1 counted once)`);
   console.log(`Card plays per match: ${summarize(plays)} | seat0 win rate ${seat0Games > 0 ? ((seat0Wins / seat0Games) * 100).toFixed(1) : 'n/a'}%`);
+  console.log(`Opening lead: the seat ahead after round 1 wins ${aheadGames > 0 ? ((aheadWins / aheadGames) * 100).toFixed(1) : 'n/a'}% (n=${aheadGames})`);
 }
 
-for (const policy of POLICIES) {
-  for (const mode of MODES) {
-    report(mode, policy);
+for (const mode of MODES) {
+  for (const policy of POLICIES) {
+    if (CLASS_PAIRS) {
+      for (const classA of CLASS_IDS) {
+        for (const classB of CLASS_IDS) report(mode, policy, policy, [classA, classB]);
+      }
+      continue;
+    }
+    for (const policyB of ALL_PAIRS ? POLICIES : [policy]) {
+      report(mode, policy, policyB);
+    }
   }
 }
 if (JSON_OUTPUT) console.log(JSON.stringify(JSON_REPORTS));

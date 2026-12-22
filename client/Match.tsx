@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type RefCallback } from 'react';
 import { CARDS, wardTotal } from '../shared/cards';
+import { canAffordByOverspend, CLASSES, classDiscount } from '../shared/classes';
 import { MODE_INFO } from '../shared/modes';
 import { asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat, queuedAsideSourceCardId } from '../shared/view';
 import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
 import { buildCardEl } from './cardDom';
 import { CardView, SvgDefs } from './cards';
-import { forecastQueue, forecastStateFromSnapshot } from './forecast';
-import { previewQueueResolution } from '../shared/engine';
+import { forecastQueue, forecastStateFromSnapshot, forecastWithCard } from './forecast';
+import { predictReactions, previewQueueResolution, type ReactionForecast } from '../shared/engine';
 import {
   ASIDE_MAT_FOE,
   ASIDE_MAT_SELF,
@@ -46,17 +47,20 @@ interface MatchProps {
 const MAX_MANA_PIPS = 12;
 
 function ManaRow({ view, side, register }: { view: PlayerView; side: 'self' | 'foe'; register: RefCallback<HTMLDivElement> }) {
+  const overspent = view.energy < 0;
   const pips = Math.min(Math.max(view.maxEnergy, view.energy), MAX_MANA_PIPS);
-  const litPips = Math.min(view.energy, MAX_MANA_PIPS);
+  const litPips = Math.max(0, Math.min(view.energy, MAX_MANA_PIPS));
   return (
     <div className="mana-row" ref={register}>
       {Array.from({ length: pips }, (_, i) => {
-        const lit = i < litPips;
-        const gem = lit ? (side === 'foe' ? 'purple' : 'blue') : 'empty';
+        // Berserker overspend: the last point is drawn as a red pip instead of an empty slot.
+        const red = overspent && i === 0;
+        const lit = !red && i < litPips;
+        const gem = red ? 'red' : lit ? (side === 'foe' ? 'purple' : 'blue') : 'empty';
         return (
           <svg
             key={i}
-            className={`mana-gem ${side === 'foe' ? '' : 'blue'} ${lit ? '' : 'empty'}`}
+            className={`mana-gem ${side === 'foe' ? '' : 'blue'} ${lit || red ? '' : 'empty'}`}
             width="20"
             height="20"
             viewBox="0 0 20 18"
@@ -67,7 +71,7 @@ function ManaRow({ view, side, register }: { view: PlayerView; side: 'self' | 'f
         );
       })}
       <span className="mana-label">
-        {Math.max(0, view.energy)} / {view.maxEnergy}
+        {view.energy} / {view.maxEnergy}
       </span>
     </div>
   );
@@ -78,6 +82,7 @@ function PlayerHudBlock({
   side,
   register,
   forecast = null,
+  procBudget = null,
 }: {
   view: PlayerView;
   side: 'self' | 'foe';
@@ -88,7 +93,10 @@ function PlayerHudBlock({
   };
   /** Predicted HP and statuses after my End Turn resolves (null = no queue). */
   forecast?: { hpAfter: number; strength: number; vuln: number; weak: number } | null;
+  /** Listener triggers used this turn, shown beside the status chips. */
+  procBudget?: { used: number; cap: number } | null;
 }) {
+  const asideListeners = view.asides.filter(a => CARDS[a.cardId].listener);
   const hpAfter = forecast?.hpAfter ?? null;
   const forecastLoss = hpAfter == null ? 0 : Math.max(0, view.hp - hpAfter);
   const forecastGain = hpAfter == null ? 0 : Math.max(0, hpAfter - view.hp);
@@ -133,15 +141,37 @@ function PlayerHudBlock({
         </div>
         <div className="hud-stats">
           <div className="char-name">{view.name}</div>
-          {(weak > 0 || vuln > 0 || strength > 0 || view.nextAttackBonus > 0 || view.bloodPact > 0 || view.bulwark > 0 || view.ironSkin > 0) && (
+          {view.classId && (
+            <div className="char-class" title={CLASSES[view.classId].passive}>
+              <span className="char-class__name">{CLASSES[view.classId].name}</span>
+              <span className="char-class__passive">{CLASSES[view.classId].passive}</span>
+            </div>
+          )}
+          {(weak > 0 || vuln > 0 || strength > 0 || view.nextAttackBonus > 0 || view.bloodPact > 0 || view.bulwark > 0 || view.ironSkin > 0 || view.bleed > 0 || view.listeners.length > 0 || asideListeners.length > 0 || procBudget) && (
             <div className="char-status" aria-label="Status effects">
               {weak > 0 && <span className="status-chip status-chip--weak" title="Weak: attacks deal half damage">{weak} Weak</span>}
               {vuln > 0 && <span className="status-chip status-chip--vuln" title="Vulnerable: attacks deal 150% damage">{vuln} Vulnerable</span>}
               {strength > 0 && <span className="status-chip status-chip--str" title="Strength: bonus attack damage">+{strength} Str</span>}
               {view.nextAttackBonus > 0 && <span className="status-chip status-chip--str" title="Next attack this turn deals bonus damage">+{view.nextAttackBonus} Next Atk</span>}
+              {view.bleed > 0 && <span className="status-chip status-chip--vuln" title="Bleed: lose HP at the end of your turn, then lose one stack">{view.bleed} Bleed</span>}
               {view.bloodPact > 0 && <span className="status-chip status-chip--vuln" title="Blood Pact: lose 2 HP and gain 1 Strength at turn start">Blood Pact</span>}
               {view.bulwark > 0 && <span className="status-chip status-chip--str" title="Bulwark Doctrine: wards you leave gain bonus Block">Bulwark +{view.bulwark}</span>}
               {view.ironSkin > 0 && <span className="status-chip status-chip--str" title="Iron Skin: leave a ward at turn start">Iron Skin</span>}
+              {view.listeners.map(l => (
+                <span key={l.uid} className="status-chip status-chip--str" title={CARDS[l.cardId].listener?.text}>
+                  {CARDS[l.cardId].name} {l.remainingTriggers}
+                </span>
+              ))}
+              {asideListeners.map(a => (
+                <span key={a.uid} className="status-chip status-chip--str" title={CARDS[a.cardId].listener?.text}>
+                  {CARDS[a.cardId].name}
+                </span>
+              ))}
+              {procBudget && (
+                <span className="status-chip" title="Listener triggers used this turn">
+                  {procBudget.used}/{procBudget.cap} procs
+                </span>
+              )}
             </div>
           )}
           <div className="hp-row">
@@ -320,6 +350,7 @@ export function Match({
   } | null>(null);
   const [discardMode, setDiscardMode] = useState(false);
   const [selectedDiscardUids, setSelectedDiscardUids] = useState<string[]>([]);
+  const [hoveredHandUid, setHoveredHandUid] = useState<string | null>(null);
   const toggleEnlarged = (uid: string) =>
     setEnlargedUid(prev => (prev === uid ? null : uid));
   const toggleLog = () => {
@@ -407,6 +438,17 @@ export function Match({
   // healing as a gain segment.
   // Hidden during round 1: the opponent's queued cards are secret and resolve interleaved.
   const forecast = !over && !planning && myView.queued.length > 0 ? forecastQueue(snapshot) : null;
+  // Hovering a card the Berserker can only afford by overspending previews the 2 HP cost on the HP bar.
+  const hoveredCard = hoveredHandUid ? myView.hand.find(c => c.uid === hoveredHandUid) : undefined;
+  const hoveredDef = hoveredCard ? CARDS[hoveredCard.cardId] : null;
+  const hoveredCost = hoveredDef
+    ? Math.max(0, hoveredDef.cost - classDiscount(hoveredDef.type, myView.classId, myView.discountCardUid !== null))
+    : 0;
+  const overspendPreview =
+    hoveredDef != null && canAffordByOverspend(myView.classId, hoveredCost, myView.energy, myView.overspendCardUid !== null);
+  // Hovering a hand card forecasts the turn as if it were queued last (combo damage included).
+  const hoveredForecast = hoveredCard ? forecastWithCard(snapshot, hoveredCard.uid) : null;
+  const shownForecast = hoveredForecast ?? forecast;
 
   /** Ward/aside uids the inspected card will affect at its position in the queue. */
   type DuplicateInfo = { cardId: CardId; pillValue?: number };
@@ -524,6 +566,18 @@ export function Match({
       })()
     : null;
 
+  // Immediate tag reactions a selected card would set off, after the queued prefix resolves.
+  const activeCombos: ReactionForecast[] = (() => {
+    if (!targetPreviewUid) return [];
+    const inHand = myView.hand.find(c => c.uid === targetPreviewUid);
+    const qi = myView.queued.findIndex(c => c.uid === targetPreviewUid);
+    if (!inHand && qi < 0) return [];
+    const draft = forecastStateFromSnapshot(snapshot, me);
+    draft.players[me].queued = (inHand ? myView.queued : myView.queued.slice(0, qi)).map(c => ({ ...c }));
+    const prefix = previewQueueResolution(draft, me).state;
+    return predictReactions(prefix, me, inHand ? inHand.cardId : myView.queued[qi]!.cardId);
+  })();
+
   const targetWardUids = new Set((activeTargetPreview?.kind === 'wards' ? activeTargetPreview.uids : []));
   const targetAsideUids = new Set((activeTargetPreview?.kind === 'aside' ? activeTargetPreview.uids : []));
   const inspectAt = (el: Element | null) => {
@@ -533,10 +587,12 @@ export function Match({
   const handTargetProps = (uid: string) => ({
     onPointerEnter: (event: ReactPointerEvent<HTMLDivElement>) => {
       setTargetPreviewUid(uid);
+      setHoveredHandUid(uid);
       inspectAt(event.currentTarget);
     },
     onPointerLeave: () => {
       setTargetPreviewUid(prev => (prev === uid ? null : prev));
+      setHoveredHandUid(prev => (prev === uid ? null : prev));
       setInspectRect(null);
     },
     onFocus: (event: ReactFocusEvent<HTMLDivElement>) => {
@@ -829,7 +885,7 @@ export function Match({
             <PlayerHudBlock
               view={foeView}
               side="foe"
-              forecast={forecast ? { hpAfter: forecast.foeHpAfter, ...forecast.foeStatus } : null}
+              forecast={shownForecast ? { hpAfter: shownForecast.foeHpAfter, ...shownForecast.foeStatus } : null}
               register={{
                 hud: setRef<'foeHud'>('foeHud'),
                 hpTrack: setRef<'foeHpTrack'>('foeHpTrack'),
@@ -1209,7 +1265,18 @@ export function Match({
               <PlayerHudBlock
                 view={myView}
                 side="self"
-                forecast={forecast ? { hpAfter: forecast.selfHpAfter, ...forecast.selfStatus } : null}
+                forecast={
+                  overspendPreview
+                    ? { hpAfter: myView.hp - 2, strength: myView.strength, vuln: myView.vuln, weak: myView.weak }
+                    : shownForecast
+                      ? { hpAfter: shownForecast.selfHpAfter, ...shownForecast.selfStatus }
+                      : null
+                }
+                procBudget={
+                  snapshot.ruleset === 'experimental'
+                    ? { used: snapshot.listenerTriggers, cap: snapshot.listenerTriggerCap }
+                    : null
+                }
                 register={{
                   hud: setRef<'selfHud'>('selfHud'),
                   hpTrack: setRef<'selfHpTrack'>('selfHpTrack'),
@@ -1225,7 +1292,9 @@ export function Match({
             >
               {myView.hand.map((inst, i) => {
                 const def = CARDS[inst.cardId];
-                const unaffordable = def.cost > myView.energy;
+                const cost = Math.max(0, def.cost - classDiscount(def.type, myView.classId, myView.discountCardUid !== null));
+                const canOverspend = canAffordByOverspend(myView.classId, cost, myView.energy, myView.overspendCardUid !== null);
+                const unaffordable = cost > myView.energy && !canOverspend;
                 const fan = handFan(i, myView.hand.length);
                 const discardSelectedCard = selectedDiscardUids.includes(inst.uid);
                 return (
@@ -1235,7 +1304,7 @@ export function Match({
                     className={`hand-card${unaffordable && !discardMode ? ' is-unaffordable' : ''}${discardMode && discardSelectedCard ? ' is-discard-selected' : ''}${discardMode ? ' is-discard-armed' : ''}${targetPreviewUid === inst.uid ? ' is-target-source' : ''}`}
                     uid={inst.uid}
                     style={{ transform: `rotate(${fan.ang}deg) translateY(${fan.y}px)`, zIndex: i + 1 }}
-                    label={discardMode ? `${discardSelectedCard ? 'Selected for discard' : 'Select for discard'}: ${def.name}` : `Place ${def.name} (${def.cost} energy)`}
+                    label={discardMode ? `${discardSelectedCard ? 'Selected for discard' : 'Select for discard'}: ${def.name}` : `Place ${def.name} (${cost} energy)`}
                     onPointerDown={discardMode ? undefined : beginPointerDrag('hand', inst.uid, inst.cardId)}
                     {...handTargetProps(inst.uid)}
                     onClick={e => {
@@ -1339,6 +1408,17 @@ export function Match({
           {activeTargetPreview && (
             <div className={`target-banner target-banner--${activeTargetPreview.kind}`} role="status">
               {activeTargetPreview.text}
+            </div>
+          )}
+
+          {activeCombos.length > 0 && (
+            <div className="combo-banner" role="status">
+              <span className="combo-banner__label">Combo</span>
+              {activeCombos.map((combo, i) => (
+                <span key={`${combo.reactionId}-${i}`} className="combo-chip">
+                  {combo.name}
+                </span>
+              ))}
             </div>
           )}
 

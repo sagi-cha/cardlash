@@ -1,14 +1,14 @@
-import type { PlayerIndex } from '../shared/types';
+import { isClassId } from '../shared/classes';
+import type { ClassId, PlayerIndex } from '../shared/types';
 
 export interface StoredSession {
   code: string;
-  name: string;
   token: string;
   you: PlayerIndex;
 }
 
 const SESSION_KEY = 'cardlash.session';
-const NAME_KEY = 'cardlash.name';
+const CLASS_KEY = 'cardlash.class';
 
 function readJson(key: string, storage: Storage): unknown {
   try {
@@ -24,10 +24,10 @@ export function loadSession(): StoredSession | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
   const you = v.you === 0 || v.you === 1 ? v.you : null;
-  if (typeof v.code !== 'string' || typeof v.name !== 'string' || typeof v.token !== 'string' || you === null) {
+  if (typeof v.code !== 'string' || typeof v.token !== 'string' || you === null) {
     return null;
   }
-  return { code: v.code, name: v.name, token: v.token, you };
+  return { code: v.code, token: v.token, you };
 }
 
 export function saveSession(session: StoredSession): void {
@@ -46,17 +46,18 @@ export function clearSession(): void {
   }
 }
 
-export function loadName(): string {
+export function loadClass(): ClassId {
   try {
-    return localStorage.getItem(NAME_KEY) ?? '';
+    const raw = localStorage.getItem(CLASS_KEY);
+    return isClassId(raw) ? raw : 'warden';
   } catch {
-    return '';
+    return 'warden';
   }
 }
 
-export function saveName(name: string): void {
+export function saveClass(classId: ClassId): void {
   try {
-    localStorage.setItem(NAME_KEY, name);
+    localStorage.setItem(CLASS_KEY, classId);
   } catch {
     // ignore
   }

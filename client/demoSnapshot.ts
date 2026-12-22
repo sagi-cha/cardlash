@@ -49,6 +49,13 @@ function view(partial: Partial<PlayerView>): PlayerView {
     discardCount: 4,
     wards: [],
     mulligansLeft: 2,
+    classId: 'warden',
+    handSize: 6,
+    overspendCardUid: null,
+    discountCardUid: null,
+    bleed: 0,
+    listeners: [],
+    powerCards: [],
     ...partial,
   };
 }
@@ -61,6 +68,8 @@ function snap(partial: Partial<GameSnapshot>, players: [PlayerView, PlayerView])
     seq: 1,
     you: 0,
     mode: 'duels',
+    ruleset: 'experimental',
+    firstSeat: 0,
     turn: 4,
     active: 0,
     planning: false,
@@ -74,6 +83,8 @@ function snap(partial: Partial<GameSnapshot>, players: [PlayerView, PlayerView])
     serverNow: now,
     turnTimeMs: 120_000,
     log: [],
+    listenerTriggers: 0,
+    listenerTriggerCap: 4,
     ...partial,
     players,
   };
