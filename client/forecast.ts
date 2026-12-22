@@ -74,6 +74,7 @@ function clonePlayer(view: PlayerView, own: boolean): GameState['players'][numbe
     overspendCardUid: null,
     discountCardUid: null,
     bleed: view.bleed,
+    listeners: [],
   };
 }
 
@@ -98,6 +99,8 @@ export function forecastStateFromSnapshot(snapshot: GameSnapshot, me: PlayerInde
     reason: snapshot.reason,
     players,
     log: [],
+    procCounts: {},
+    listenerTriggers: 0,
   };
 }
 

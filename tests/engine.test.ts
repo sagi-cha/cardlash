@@ -855,12 +855,12 @@ describe('seed search helper sanity', () => {
 });
 
 describe('expanded card pool: new mechanics', () => {
-  it('deck has all 63 unique cards plus duplicate attacks and defensive cards', () => {
-    expect(Object.keys(CARDS)).toHaveLength(63);
+  it('deck has every unique card plus duplicate attacks and defensive cards', () => {
+    const unique = Object.keys(CARDS).length;
     const s = createMatch({ seed: 42, names: ['A', 'B'] });
     const all = [...s.players[0].hand, ...s.players[0].draw].map(c => c.cardId);
     expect(all).toHaveLength(DECK_SIZE);
-    expect(new Set(all).size).toBe(63);
+    expect(new Set(all).size).toBe(unique);
     // Duplicated attack/ward cards make them more likely than single-copy asides.
     const count = (id: CardId) => all.filter(c => c === id).length;
     expect(count('strike')).toBe(3);
@@ -1554,5 +1554,64 @@ describe('classes', () => {
     const after = endTurn(out.state, 1);
     expect(after.state.players[1]!.bleed).toBe(0);
     expect(after.state.players[1]!.hp).toBe(MAX_HP - 6 - 1);
+  });
+});
+
+describe('procs', () => {
+  const reactionIds = (events: GameEvent[]): string[] =>
+    events.map(e => (e.type === 'reaction' ? e.reactionId : '')).filter(Boolean);
+
+  it('fires a tag reaction: Fire Arrow ignites Venom', () => {
+    const s = craft({ p0: ['venom', 'firearrow'] });
+    const venom = s.players[0]!.hand.find(c => c.cardId === 'venom')!;
+    const arrow = s.players[0]!.hand.find(c => c.cardId === 'firearrow')!;
+    let cur = place(s, 0, venom).state;
+    cur = place(cur, 0, arrow).state;
+    const out = endTurn(cur, 0);
+    expect(reactionIds(out.events)).toEqual(['explosion']);
+    expect(out.events.find(e => e.type === 'reaction')).toMatchObject({ depth: 1, amount: 2 });
+    expect(out.state.players[1]!.hp).toBe(MAX_HP - 4 - 7);
+  });
+
+  it('chains at most two reactions per card', () => {
+    const s = craft({ p0: ['venom', 'firearrow'] });
+    // A pre-existing frost mark so Explosion's fire can chain into Melt.
+    s.players[1]!.asides = [
+      { uid: 'frost1', cardId: 'lingeringfog', owner: 0, kind: 'weakHolder', amount: 1, roundsLeft: 3 },
+    ];
+    let cur = s;
+    for (const id of ['venom', 'firearrow'] as const) {
+      const card = cur.players[0]!.hand.find(c => c.cardId === id)!;
+      cur = place(cur, 0, card).state;
+    }
+    const out = endTurn(cur, 0);
+    expect(reactionIds(out.events)).toEqual(['explosion', 'melt']);
+    expect(out.state.players[1]!.vuln).toBe(2);
+  });
+
+  it('permanent listeners trigger on their event', () => {
+    const s = craft({ p0: ['vampiric', 'strike'], p0Hp: 90 });
+    const power = s.players[0]!.hand.find(c => c.cardId === 'vampiric')!;
+    const strike = s.players[0]!.hand.find(c => c.cardId === 'strike')!;
+    let cur = place(s, 0, power).state;
+    cur = place(cur, 0, strike).state;
+    const out = endTurn(cur, 0);
+    expect(out.events.some(e => e.type === 'listenerTriggered')).toBe(true);
+    expect(out.state.players[0]!.hp).toBe(91);
+  });
+
+  it('chance listeners roll on the seeded RNG', () => {
+    const s = craft({ p0: ['wardsong', 'tonic'], p0Hp: 90 });
+    let st = s.rngState;
+    while (nextRandom(st).value >= 0.25) st = nextRandom(st).state;
+    s.rngState = st;
+    const power = s.players[0]!.hand.find(c => c.cardId === 'wardsong')!;
+    const tonic = s.players[0]!.hand.find(c => c.cardId === 'tonic')!;
+    let cur = place(s, 0, power).state;
+    cur = place(cur, 0, tonic).state;
+    const out = endTurn(cur, 0);
+    expect(out.events.some(e => e.type === 'listenerTriggered')).toBe(true);
+    expect(out.state.players[0]!.wards).toHaveLength(1);
+    expect(out.state.players[0]!.wards[0]!.hp).toBe(1);
   });
 });

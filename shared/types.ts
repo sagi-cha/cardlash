@@ -1,21 +1,13 @@
 /** Core Cardlash types. Pure data — no DOM or Node APIs. */
 
+import type { CardId } from './cardIds';
+
+export type { CardId } from './cardIds';
+
 export type PlayerIndex = 0 | 1;
 
 /** Playable arena classes. The rules for each live in shared/classes.ts. */
 export type ClassId = 'warden' | 'assassin' | 'berserker' | 'arcanist' | 'oracle' | 'duelist';
-export type CardId =
-  | 'strike' | 'sunder' | 'defend' | 'sharpen' | 'venom' | 'regrowth'
-  | 'cleave' | 'executioner' | 'flurry' | 'lunge' | 'bloodletting' | 'venomstrike' | 'doomstrike' | 'sabotage' | 'ruin'
-  | 'bulwark' | 'barricade' | 'tonic' | 'hearthfire' | 'pilfer' | 'mirrorward' | 'rally' | 'sap'
-  | 'juggernaut' | 'whetstone' | 'frenzy'
-  | 'embercurse' | 'thornbond' | 'warbanner' | 'echo'
-  | 'ricochet' | 'hamstring' | 'opportunist' | 'finisher' | 'shieldbash' | 'barrage'
-  | 'lifedrinker' | 'gambit' | 'plaguedart' | 'wreckingball' | 'riposte' | 'hemorrhage'
-  | 'phalanx' | 'fortifyline' | 'reinforce' | 'cleanse' | 'siphonward' | 'spikedward' | 'capacitor'
-  | 'bloodpact' | 'bulwarkdoctrine' | 'glasscannon' | 'ironskin'
-  | 'wellspring' | 'lingeringfog' | 'huntersmark' | 'rampartrite' | 'sharedpyre' | 'timebomb'
-  | 'adrenaline' | 'flashward' | 'taunt' | 'focus';
 export type CardType = 'attack' | 'skill' | 'power' | 'aside' | 'instant';
 export type GameMode = 'quicks' | 'duels' | 'drafts';
 type GameStatus = 'playing' | 'over';
@@ -68,6 +60,13 @@ export interface Aside {
   child?: boolean;
 }
 
+/** A permanent listener card active for one seat (from a Power). */
+export interface ListenerState {
+  uid: string;
+  cardId: CardId;
+  triggersThisTurn: number;
+}
+
 export interface PlayerState {
   name: string;
   hp: number;
@@ -116,6 +115,8 @@ export interface PlayerState {
   discountCardUid: string | null;
   /** Bleed stacks: at the end of your turn lose this much HP, then the stacks decay by one. */
   bleed: number;
+  /** Permanent listener cards from Powers. Aside listeners are derived from `asides`. */
+  listeners: ListenerState[];
 }
 
 export type LogEntry =
@@ -145,6 +146,10 @@ export interface GameState {
   reason: MatchEndReason | null;
   players: [PlayerState, PlayerState];
   log: LogEntry[];
+  /** Per-turn proc bookkeeping (reaction and listener counts), reset at each turn start. */
+  procCounts: Record<string, number>;
+  /** Listener triggers used this turn. */
+  listenerTriggers: number;
 }
 
 /* ================= EVENTS (deltas the client animates / replays) ================= */
@@ -209,6 +214,8 @@ export type GameEvent =
   | { type: 'vulnTicked'; player: PlayerIndex; from: number; to: number }
   | { type: 'bleedApplied'; source: PlayerIndex; target: PlayerIndex; amount: number; bleedAfter: number }
   | { type: 'bleedTicked'; player: PlayerIndex; amount: number; hpAfter: number; lethal: boolean }
+  | { type: 'reaction'; player: PlayerIndex; reactionId: string; name: string; depth: number; amount: number }
+  | { type: 'listenerTriggered'; player: PlayerIndex; cardId: CardId; event: string; amount: number }
   | { type: 'turnStart'; player: PlayerIndex; turn: number }
   | { type: 'playerReady'; player: PlayerIndex }
   | { type: 'shuffle'; player: PlayerIndex; count: number }
@@ -296,6 +303,8 @@ export interface PlayerView {
   classId: ClassId | null;
   /** Bleed stacks on this player. */
   bleed: number;
+  /** Permanent listener cards active for this player. */
+  listeners: ListenerState[];
 }
 
 export interface GameSnapshot {
@@ -321,4 +330,7 @@ export interface GameSnapshot {
   serverNow: number;
   turnTimeMs: number;
   log: LogEntry[];
+  /** Listener triggers used this turn and the per-turn cap (for the HUD). */
+  listenerTriggers: number;
+  listenerTriggerCap: number;
 }

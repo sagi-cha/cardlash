@@ -1,0 +1,21 @@
+/**
+ * Every card id in the game. This is the single source of the CardId union:
+ * CARDS in cards.ts is typed as Record<CardId, CardDef>, so an id without a
+ * definition (or a definition without an id) is a compile error.
+ */
+export const CARD_ID_LIST = [
+  'strike', 'sunder', 'defend', 'sharpen', 'venom', 'regrowth',
+  'cleave', 'executioner', 'flurry', 'lunge', 'bloodletting', 'venomstrike', 'doomstrike', 'sabotage', 'ruin',
+  'bulwark', 'barricade', 'tonic', 'hearthfire', 'pilfer', 'mirrorward', 'rally', 'sap',
+  'juggernaut', 'whetstone', 'frenzy',
+  'embercurse', 'thornbond', 'warbanner', 'echo',
+  'ricochet', 'hamstring', 'opportunist', 'finisher', 'shieldbash', 'barrage',
+  'lifedrinker', 'gambit', 'plaguedart', 'wreckingball', 'riposte', 'hemorrhage',
+  'phalanx', 'fortifyline', 'reinforce', 'cleanse', 'siphonward', 'spikedward', 'capacitor',
+  'bloodpact', 'bulwarkdoctrine', 'glasscannon', 'ironskin',
+  'wellspring', 'lingeringfog', 'huntersmark', 'rampartrite', 'sharedpyre', 'timebomb',
+  'adrenaline', 'flashward', 'taunt', 'focus',
+  'firearrow', 'vampiric', 'wardsong',
+] as const;
+
+export type CardId = (typeof CARD_ID_LIST)[number];

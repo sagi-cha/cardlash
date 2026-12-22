@@ -1,3 +1,4 @@
+import type { CardTag, ListenerDef } from './procs';
 import type { AsideKind, CardId, CardType } from './types';
 
 export const MAX_HP = 100;
@@ -75,6 +76,13 @@ export interface CardDef {
   readonly type: CardType;
   /** Plain rules text (the client supplies its own decorated presentation). */
   readonly text: string;
+  /** Reaction labels. Descriptors only: they never change numbers by themselves. */
+  readonly tags?: readonly CardTag[];
+  /**
+   * "Whenever X happens, do Y" rider. A Power registers it permanently on
+   * resolution; an Aside carries it for as long as the aside lasts.
+   */
+  readonly listener?: ListenerDef;
   readonly play: (ctx: CardContext) => void;
 }
 
@@ -85,7 +93,7 @@ export const CARDS: Record<CardId, CardDef> = {
   sunder: { id: 'sunder', name: 'Sunder', cost: 2, type: 'attack', text: 'Deal 7 damage. Apply 1 Vulnerable.', play: ctx => { const r = ctx.dealDamage(7); if (!r.lethal) ctx.applyVulnerable(1); } },
   defend: { id: 'defend', name: 'Defend', cost: 1, type: 'skill', text: 'Leave a 5 Block ward.', play: ctx => { ctx.leaveWard(5); } },
   sharpen: { id: 'sharpen', name: 'Sharpen', cost: 1, type: 'power', text: 'Gain 2 Strength.', play: ctx => { ctx.gainStrength(2); } },
-  venom: { id: 'venom', name: 'Venom', cost: 1, type: 'aside', text: 'Poison 2 rounds: 2 damage at enemy turn start.', play: ctx => { ctx.poisonAside(2, 2); } },
+  venom: { id: 'venom', name: 'Venom', cost: 1, type: 'aside', text: 'Poison 2 rounds: 2 damage at enemy turn start.', tags: ['poison'], play: ctx => { ctx.poisonAside(2, 2); } },
   regrowth: { id: 'regrowth', name: 'Regrowth', cost: 1, type: 'aside', text: 'Heal 2 HP at your turn start for 3 rounds.', play: ctx => { ctx.leaveAside(2, 3); } },
 
   // ---- New attacks ----
@@ -258,6 +266,7 @@ export const CARDS: Record<CardId, CardDef> = {
   lingeringfog: {
     id: 'lingeringfog', name: 'Lingering Fog', cost: 1, type: 'aside',
     text: 'Apply 1 Weak at enemy turn start for 3 rounds.',
+    tags: ['frost'],
     play: ctx => { ctx.leaveAsideOnTarget(1, 3, 'weakHolder'); },
   },
   huntersmark: {
@@ -301,6 +310,26 @@ export const CARDS: Record<CardId, CardDef> = {
     id: 'focus', name: 'Focus', cost: 0, type: 'instant',
     text: 'Your next attack this turn deals +2 damage. Draw a card.',
     play: ctx => { ctx.empowerNextAttack(2); ctx.drawCards(1); },
+  },
+
+  // ---- Proc samples ----
+  firearrow: {
+    id: 'firearrow', name: 'Fire Arrow', cost: 1, type: 'attack',
+    text: 'Deal 4 damage.',
+    tags: ['fire'],
+    play: ctx => { ctx.dealDamage(4); },
+  },
+  vampiric: {
+    id: 'vampiric', name: 'Vampiric Edge', cost: 1, type: 'power',
+    text: 'Whenever you deal damage, heal 1 HP.',
+    listener: { on: 'damageDealt', text: 'Heal 1 when you deal damage.', effect: ctx => { ctx.healSelf(1); } },
+    play: () => {},
+  },
+  wardsong: {
+    id: 'wardsong', name: 'Ward Song', cost: 2, type: 'power',
+    text: 'Whenever you heal, 25% chance to leave a 1 Block ward.',
+    listener: { on: 'hpHealed', chance: 25, text: '25%: leave a 1 Block ward when you heal.', effect: ctx => { ctx.leaveWard(1); } },
+    play: () => {},
   },
 };
 

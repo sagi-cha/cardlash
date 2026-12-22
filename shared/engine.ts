@@ -1,6 +1,18 @@
 import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
 import { CLASSES } from './classes';
 import { buildQuickDeck, MODE_INFO } from './modes';
+import {
+  MAX_CHAIN_DEPTH,
+  MAX_LISTENER_TRIGGERS_PER_TURN,
+  MAX_PROCS_PER_CARD,
+  MAX_TRIGGERS_PER_LISTENER,
+  REACTIONS,
+  type CardTag,
+  type ProcContext,
+  type ProcEventKind,
+  type ReactionDef,
+  type ReactionMark,
+} from './procs';
 import { nextRandom, shuffleWithRng } from './rng';
 import type {
   ActionResult,
@@ -60,6 +72,7 @@ function newPlayer(name: string, classId: ClassId | null, maxHp: number = MAX_HP
     wards: [],
     turnPlays: [],
     mulligansLeft: MAX_MULLIGANS_PER_MATCH,
+    listeners: [],
   };
 }
 
@@ -81,6 +94,7 @@ function clonePlayer(p: PlayerState): PlayerState {
     wards: p.wards.map(w => ({ ...w })),
     turnPlays: p.turnPlays.slice(),
     lastAside: p.lastAside ? { ...p.lastAside } : null,
+    listeners: p.listeners.map(l => ({ ...l })),
   };
 }
 
@@ -90,6 +104,7 @@ function cloneState(s: GameState): GameState {
     ready: [s.ready[0], s.ready[1]],
     players: [clonePlayer(s.players[0]), clonePlayer(s.players[1])],
     log: s.log.map(entry => ({ ...entry })),
+    procCounts: { ...s.procCounts },
   };
 }
 
@@ -202,6 +217,8 @@ export function createMatch(config: CreateMatchConfig): GameState {
       newPlayer(config.names[1], classes[1], maxHpFor(mode, classes[1])),
     ],
     log: [{ kind: 'system', code: 'start' }],
+    procCounts: {},
+    listenerTriggers: 0,
   };
 
   const ignore: GameEvent[] = [];
@@ -244,6 +261,8 @@ export function createDraftMatch(config: DraftMatchConfig): GameState {
       newPlayer(config.names[1], classes[1], maxHpFor('drafts', classes[1])),
     ],
     log: [{ kind: 'system', code: 'start' }],
+    procCounts: {},
+    listenerTriggers: 0,
   };
   const ignore: GameEvent[] = [];
   applyClassSetup(state, ignore);
@@ -263,6 +282,8 @@ interface DealDamageOptions {
   doubleVsWards?: boolean;
   /** Internal recursion depth for Spiked Ward chains. */
   spikeDepth?: number;
+  /** Internal: listeners already ran for this effect chain (prevents listener recursion). */
+  listenerDepth?: number;
 }
 
 function dealDamage(
@@ -361,7 +382,15 @@ function dealDamage(
       if (foe.hp <= 0) { finishMatch(state, target, 'hp', events); break; }
     }
   }
-  return { amount, absorbed, hpLoss, lethal };
+  if ((opts.listenerDepth ?? 0) === 0 && state.status === 'playing') {
+    const dealt = hpLoss + absorbed;
+    if (dealt > 0) {
+      fireListeners(state, 'damageDealt', source, dealt, events);
+      fireListeners(state, 'damageTaken', target, hpLoss, events);
+    }
+  }
+  // A listener may have healed the target back up; report the live outcome.
+  return { amount, absorbed, hpLoss, lethal: t.hp <= 0 };
 }
 
 /** Leave a ward, applying Bulwark Doctrine's bonus Block for its owner. */
@@ -374,6 +403,7 @@ function addWard(
   events: GameEvent[],
   spike?: number,
   child?: boolean,
+  listenerDepth = 0,
 ): Ward {
   const p = state.players[player];
   const bonus = p.bulwark + (p.classId === 'warden' ? 1 : 0);
@@ -388,6 +418,7 @@ function addWard(
   };
   state.players[player].wards.push(ward);
   events.push({ type: 'wardPlaced', player, ward: { ...ward } });
+  if (listenerDepth === 0) fireListeners(state, 'wardCreated', player, hp, events);
   return ward;
 }
 
@@ -459,6 +490,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       } else {
         events.push({ type: 'asideTicked', player, kind, amount: healed, roundsLeft, hpAfter: p.hp, lethal: false });
       }
+      if (healed > 0) fireListeners(state, 'hpHealed', player, healed, events);
       if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
       continue;
     }
@@ -559,6 +591,217 @@ function applyBleed(state: GameState, source: PlayerIndex, target: PlayerIndex, 
   events.push({ type: 'bleedApplied', source, target, amount, bleedAfter: t.bleed });
 }
 
+/* ================= PROCS ================= */
+
+/** Advance the deterministic RNG and report whether a percentage roll succeeds. */
+function chance(state: GameState, percent: number): boolean {
+  if (percent >= 100) return true;
+  if (percent <= 0) return false;
+  const step = nextRandom(state.rngState);
+  state.rngState = step.state;
+  return step.value * 100 < percent;
+}
+
+interface ActiveListener {
+  uid: string;
+  cardId: CardId;
+  triggersThisTurn: number;
+  permanent: boolean;
+}
+
+/** Permanent Power listeners first, then aside listeners, both in play order. */
+function activeListeners(state: GameState, owner: PlayerIndex): ActiveListener[] {
+  const p = state.players[owner];
+  const out: ActiveListener[] = p.listeners.map(l => ({
+    uid: l.uid,
+    cardId: l.cardId,
+    triggersThisTurn: l.triggersThisTurn,
+    permanent: true,
+  }));
+  for (const aside of p.asides) {
+    if (!CARDS[aside.cardId]?.listener) continue;
+    out.push({
+      uid: aside.uid,
+      cardId: aside.cardId,
+      triggersThisTurn: state.procCounts[`l:${aside.uid}`] ?? 0,
+      permanent: false,
+    });
+  }
+  return out;
+}
+
+/**
+ * Fire every listener on `owner` watching `on`, in stable order. Listener
+ * effects never trigger listeners again: their proc context passes
+ * listenerDepth 1 down to the effect helpers.
+ */
+function fireListeners(state: GameState, on: ProcEventKind, owner: PlayerIndex, amount: number, events: GameEvent[]): void {
+  if (state.status !== 'playing') return;
+  for (const active of activeListeners(state, owner)) {
+    if (state.listenerTriggers >= MAX_LISTENER_TRIGGERS_PER_TURN) break;
+    if (active.triggersThisTurn >= MAX_TRIGGERS_PER_LISTENER) continue;
+    const listener = CARDS[active.cardId]?.listener;
+    if (!listener || listener.on !== on) continue;
+    if (listener.chance != null && !chance(state, listener.chance)) continue;
+    if (active.permanent) {
+      const inst = state.players[owner].listeners.find(l => l.uid === active.uid);
+      if (inst) inst.triggersThisTurn += 1;
+    } else {
+      state.procCounts[`l:${active.uid}`] = (state.procCounts[`l:${active.uid}`] ?? 0) + 1;
+    }
+    state.listenerTriggers += 1;
+    events.push({ type: 'listenerTriggered', player: owner, cardId: active.cardId, event: on, amount });
+    listener.effect(makeProcContext(state, owner, otherPlayer(owner), amount, events, 1));
+    if (state.status !== 'playing') return;
+  }
+}
+
+/** Effect surface handed to listener and reaction effects. */
+function makeProcContext(
+  state: GameState,
+  self: PlayerIndex,
+  target: PlayerIndex,
+  amount: number,
+  events: GameEvent[],
+  listenerDepth: number,
+): ProcContext {
+  return {
+    self,
+    target,
+    amount,
+    dealDamage(dmg, opts) {
+      dealDamage(state, self, target, dmg, events, { ...opts, listenerDepth });
+    },
+    healSelf(heal) {
+      const p = state.players[self];
+      const healed = Math.min(heal, p.maxHp - p.hp);
+      if (healed > 0) {
+        p.hp += healed;
+        events.push({ type: 'healed', player: self, amount: healed, hpAfter: p.hp });
+      }
+      return healed;
+    },
+    leaveWard(block) {
+      addWard(state, self, 'defend', block, `c${state.nextUid++}`, events, undefined, true, listenerDepth);
+    },
+    applyBleed(stacks) {
+      applyBleed(state, self, target, stacks, events);
+    },
+    applyWeak(stacks) {
+      const t = state.players[target];
+      t.weak += stacks;
+      t.weakRound = state.turn;
+      events.push({ type: 'weakApplied', source: self, target, amount: stacks, weakAfter: t.weak });
+    },
+    applyVulnerable(stacks) {
+      const t = state.players[target];
+      t.vuln += stacks;
+      t.vulnRound = state.turn;
+      events.push({ type: 'vulnApplied', source: self, target, amount: stacks, vulnAfter: t.vuln, absorbed: 0 });
+    },
+    gainStrength(stacks) {
+      const p = state.players[self];
+      p.strength += stacks;
+      p.strengthRound = state.turn;
+      events.push({ type: 'strengthGained', player: self, amount: stacks, strengthAfter: p.strength });
+    },
+    drawCards(count) {
+      return drawCards(state, self, count, events).length;
+    },
+    gainEnergy(energy) {
+      const p = state.players[self];
+      p.energy += energy;
+      events.push({ type: 'energyGained', player: self, amount: energy, energyAfter: p.energy });
+    },
+  };
+}
+
+function hasMark(state: GameState, target: PlayerIndex, mark: ReactionMark): boolean {
+  if (mark.kind === 'asideTag') {
+    return state.players[target].asides.some(a => (CARDS[a.cardId].tags ?? []).includes(mark.tag));
+  }
+  if (mark.kind === 'status') {
+    const p = state.players[target];
+    if (mark.status === 'bleed') return p.bleed > 0;
+    if (mark.status === 'vulnerable') return p.vuln > 0;
+    return p.weak > 0;
+  }
+  return state.players[target].wards.length > 0;
+}
+
+/** Stable identity of the mark instance a reaction would consume (for the per-turn ledger). */
+function markKey(state: GameState, target: PlayerIndex, mark: ReactionMark): string {
+  if (mark.kind === 'asideTag') {
+    const aside = state.players[target].asides.find(a => (CARDS[a.cardId].tags ?? []).includes(mark.tag));
+    return aside ? aside.uid : `none:${mark.tag}`;
+  }
+  if (mark.kind === 'status') return `status:${mark.status}`;
+  return state.players[target].wards[0]?.uid ?? 'none:ward';
+}
+
+/** Remove the mark a reaction consumes and return its magnitude. */
+function consumeMark(state: GameState, target: PlayerIndex, mark: ReactionMark, source: PlayerIndex, events: GameEvent[]): number {
+  const t = state.players[target];
+  if (mark.kind === 'asideTag') {
+    const aside = t.asides.find(a => (CARDS[a.cardId].tags ?? []).includes(mark.tag));
+    if (!aside) return 0;
+    const amount = aside.amount;
+    expireAside(state, target, aside, events);
+    return amount;
+  }
+  if (mark.kind === 'status') {
+    if (mark.status === 'bleed') {
+      const amount = t.bleed;
+      t.bleed = 0;
+      return amount;
+    }
+    if (mark.status === 'vulnerable') {
+      if (t.vuln <= 0) return 0;
+      t.vuln -= 1;
+      return 1;
+    }
+    if (t.weak <= 0) return 0;
+    t.weak -= 1;
+    return 1;
+  }
+  if (t.wards.length === 0) return 0;
+  return shatterWardAt(state, target, 0, source, events);
+}
+
+/**
+ * Resolve tag reactions after a card resolves: at most MAX_PROCS_PER_CARD proc
+ * events per card, chains of at most MAX_CHAIN_DEPTH, and each reaction/mark
+ * pair at most MAX_PROCS_PER_CARD times per turn.
+ */
+function triggerReactions(state: GameState, side: PlayerIndex, cardId: CardId, events: GameEvent[]): void {
+  if (state.status !== 'playing') return;
+  const tags = CARDS[cardId].tags ?? [];
+  if (tags.length === 0) return;
+  const target = otherPlayer(side);
+  let budget = MAX_PROCS_PER_CARD;
+  for (const tag of tags) {
+    let chainTag: CardTag | null = tag;
+    let depth = 0;
+    while (chainTag && depth < MAX_CHAIN_DEPTH && budget > 0) {
+      const current: CardTag = chainTag;
+      const reaction: ReactionDef | undefined = REACTIONS.find(r =>
+        r.trigger === current &&
+        hasMark(state, target, r.mark) &&
+        (state.procCounts[`${r.id}:${markKey(state, target, r.mark)}`] ?? 0) < MAX_PROCS_PER_CARD,
+      );
+      if (!reaction) break;
+      const key = `${reaction.id}:${markKey(state, target, reaction.mark)}`;
+      state.procCounts[key] = (state.procCounts[key] ?? 0) + 1;
+      budget -= 1;
+      depth += 1;
+      const amount = consumeMark(state, target, reaction.mark, side, events);
+      events.push({ type: 'reaction', player: side, reactionId: reaction.id, name: reaction.name, depth, amount });
+      reaction.effect(makeProcContext(state, side, target, amount, events, 0));
+      chainTag = reaction.produces ?? null;
+    }
+  }
+}
+
 /**
  * Statuses lose 1 level per round, starting one full round after they were last raised:
  * applied in round N -> still full in round N+1 -> ticks at the start of round N+2.
@@ -589,6 +832,12 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   if (player === 0) state.turn += 1;
   state.active = player;
   events.push({ type: 'turnStart', player, turn: state.turn });
+  // Fresh proc budget for the new turn.
+  state.procCounts = {};
+  state.listenerTriggers = 0;
+  for (const seat of [0, 1] as const) {
+    for (const listener of state.players[seat].listeners) listener.triggersThisTurn = 0;
+  }
   if (player === 0) {
     tickStatusesFor(state, 0, events);
     tickStatusesFor(state, 1, events);
@@ -957,6 +1206,7 @@ function resolveCard(
       s.hp += healed;
       outcome.healed += healed;
       events.push({ type: 'healed', player: side, amount: healed, hpAfter: s.hp });
+      if (healed > 0) fireListeners(state, 'hpHealed', side, healed, events);
       return healed;
     },
 
@@ -1161,6 +1411,13 @@ function resolveCard(
 
   def.play(ctx);
 
+  // A Power carrying a listener registers it permanently.
+  if (def.listener && def.type === 'power') {
+    p.listeners.push({ uid: `c${state.nextUid++}`, cardId: def.id, triggersThisTurn: 0 });
+    outcome.powerApplied = true;
+  }
+  fireListeners(state, 'cardPlayed', side, 1, events);
+
   // Assassin: attacks that connect can open a Bleed.
   if (p.classId === 'assassin' && def.type === 'attack' && state.status === 'playing' && state.players[target].hp > 0) {
     const dealt = outcome.damage !== null && (outcome.damage.hpLoss > 0 || outcome.damage.absorbed > 0);
@@ -1170,6 +1427,9 @@ function resolveCard(
       if (roll.value < 0.2) applyBleed(state, side, target, 1, events);
     }
   }
+
+  // Tag reactions run after the card's own effect and class riders.
+  triggerReactions(state, side, card.cardId, events);
 
   // Only the played card itself can stay on the table (as its ward or true
   // aside). Generated children and card effects (Pilfer, Mirror Ward, Echo,

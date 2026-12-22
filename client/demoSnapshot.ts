@@ -51,6 +51,7 @@ function view(partial: Partial<PlayerView>): PlayerView {
     mulligansLeft: 2,
     classId: 'warden',
     bleed: 0,
+    listeners: [],
     ...partial,
   };
 }
@@ -76,6 +77,8 @@ function snap(partial: Partial<GameSnapshot>, players: [PlayerView, PlayerView])
     serverNow: now,
     turnTimeMs: 120_000,
     log: [],
+    listenerTriggers: 0,
+    listenerTriggerCap: 4,
     ...partial,
     players,
   };

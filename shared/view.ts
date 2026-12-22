@@ -1,4 +1,5 @@
 import { CARDS, asideCardIdForKind } from './cards';
+import { MAX_LISTENER_TRIGGERS_PER_TURN } from './procs';
 import type { AsideKind, CardId, GameEvent, GameSnapshot, GameState, PlayerIndex, PlayerState, PlayerView } from './types';
 
 export interface SnapshotMeta {
@@ -69,6 +70,7 @@ function toPlayerView(
     mulligansLeft: own ? p.mulligansLeft : 0,
     classId: p.classId,
     bleed: p.bleed,
+    listeners: p.listeners.map(l => ({ ...l })),
   };
 }
 
@@ -100,6 +102,8 @@ export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: Snapshot
     serverNow: meta.serverNow,
     turnTimeMs: meta.turnTimeMs,
     log: state.log.map(entry => ({ ...entry })),
+    listenerTriggers: state.listenerTriggers,
+    listenerTriggerCap: MAX_LISTENER_TRIGGERS_PER_TURN,
   };
 }
 

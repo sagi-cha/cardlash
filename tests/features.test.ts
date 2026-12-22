@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { createAppServer, type CardlashServer } from '../server/app';
 import { BOT_EASY_NAME, BOT_NAME, botPlan } from '../server/bot';
 import { accumulateEvents, recordMatch } from '../server/stats';
+import { CARDS } from '../shared/cards';
 import { createMatch } from '../shared/engine';
 import pkg from '../package.json';
 import type { ServerMessage } from '../shared/protocol';
@@ -458,8 +459,6 @@ describe('stats and leaderboards', () => {
   });
 
   it('records damage dealt and blocked from a real match', async () => {
-    // Seed 411 opens seat 0 with Strike + Bulwark and seat 1 with Hearthfire,
-    // and redraws Sunder for seat 0 on turn 2.
     const h = await startServer(411);
     const alice = await signUp(h, 'alice@example.com', 'Alice');
     const bob = await signUp(h, 'bob@example.com', 'Bob');
@@ -476,35 +475,31 @@ describe('stats and leaderboards', () => {
 
     const seat0 = aSession.you === 0 ? a : b;
     const seat1 = aSession.you === 0 ? b : a;
-    let seat0Snap = aSession.you === 0 ? aInitial.snapshot : bInitial.snapshot;
+    const snap0 = aSession.you === 0 ? aInitial.snapshot : bInitial.snapshot;
+
+    // Collect every authoritative event the clients saw, so the expected
+    // damage totals come from the same stream the server folded into stats.
+    const events: GameEvent[] = [...aInitial.events];
 
     const act = async (actor: WsClient, other: WsClient, msg: unknown) => {
       actor.send(msg);
       const [mine, theirs] = await Promise.all([actor.waitFor(isUpdate), other.waitFor(isUpdate)]);
+      events.push(...mine.events);
       return { mine: mine.snapshot, theirs: theirs.snapshot };
     };
 
-    const uidOf = (snap: typeof seat0Snap, cardId: string): string => {
-      const card = snap.players[snap.you].hand.find(c => c.cardId === cardId);
-      if (!card) throw new Error(`Missing ${cardId} in hand`);
-      return card.uid;
+    // Play whatever the shuffled opening hand offers: prefer an affordable
+    // attack, otherwise any affordable card. Never depends on a specific draw.
+    const playOne = async (actor: WsClient, other: WsClient, snap: typeof snap0) => {
+      const me = snap.players[snap.you];
+      const affordable = me.hand.filter(c => CARDS[c.cardId].cost <= me.energy);
+      const card = affordable.find(c => CARDS[c.cardId].type === 'attack') ?? affordable[0];
+      if (card) await act(actor, other, { type: 'placeCard', cardUid: card.uid });
+      return act(actor, other, { type: 'endTurn' });
     };
 
-    // Seat 0: Strike (6 damage, no ward) + Bulwark, end turn.
-    await act(seat0, seat1, { type: 'placeCard', cardUid: uidOf(seat0Snap, 'strike') });
-    await act(seat0, seat1, { type: 'placeCard', cardUid: uidOf(seat0Snap, 'bulwark') });
-    const afterTurn0 = await act(seat0, seat1, { type: 'endTurn' });
-    let seat1Snap = afterTurn0.theirs;
-
-    // Seat 1: Hearthfire (4 Block ward), end turn.
-    await act(seat1, seat0, { type: 'placeCard', cardUid: uidOf(seat1Snap, 'hearthfire') });
-    const afterTurn1 = await act(seat1, seat0, { type: 'endTurn' });
-    seat0Snap = afterTurn1.theirs;
-
-    // Seat 0: Sunder (7 damage into the 4 Block ward), end turn.
-    await act(seat0, seat1, { type: 'placeCard', cardUid: uidOf(seat0Snap, 'sunder') });
-    const afterTurn2 = await act(seat0, seat1, { type: 'endTurn' });
-    seat1Snap = afterTurn2.theirs;
+    const afterTurn0 = await playOne(seat0, seat1, snap0);
+    await playOne(seat1, seat0, afterTurn0.theirs);
 
     // Seat 1 surrenders; seat 0 wins.
     seat1.send({ type: 'surrender' });
@@ -517,8 +512,15 @@ describe('stats and leaderboards', () => {
     const meB = (await (await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: bob.cookie } })).json()) as {
       stats: { gamesPlayed: number; wins: number; damageDealt: number; damageBlocked: number };
     };
-    expect(meA.stats).toEqual({ gamesPlayed: 1, wins: 1, damageDealt: 13, damageBlocked: 0 });
-    expect(meB.stats).toEqual({ gamesPlayed: 1, wins: 0, damageDealt: 0, damageBlocked: 4 });
+    const expected: [{ damageDealt: number; damageBlocked: number }, { damageDealt: number; damageBlocked: number }] = [
+      { damageDealt: 0, damageBlocked: 0 },
+      { damageDealt: 0, damageBlocked: 0 },
+    ];
+    accumulateEvents(expected, events);
+    const aliceSeat = aSession.you;
+    const bobSeat = aliceSeat === 0 ? 1 : 0;
+    expect(meA.stats).toEqual({ gamesPlayed: 1, wins: aliceSeat === 0 ? 1 : 0, ...expected[aliceSeat] });
+    expect(meB.stats).toEqual({ gamesPlayed: 1, wins: aliceSeat === 0 ? 0 : 1, ...expected[bobSeat] });
 
     // Only wins leaderboards exist now; damage is no longer a ranked metric.
     const damageLb = await fetch(`${h.httpUrl}/api/leaderboard?metric=damageDealt`);

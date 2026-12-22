@@ -89,3 +89,27 @@ reviewed for clarity, fun and theme, including an impartial agent pass.
 11. Verification skill written and run against the real app.
 
 Out of scope: rarity, deckbuilding, new game modes, class leaderboards, merging.
+
+## Ruleset switch (added after approval)
+
+The new rules must ship behind a live admin toggle, with classic and experimental co-existing.
+
+- **Rulesets**: `classic` (exactly v0.8.2 rules, cards and decks) and `experimental` (everything in
+  this plan). The active ruleset is stored in `app_meta` and defaults to `classic`.
+- **Live toggle**: Admin panel control flips it with no restart. Each Room pins the ruleset when its
+  game starts (queue match, bot match, draft, private room); games already in progress keep the
+  ruleset they started with forever. A draft pins it at draft start and keeps it into the match.
+- **Engine**: `GameState.ruleset` is pinned at creation. All new mechanics are gated on it:
+  reactions and listeners only dispatch in experimental, classes are only assigned in experimental.
+  New state fields exist in both but stay inert in classic.
+- **Card data**: classic card definitions are never deleted or retuned. `CARDS` holds every card;
+  `CLASSIC_POOL` (the original 63) and the original 83-card starter deck are frozen, while the
+  experimental 150-card pool and 48 class cards are separate lists. Rewritten cards get new ids.
+- **Stats**: `user_mode_stats` gains a `ruleset` column (key user + mode + ruleset); existing rows
+  backfill as classic. Leaderboards are kept separate per ruleset and both are always visible, with
+  the experimental one marked "Experimental". Profile shows classic and experimental stats
+  side by side, experimental badged.
+- **Analytics**: analytics match rows record the ruleset so the admin analytics can filter it.
+- **Verification**: a classic match played after the toggle must produce the same rules as today,
+  and an in-progress classic match must survive flipping the toggle.
+
