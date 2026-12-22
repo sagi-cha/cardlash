@@ -16,12 +16,15 @@ export function SettingsTab({
   onMeChange,
   onAuthChanged,
   onAccountDeleted,
+  locked = false,
 }: {
   user: SessionUser | null;
   me: MeResponse | null;
   onMeChange: (me: MeResponse | null) => void;
   onAuthChanged: () => void;
   onAccountDeleted: () => void;
+  /** True while queued: identity and account changes are locked server-side too. */
+  locked?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -310,7 +313,7 @@ export function SettingsTab({
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={e => void upload(e)}
-              disabled={busy}
+              disabled={busy || locked}
             />
           </label>
           <div className="auth-panel__hint">PNG, JPEG, WebP or GIF up to 5 MB. Automatically resized and compressed under 1 MB.</div>
@@ -324,7 +327,11 @@ export function SettingsTab({
 
       <section className="settings-section" aria-labelledby="settingsAccount">
         <h3 className="settings-section__title" id="settingsAccount">Account</h3>
-        <p className="settings-section__sub">Update how you sign in.</p>
+        <p className="settings-section__sub">
+          {locked
+            ? 'You are in the queue: identity and account changes are locked until you cancel.'
+            : 'Update how you sign in.'}
+        </p>
         <form className="profile-form" onSubmit={e => void saveName(e)}>
           <label className="lobby__label" htmlFor="profileName">Display name</label>
           <div className="profile-form__row">
@@ -334,10 +341,10 @@ export function SettingsTab({
               type="text"
               value={nameValue}
               maxLength={MAX_NAME_LENGTH}
-              disabled={fieldBusy !== null}
+              disabled={fieldBusy !== null || locked}
               onChange={e => setNameValue(e.target.value)}
             />
-            <button className="gold-btn" type="submit" disabled={fieldBusy !== null}>
+            <button className="gold-btn" type="submit" disabled={fieldBusy !== null || locked}>
               {fieldBusy === 'name' ? 'Saving…' : 'Save'}
             </button>
           </div>
@@ -352,10 +359,10 @@ export function SettingsTab({
               type="email"
               value={emailValue}
               autoComplete="email"
-              disabled={fieldBusy !== null}
+              disabled={fieldBusy !== null || locked}
               onChange={e => setEmailValue(e.target.value)}
             />
-            <button className="gold-btn" type="submit" disabled={fieldBusy !== null}>
+            <button className="gold-btn" type="submit" disabled={fieldBusy !== null || locked}>
               {fieldBusy === 'email' ? 'Saving…' : 'Save'}
             </button>
           </div>
@@ -371,7 +378,7 @@ export function SettingsTab({
               placeholder="Current password"
               autoComplete="current-password"
               value={currentPassword}
-              disabled={fieldBusy !== null}
+              disabled={fieldBusy !== null || locked}
               onChange={e => setCurrentPassword(e.target.value)}
             />
             <input
@@ -381,10 +388,10 @@ export function SettingsTab({
               autoComplete="new-password"
               minLength={8}
               value={newPassword}
-              disabled={fieldBusy !== null}
+              disabled={fieldBusy !== null || locked}
               onChange={e => setNewPassword(e.target.value)}
             />
-            <button className="gold-btn" type="submit" disabled={fieldBusy !== null}>
+            <button className="gold-btn" type="submit" disabled={fieldBusy !== null || locked}>
               {fieldBusy === 'password' ? 'Saving…' : 'Save'}
             </button>
           </div>

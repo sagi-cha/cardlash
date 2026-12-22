@@ -385,6 +385,7 @@ export function Home({
               <SettingsTab
                 user={user}
                 me={me}
+                locked={queue.inQueue}
                 onMeChange={setMe}
                 onAuthChanged={onAuthChanged}
                 onAccountDeleted={onAccountDeleted}

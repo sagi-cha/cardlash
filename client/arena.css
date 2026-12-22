@@ -2437,3 +2437,26 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .lb-section__title{display:flex; align-items:center; gap:8px; margin:0 0 10px; font-size:15px; font-weight:700; color:var(--h-text)}
 .lb-badge{padding:2px 8px; border:1px solid var(--h-brass); border-radius:999px; font-size:10px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:var(--h-brass)}
 
+/* ---------- match clocks and timeout (clocked modes) ---------- */
+.match-clocks{display:inline-flex; align-items:center; gap:6px; margin-left:10px; vertical-align:middle; text-transform:none}
+.match-clock{
+  display:inline-flex; align-items:center; gap:6px;
+  padding:2px 8px; border:1px solid var(--h-line-strong); border-radius:4px;
+  font-family:var(--h-mono); font-size:11px; line-height:1.4; color:var(--h-text-3);
+  transition:border-color 140ms var(--h-ease), color 140ms var(--h-ease);
+}
+.match-clock__dot{width:5px; height:5px; border-radius:50%; background:var(--h-text-3); opacity:.35; flex:none}
+.match-clock__who{max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--h-sans); font-size:10px; letter-spacing:.02em}
+.match-clock__time{font-variant-numeric:tabular-nums; letter-spacing:.04em; color:var(--h-text-2)}
+.match-clock.is-running{border-color:rgba(212,162,76,.55); color:var(--h-text)}
+.match-clock.is-running .match-clock__dot{background:var(--h-brass); opacity:1; animation:clockPulse 1.6s ease-in-out infinite}
+.match-clock.is-running .match-clock__time{color:var(--h-brass-bright)}
+.match-clock.is-low{border-color:rgba(229,72,77,.55)}
+.match-clock.is-low .match-clock__time{color:#ff8a7d}
+.match-clock.is-low.is-running .match-clock__dot{background:#ff6a55}
+@keyframes clockPulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+.overlay--timeout{background:rgba(10,6,6,.82)}
+.overlay__card--timeout{border-color:rgba(229,72,77,.45); box-shadow:0 30px 70px rgba(0,0,0,.7), 0 0 44px rgba(229,72,77,.12), inset 0 1px 0 rgba(255,255,255,.08)}
+.timeout-emblem{display:flex; justify-content:center; margin-bottom:10px; color:#e07a6a}
+

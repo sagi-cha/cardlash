@@ -1,0 +1,386 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DatabaseSync } from 'node:sqlite';
+import type { WebSocket } from 'ws';
+
+import { CARDS } from '../shared/cards';
+import { CLASS_CARDS } from '../shared/classes';
+import type { ActiveMatchesMessage, DeckCard } from '../shared/competitive';
+import type { ServerMessage } from '../shared/protocol';
+import { STANDARD_POOL } from '../shared/pools';
+import type { CardId, ClassId, GameMode, PlayerIndex } from '../shared/types';
+import { getDailyConfig, utcDateKey } from '../server/daily';
+import { openDatabase } from '../server/db';
+import { createDeck, setActiveDeck, validateDeck, type SavedDeck } from '../server/decks';
+import { MatchStore } from '../server/matchStore';
+import { RoomManager, type RoomManagerOptions } from '../server/rooms';
+import { recordMatch, setActiveClass } from '../server/stats';
+
+type Handler = (...args: unknown[]) => void;
+
+/** Minimal WebSocket stand-in for driving the room manager without a network. */
+class FakeSocket {
+  readyState = 1;
+  readonly sent: string[] = [];
+  private readonly handlers = new Map<string, Handler[]>();
+
+  on(event: string, handler: Handler): void {
+    const list = this.handlers.get(event) ?? [];
+    list.push(handler);
+    this.handlers.set(event, list);
+  }
+
+  emit(event: string, ...args: unknown[]): void {
+    for (const handler of this.handlers.get(event) ?? []) handler(...args);
+  }
+
+  send(data: string): void {
+    this.sent.push(data);
+  }
+
+  ping(): void {
+    this.emit('pong');
+  }
+
+  terminate(): void {
+    this.readyState = 3;
+  }
+
+  close(): void {
+    this.readyState = 3;
+    this.emit('close');
+  }
+
+  say(message: unknown): void {
+    this.emit('message', Buffer.from(JSON.stringify(message)));
+  }
+
+  messages(): ServerMessage[] {
+    return this.sent.map(raw => JSON.parse(raw) as ServerMessage);
+  }
+
+  last<T extends ServerMessage['type']>(type: T): Extract<ServerMessage, { type: T }> | undefined {
+    return [...this.messages()].reverse().find(
+      (message): message is Extract<ServerMessage, { type: T }> => message.type === type,
+    );
+  }
+}
+
+const managers: RoomManager[] = [];
+
+afterEach(() => {
+  for (const rooms of managers.splice(0)) rooms.dispose();
+  vi.useRealTimers();
+});
+
+function makeRooms(db: DatabaseSync, options: Partial<RoomManagerOptions> = {}): RoomManager {
+  const rooms = new RoomManager({ db, seed: () => 42, queueRandom: () => 0, botDelayMs: 1, ...options });
+  managers.push(rooms);
+  return rooms;
+}
+
+function connect(rooms: RoomManager, socket: FakeSocket, id: string, name: string): void {
+  rooms.connect(socket as unknown as WebSocket, { id, name });
+}
+
+function matchIdFor(db: DatabaseSync, userId: string): string {
+  const record = new MatchStore(db).activeForUser(userId)[0];
+  if (!record) throw new Error(`no live match for ${userId}`);
+  return record.matchId;
+}
+
+function lastUpdate(socket: FakeSocket): Extract<ServerMessage, { type: 'matchUpdate' }> | undefined {
+  return socket.last('matchUpdate');
+}
+
+function activeMatches(socket: FakeSocket): ActiveMatchesMessage | undefined {
+  return socket.last('activeMatches');
+}
+
+function queueTwo(
+  db: DatabaseSync,
+  rooms: RoomManager,
+  alice: FakeSocket,
+  bob: FakeSocket,
+  modes: GameMode[],
+  extra: { clock?: 300 | 900 | 1440 } = {},
+): void {
+  alice.say({ type: 'queueJoin', modes, ...extra });
+  bob.say({ type: 'queueJoin', modes, ...extra });
+  expect(matchIdFor(db, 'alice')).toBeTruthy();
+}
+
+/** A legal 40-card deck for one class: the 18 cheapest pool cards twice plus two class cards twice. */
+function seedDeck(db: DatabaseSync, userId: string, classId: ClassId): SavedDeck {
+  setActiveClass(db, userId, classId);
+  const classCards = [...CLASS_CARDS[classId]].sort((a, b) => CARDS[a].cost - CARDS[b].cost);
+  const pool = [...STANDARD_POOL].sort((a, b) => CARDS[a].cost - CARDS[b].cost).slice(0, 18);
+  const cards: DeckCard[] = pool.map(cardId => ({ cardId, copies: 2 }));
+  cards.push({ cardId: classCards[0]!, copies: 2 }, { cardId: classCards[1]!, copies: 2 });
+  expect(validateDeck(classId, cards)).toEqual([]);
+  const created = createDeck(db, userId, { name: 'Test deck', classId, cards, isPublic: false });
+  if (!created.ok) throw new Error(`test deck rejected: ${created.errors.map(e => e.message).join(', ')}`);
+  setActiveDeck(db, userId, created.deck.id);
+  return created.deck;
+}
+
+describe('live match persistence and rejoin', () => {
+  it('rehydrates a live match after a restart and lets both players rejoin by account', () => {
+    const { db } = openDatabase(':memory:');
+    const roomsA = makeRooms(db);
+    const alice1 = new FakeSocket();
+    const bob1 = new FakeSocket();
+    connect(roomsA, alice1, 'alice', 'Alice');
+    connect(roomsA, bob1, 'bob', 'Bob');
+    queueTwo(db, roomsA, alice1, bob1, ['duels']);
+    const matchId = matchIdFor(db, 'alice');
+
+    roomsA.dispose();
+
+    const roomsB = makeRooms(db);
+    const alice2 = new FakeSocket();
+    const bob2 = new FakeSocket();
+    connect(roomsB, alice2, 'alice', 'Alice');
+    connect(roomsB, bob2, 'bob', 'Bob');
+
+    const summary = activeMatches(alice2)?.matches[0];
+    expect(summary).toMatchObject({ matchId, mode: 'duels', opponent: 'Bob' });
+    expect(summary?.startedAt).toBeGreaterThan(0);
+
+    alice2.say({ type: 'rejoinMatch', matchId });
+    bob2.say({ type: 'rejoinMatch', matchId });
+    expect(alice2.last('session')?.code).toBeTruthy();
+    expect(lastUpdate(alice2)?.initial).toBe(true);
+    expect(lastUpdate(bob2)?.initial).toBe(true);
+    expect(lastUpdate(alice2)?.snapshot.planning).toBe(true);
+
+    alice2.say({ type: 'endTurn' });
+    bob2.say({ type: 'endTurn' });
+    expect(lastUpdate(alice2)?.snapshot.planning).toBe(false);
+    expect(lastUpdate(bob2)?.snapshot.turn).toBe(2);
+  });
+
+  it('transfers a seat to the reconnecting device and closes the old connection', () => {
+    const { db } = openDatabase(':memory:');
+    const rooms = makeRooms(db);
+    const alice1 = new FakeSocket();
+    const bob = new FakeSocket();
+    connect(rooms, alice1, 'alice', 'Alice');
+    connect(rooms, bob, 'bob', 'Bob');
+    queueTwo(db, rooms, alice1, bob, ['duels']);
+    const matchId = matchIdFor(db, 'alice');
+
+    const alice2 = new FakeSocket();
+    connect(rooms, alice2, 'alice', 'Alice');
+    alice2.say({ type: 'rejoinMatch', matchId });
+
+    expect(alice1.readyState).toBe(3);
+    expect(lastUpdate(alice2)?.initial).toBe(true);
+    expect(lastUpdate(alice2)?.snapshot.you).toBe(lastUpdate(alice1)?.snapshot.you);
+  });
+
+  it('resigns a match as a loss, records the replay, and frees the seat', () => {
+    const { db } = openDatabase(':memory:');
+    const rooms = makeRooms(db);
+    const alice = new FakeSocket();
+    const bob = new FakeSocket();
+    connect(rooms, alice, 'alice', 'Alice');
+    connect(rooms, bob, 'bob', 'Bob');
+    queueTwo(db, rooms, alice, bob, ['duels']);
+    const matchId = matchIdFor(db, 'alice');
+
+    bob.say({ type: 'resignMatch', matchId });
+
+    const over = lastUpdate(alice);
+    expect(over?.snapshot.status).toBe('over');
+    expect(over?.snapshot.reason).toBe('surrender');
+    expect(over?.snapshot.winner).toBe(0);
+    expect(new MatchStore(db).activeForUser('bob')).toEqual([]);
+
+    const replay = db
+      .prepare('SELECT match_id, mode, winner, reason FROM replays WHERE match_id = ?')
+      .get(matchId) as { match_id: string; mode: string; winner: number; reason: string } | undefined;
+    expect(replay).toMatchObject({ mode: 'duels', winner: 0, reason: 'surrender' });
+    const owners = db
+      .prepare('SELECT user_id, seat FROM replay_owners WHERE match_id = ? ORDER BY seat')
+      .all(matchId) as unknown as Array<{ user_id: string; seat: number }>;
+    expect(owners).toEqual([
+      { user_id: 'alice', seat: 0 },
+      { user_id: 'bob', seat: 1 },
+    ]);
+
+    bob.say({ type: 'queueJoin', modes: ['duels'] });
+    expect(bob.last('queueState')?.inQueue).toBe(true);
+  });
+
+  it('keeps bot matches as practice: no stats rows, replay owned by the human only', () => {
+    const { db } = openDatabase(':memory:');
+    const rooms = makeRooms(db, { recordMatch: records => recordMatch(db, records) });
+    const alice = new FakeSocket();
+    connect(rooms, alice, 'alice', 'Alice');
+    alice.say({ type: 'playBot' });
+    alice.say({ type: 'surrender' });
+    expect(lastUpdate(alice)?.snapshot.status).toBe('over');
+
+    const stats = db.prepare('SELECT COUNT(*) AS n FROM user_mode_stats').get() as { n: number };
+    expect(stats.n).toBe(0);
+    const owners = db.prepare('SELECT user_id, seat FROM replay_owners ORDER BY seat').all() as unknown as Array<{
+      user_id: string;
+      seat: number;
+    }>;
+    expect(owners).toEqual([{ user_id: 'alice', seat: 0 }]);
+  });
+
+  it('plays the seeded daily challenge and records its attempt', () => {
+    const { db } = openDatabase(':memory:');
+    const rooms = makeRooms(db, { recordMatch: records => recordMatch(db, records) });
+    const alice = new FakeSocket();
+    connect(rooms, alice, 'alice', 'Alice');
+    alice.say({ type: 'playDaily' });
+
+    const config = getDailyConfig(utcDateKey(Date.now()));
+    const first = lastUpdate(alice);
+    expect(first?.snapshot.mode).toBe('duels');
+    expect(first?.snapshot.players[0].classId).toBe(config.classes[0]);
+    expect(first?.snapshot.players[1].classId).toBe(config.classes[1]);
+    expect(first?.snapshot.players[1].isBot).toBe(true);
+
+    const stored = new MatchStore(db).activeForUser('alice')[0];
+    expect(stored?.dailyDate).toBe(config.date);
+    expect(stored?.state?.seed).toBe(config.seed);
+
+    // The same seed and class pair deal the same opening hand to every player.
+    const bob = new FakeSocket();
+    connect(rooms, bob, 'bob', 'Bob');
+    bob.say({ type: 'playDaily' });
+    expect(lastUpdate(bob)?.snapshot.players[0].hand.map(card => card.cardId)).toEqual(
+      first?.snapshot.players[0].hand.map(card => card.cardId),
+    );
+
+    alice.say({ type: 'surrender' });
+    const over = lastUpdate(alice);
+    expect(over?.snapshot.status).toBe('over');
+
+    const attempt = db
+      .prepare('SELECT date, score, won, rounds, damage, hp_left FROM daily_scores WHERE user_id = ?')
+      .get('alice') as { date: string; score: number; won: number; rounds: number; damage: number; hp_left: number } | undefined;
+    expect(attempt?.date).toBe(config.date);
+    expect(attempt?.won).toBe(0);
+    expect(attempt?.rounds).toBe(over?.snapshot.turn);
+
+    // A daily is a bot match: practice mode writes no per-mode stats for either seat.
+    const stats = db
+      .prepare("SELECT COUNT(*) AS n FROM user_mode_stats WHERE user_id IN ('alice', 'bot-cardlash')")
+      .get() as { n: number };
+    expect(stats.n).toBe(0);
+
+    const replay = db.prepare('SELECT match_id FROM replays WHERE match_id = ?').get(stored?.matchId) as
+      | { match_id: string }
+      | undefined;
+    expect(replay?.match_id).toBe(stored?.matchId);
+  });
+
+  it('starts ranked matches with both saved decks and pushes rating changes to the seats', () => {
+    const { db } = openDatabase(':memory:');
+    const rooms = makeRooms(db);
+    const alice = new FakeSocket();
+    const bob = new FakeSocket();
+    connect(rooms, alice, 'alice', 'Alice');
+    connect(rooms, bob, 'bob', 'Bob');
+    const aliceDeck = seedDeck(db, 'alice', 'warden');
+    const bobDeck = seedDeck(db, 'bob', 'assassin');
+    queueTwo(db, rooms, alice, bob, ['ranked']);
+    const matchId = matchIdFor(db, 'alice');
+
+    const stored = new MatchStore(db).activeForUser('alice')[0];
+    expect(stored?.decks[0]?.id).toBe(aliceDeck.id);
+    expect(stored?.decks[1]?.id).toBe(bobDeck.id);
+    const state = stored?.state;
+    expect(state?.mode).toBe('ranked');
+    const deckCards = [
+      [...aliceDeck.cards].flatMap(card => Array<CardId>(card.copies).fill(card.cardId)),
+      [...bobDeck.cards].flatMap(card => Array<CardId>(card.copies).fill(card.cardId)),
+    ];
+    for (const seat of [0, 1] as PlayerIndex[]) {
+      const player = state?.players[seat];
+      const dealt = [...(player?.draw ?? []), ...(player?.hand ?? []), ...(player?.discard ?? []), ...(player?.queued ?? [])].map(card => card.cardId);
+      expect(dealt).toHaveLength(40);
+      expect(dealt.every(cardId => deckCards[seat]?.includes(cardId))).toBe(true);
+    }
+
+    bob.say({ type: 'resignMatch', matchId });
+    const aliceChange = alice.last('ratingUpdate');
+    const bobChange = bob.last('ratingUpdate');
+    expect(aliceChange?.delta).toBeGreaterThan(0);
+    expect(bobChange?.delta).toBeLessThan(0);
+    expect(aliceChange?.rating).toBe(1000 + (aliceChange?.delta ?? 0));
+    expect(bobChange?.rating).toBe(1000 + (bobChange?.delta ?? 0));
+
+    const history = db.prepare('SELECT COUNT(*) AS n FROM rating_history WHERE match_id = ?').get(matchId) as { n: number };
+    expect(history.n).toBe(2);
+  });
+
+  it('charges restart downtime to the running clock and times the match out', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-22T12:00:00Z'));
+    const { db } = openDatabase(':memory:');
+    const roomsA = makeRooms(db);
+    const alice1 = new FakeSocket();
+    const bob1 = new FakeSocket();
+    connect(roomsA, alice1, 'alice', 'Alice');
+    connect(roomsA, bob1, 'bob', 'Bob');
+    seedDeck(db, 'alice', 'warden');
+    seedDeck(db, 'bob', 'warden');
+    queueTwo(db, roomsA, alice1, bob1, ['timed'], { clock: 300 });
+    const matchId = matchIdFor(db, 'alice');
+
+    alice1.say({ type: 'endTurn' });
+    bob1.say({ type: 'endTurn' });
+    const running = alice1.last('clockState')?.running;
+    expect(running).not.toBeNull();
+
+    vi.advanceTimersByTime(60_000);
+    roomsA.dispose();
+
+    const roomsB = makeRooms(db);
+    const alice2 = new FakeSocket();
+    connect(roomsB, alice2, 'alice', 'Alice');
+    alice2.say({ type: 'rejoinMatch', matchId });
+    const clock = alice2.last('clockState');
+    const mySeat = lastUpdate(alice2)?.snapshot.you ?? 0;
+    const expectedMine = running === mySeat ? 240_000 : 300_000;
+    const expectedFoe = running === mySeat ? 300_000 : 240_000;
+    expect(clock?.yourMs).toBe(expectedMine);
+    expect(clock?.oppMs).toBe(expectedFoe);
+
+    vi.advanceTimersByTime(240_000);
+    const over = lastUpdate(alice2);
+    expect(over?.snapshot.status).toBe('over');
+    expect(over?.snapshot.reason).toBe('timeout');
+    expect(new MatchStore(db).activeForUser('alice')).toEqual([]);
+  });
+
+  it('resumes an in-progress draft from the same offer after a restart', () => {
+    const { db } = openDatabase(':memory:');
+    const roomsA = makeRooms(db);
+    const alice1 = new FakeSocket();
+    connect(roomsA, alice1, 'alice', 'Alice');
+    alice1.say({ type: 'playBot', mode: 'drafts' });
+    const offer = alice1.last('draftState')?.draft.offer ?? [];
+    expect(offer.length).toBeGreaterThan(0);
+    const matchId = matchIdFor(db, 'alice');
+
+    roomsA.dispose();
+    const roomsB = makeRooms(db);
+    const alice2 = new FakeSocket();
+    connect(roomsB, alice2, 'alice', 'Alice');
+    expect(activeMatches(alice2)?.matches[0]).toMatchObject({ matchId, mode: 'drafts' });
+    alice2.say({ type: 'rejoinMatch', matchId });
+    const resumed = alice2.last('draftState')?.draft;
+    expect(resumed?.offer).toEqual(offer);
+    expect(resumed?.round).toBe(1);
+
+    alice2.say({ type: 'draftPick', cardIds: offer.slice(0, 3) });
+    expect(alice2.last('draftState')?.draft.round).toBe(2);
+    expect(alice2.last('draftState')?.draft.deck).toHaveLength(3);
+  });
+});

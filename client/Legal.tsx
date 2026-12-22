@@ -63,22 +63,28 @@ function Terms({ config }: { config: LegalConfig }) {
 
       <h3>5. Your content</h3>
       <p>
-        You keep ownership of the profile picture, survey answers, bug reports and card ideas you submit. You grant us a
-        non-exclusive, worldwide, royalty-free licence to host, store, resize and display your profile picture, to use
-        survey answers to improve the game, to use bug reports to diagnose and fix problems, and to host, display,
-        adapt and use your card ideas (name, type, cost, description, functionality and drawn icon) in the community
-        gallery and in the game. Card ideas and their icons are shown publicly in the gallery; bug reports are visible
-        to admins and are not shown publicly. You confirm that you have the rights needed to upload your picture and
-        submit your ideas and reports. Your author identity is not shown next to your idea in the gallery.
-        We may remove or reject content that breaks these terms or the law.
+        You keep ownership of the profile picture, survey answers, bug reports, card ideas and custom decks you submit.
+        You grant us a non-exclusive, worldwide, royalty-free licence to host, store, resize and display your profile
+        picture, to use survey answers to improve the game, to use bug reports to diagnose and fix problems, to host,
+        display, adapt and use your card ideas (name, type, cost, description, functionality and drawn icon) in the
+        community gallery and in the game, and to store your custom decks and show them on your profile when you mark
+        them public. Card ideas and their icons are shown publicly in the gallery; bug reports are visible
+        to admins and are not shown publicly. Decks marked private are not shown on your profile, but an opponent can
+        still inspect the deck you play during a match. You confirm that you have the rights needed to upload your
+        picture and submit your ideas, decks and reports. Your author identity is not shown next to your idea in the
+        gallery. We may remove or reject content that breaks these terms or the law.
       </p>
 
       <h3>6. Game changes and availability</h3>
       <p>
         The game is provided on an evolving basis. We may change cards, balance, features, matchmaking or the service
         itself, and may suspend or discontinue it. We do not guarantee that the service will always be available or
-        error-free. To balance the game we record anonymous match statistics (cards played, draft picks, match length
-        and outcome); these contain no account ID, name, email or IP address. See the Privacy Policy for details.
+        error-free. Matches can run on a clock that keeps counting during your turn, including while you are
+        disconnected. Your active matches are listed in the lobby on any device, where you can rejoin or resign from
+        them. Ranked play keeps a rating, season history and badges; ratings reset between seasons as described in the
+        game. To balance the game and let matches be replayed, we record anonymous match statistics and replay logs
+        (cards played, draft picks, match length and outcome); these contain no account ID, name, email or IP address.
+        See the Privacy Policy for details.
       </p>
 
       <h3>7. Termination</h3>
@@ -133,6 +139,10 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li><b>Session data:</b> session token, expiry time, IP address and browser user agent.</li>
         <li><b>Rate-limit data:</b> your IP address and recent request counts, used to keep the service available and prevent abuse. These entries are short-lived and stale ones are pruned at server startup.</li>
         <li><b>Game data:</b> games played, wins, damage dealt and damage blocked, recorded per game mode and class; your saved class; the opening-seat record for each account pairing you played; and admin status where applicable.</li>
+        <li><b>Ranked and season data:</b> your rating and peak rating, wins, losses and games per season, each rating change with the match it came from, season badges (exact placement or percentile) and the seasons they belong to.</li>
+        <li><b>Custom deck data:</b> the decks you save (name, class, card list and power), whether each deck is public or private, and which deck you have selected as active.</li>
+        <li><b>Daily challenge data:</b> one row per attempt with its score, win or loss, rounds, damage, remaining HP and time. The daily board shows your best attempt of the day.</li>
+        <li><b>Match history and replay ownership:</b> the mapping from your account to the matches you played and your seat in them, which builds your match history. The replay log itself is anonymous and described below.</li>
         <li><b>Anonymous gameplay analytics:</b> information about each match — game mode, ruleset, app version, start and end time, duration, rounds, how the match ended, the winner's seat, each seat's type (human or bot), class and deck list, cards played, energy spent, damage, wards, status effects, draft offers and picks, a per-match event timeline, and a random match identifier. This data contains no account ID, display name, email address or IP address, and Cardlash does not link it to you.</li>
         <li><b>Profile picture:</b> the image you upload, stored as a compressed WebP file.</li>
         <li><b>Survey data:</b> optional 0–10 ratings and freehand answers you choose to submit.</li>
@@ -141,14 +151,16 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li><b>Technical data:</b> standard server logs needed to operate and secure the service. Cardlash keeps no access logs of its own; standard logs, if any, are the hosting provider's.</li>
       </ul>
       <p>
-        Your email address is used to sign in and identify your account. It is not displayed to other
-        players, but admins can see it to manage accounts and bug reports. We do not send verification,
-        notification or marketing emails.
+        Your display name, avatar, favourite class, rating, badges, public decks and match history are
+        shown on your profile page, which anyone can view, including guests, and other players can find
+        you by searching your name. Your email address is never shown there. It is used to sign in and
+        identify your account, and admins can see it to manage accounts and bug reports. We do not send
+        verification, notification or marketing emails.
       </p>
 
       <h3>3. Why we use it and legal bases</h3>
       <ul>
-        <li><b>Providing the game and account</b> (contract): sign-in, matchmaking, duels, stats, leaderboards and profile pictures.</li>
+        <li><b>Providing the game and account</b> (contract): sign-in, matchmaking, duels, ranked play with seasons and badges, custom decks, daily challenges, match clocks, stats, leaderboards, public profiles, match history, replays and profile pictures.</li>
         <li><b>Security and abuse prevention</b> (legitimate interests): rate limiting, session management, preventing cheating and attacks.</li>
         <li><b>Improving the game</b> (legitimate interests): understanding which parts are fun, which cards and drafts are over- or under-picked, and how matches play out, using anonymous gameplay analytics, survey feedback and playtest data.</li>
         <li><b>Survey responses</b> (consent): submitting the survey is optional and you can withdraw consent by contacting us.</li>
@@ -168,21 +180,33 @@ function Privacy({ config }: { config: LegalConfig }) {
       <p>
         We share data with the hosting and infrastructure providers needed to run the game (for example, the server and
         reverse proxy). We do not sell your personal data. We may disclose data if required by law or to protect the
-        service.
+        service. Profile pages are public, and a replay share link can be opened by anyone who has it; the link
+        contains a random match identifier, not your account details.
       </p>
 
       <h3>6. Retention</h3>
       <p>
-        Account data, stats, profile pictures, survey responses, card ideas, votes and bug reports are kept until you
-        delete your account. Session records expire after 7 days, verification records expire with their one-time
-        links, and rate-limit entries are pruned at server startup once they are older than 24 hours; stale rate-limit
-        and verification rows are not deleted continuously. When you delete your account, we remove your account,
-        sign-in credentials, sessions, stats per mode and class, per-class stats, saved class, opening-seat
-        history, admin flag, profile picture, survey response, card ideas, votes and bug reports from the live database.
+        Account data, stats, ratings and season records, badges, decks, daily scores, profile pictures, survey
+        responses, card ideas, votes, bug reports and replay ownership records are kept until you delete your account.
+        Session records expire after 7 days, verification records expire with their one-time links, and rate-limit
+        entries are pruned at server startup once they are older than 24 hours; stale rate-limit and verification rows
+        are not deleted continuously. Live match records (board, hands, seats, clocks and the action trail) are kept
+        only while a match is active or waiting and are deleted when it ends. When you delete your account, we remove
+        your account, sign-in credentials, sessions, stats per mode and class, per-class stats, saved class,
+        opening-seat history, admin flag, ratings and rating history, season badges, saved decks and active deck,
+        daily scores, replay ownership records, profile picture, survey response, card ideas, votes and bug reports
+        from the live database.
       </p>
       <p>
         Anonymous gameplay analytics are kept indefinitely so balance and design decisions stay reproducible over time.
         Because they are not linked to an account, they are not deleted when you delete your account.
+      </p>
+      <p>
+        Replays are anonymous gameplay logs: seed, action timeline, mode, version, timestamps, seat classes and bot
+        flags, with no account ID, display name, email address or IP address inside. They are kept indefinitely so
+        matches stay reproducible. Ownership is a separate mapping from an account to a match and seat; deleting your
+        account removes that mapping together with your match history, but not the anonymous replay log. Share links
+        can be opened by anyone who has the link.
       </p>
 
       <h3>7. Your rights</h3>
@@ -197,11 +221,12 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li>complain to your local data protection supervisory authority.</li>
       </ul>
       <p>
-        Cardlash does not link anonymous gameplay analytics to you, so they are not included in your data export and
-        are not erased when you delete your account. Your account-based game data (games played, wins, damage dealt and
-        blocked per mode and class), per-class stats, saved class and an opening-seat summary (pairings count
-        and how often you opened) are included in the export and deleted with your account, together with your sign-in
-        credentials and admin flag.
+        Cardlash does not link anonymous gameplay analytics or the anonymous replay logs to you, so they are not
+        included in your data export and are not erased when you delete your account; deleting your account does remove
+        your replay ownership records. Your account-based game data (games played, wins, damage dealt and blocked per
+        mode and class), per-class stats, saved class, ratings, rating history, season badges, saved decks and active
+        deck, daily scores and an opening-seat summary (pairings count and how often you opened) are included in the
+        export and deleted with your account, together with your sign-in credentials and admin flag.
       </p>
       <p>
         You can exercise access, portability and erasure directly in the Settings tab with “Download my data” and
@@ -249,9 +274,10 @@ function Cookies({ config }: { config: LegalConfig }) {
         advertising or third-party tracking cookies.
       </p>
       <p>
-        Gameplay statistics are recorded on the server as matches are played. They use no cookies, browser storage,
-        pixels or third-party scripts, contain no account identifier or IP address, and Cardlash does not link them
-        to you.
+        Gameplay statistics, competitive ladder records (ratings, seasons and badges), custom decks, daily scores and
+        replay logs are stored on the server. They use no cookies, browser storage, pixels or
+        third-party scripts. The anonymous match statistics and replay logs contain no account identifier or IP
+        address, and Cardlash does not link them to you.
       </p>
 
       <h3>2. Essential cookies</h3>
@@ -268,7 +294,7 @@ function Cookies({ config }: { config: LegalConfig }) {
         <li><b>localStorage “cardlash.theme”</b>: your chosen colour theme.</li>
         <li><b>localStorage “cardlash.class”</b>: your last selected class; it is also saved to your account when you are signed in.</li>
         <li><b>localStorage “cardlash.cookieConsent”</b>: remembers that you acknowledged this notice.</li>
-        <li><b>sessionStorage “cardlash.session”</b>: lets you reconnect to a duel after a page reload; cleared when the tab closes.</li>
+        <li><b>sessionStorage “cardlash.session”</b>: lets you reconnect to a match after a page reload; cleared when the tab closes. Active matches are tracked on the server, so no browser storage is needed to find them on another device.</li>
         <li><b>sessionStorage “cardlash.logHidden”</b>: whether the match log is collapsed; cleared when the tab closes.</li>
       </ul>
 

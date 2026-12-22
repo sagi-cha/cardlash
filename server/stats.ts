@@ -211,7 +211,7 @@ export interface LeaderboardRow {
   rank: number;
 }
 
-/** Wins-only leaderboard for one game mode. Ties share the same rank. */
+/** Wins-only leaderboard for one game mode (bots are practice-only and never listed). Ties share the same rank. */
 export function getLeaderboard(db: DatabaseSync, mode: GameMode, limit = 50): LeaderboardRow[] {
   const rows = db
     .prepare(
@@ -223,11 +223,11 @@ export function getLeaderboard(db: DatabaseSync, mode: GameMode, limit = 50): Le
        FROM user_mode_stats s
        JOIN user u ON u.id = s.user_id
        LEFT JOIN user_avatar a ON a.user_id = s.user_id
-       WHERE s.mode = ? AND s.games_played > 0
+       WHERE s.mode = ? AND s.games_played > 0 AND s.user_id != ? AND s.user_id != ?
        ORDER BY s.wins DESC, s.games_played DESC, u.name ASC
        LIMIT ?`,
     )
-    .all(mode, limit) as unknown as LeaderboardRow[];
+    .all(mode, BOT_USER_ID, BOT_EASY_USER_ID, limit) as unknown as LeaderboardRow[];
   return rows;
 }
 
@@ -312,8 +312,8 @@ export function getWinsRank(
       `SELECT COUNT(*) AS n
        FROM user_mode_stats s
        JOIN user u ON u.id = s.user_id
-       WHERE s.mode = ? AND s.games_played > 0 AND s.wins > ?`,
+       WHERE s.mode = ? AND s.games_played > 0 AND s.wins > ? AND s.user_id != ? AND s.user_id != ?`,
     )
-    .get(mode, wins) as { n: number };
+    .get(mode, wins, BOT_USER_ID, BOT_EASY_USER_ID) as { n: number };
   return { rank: better.n + 1, wins };
 }

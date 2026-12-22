@@ -1,6 +1,6 @@
 # Competitive ladder - implementation plan
 
-Status: approved design, awaiting implementation approval.
+Status: approved; implementation in progress on the branch.
 Branch: `feat/competitive-ladder` (cut from `main` at `5cc7640`).
 Decisions were grilled with the owner; this file is the reference for the agent split.
 

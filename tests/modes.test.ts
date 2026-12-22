@@ -33,7 +33,7 @@ function typeCounts(deck: readonly CardId[]): Record<CardType, number> {
 
 describe('game modes', () => {
   it('defines the lobby modes with names, short descriptions and timers', () => {
-    expect(GAME_MODES).toEqual(['quicks', 'duels', 'drafts']);
+    expect(GAME_MODES).toEqual(['quicks', 'duels', 'drafts', 'timed', 'ranked']);
     expect(MODE_INFO.quicks.name).toBe('Quick play');
     expect(MODE_INFO.duels.name).toBe('Duels');
     expect(MODE_INFO.drafts.name).toBe('Drafts');
@@ -44,7 +44,6 @@ describe('game modes', () => {
     }
     expect(MODE_INFO.quicks.turnTimeMs).toBe(90_000);
     expect(MODE_INFO.duels.turnTimeMs).toBe(120_000);
-    // Clocked modes are configured but not exposed in the lobby yet.
     expect(MODE_INFO.timed.name).toBe('Timed');
     expect(MODE_INFO.ranked.name).toBe('Ranked');
   });

@@ -1111,7 +1111,7 @@ describe('bot matches', () => {
     expect(queuedIds(makeState(80), 'hard')).toEqual(['strike']);
   });
 
-  it('plays a bot match, records stats and puts the bot on the leaderboard', async () => {
+  it('plays a bot match as practice without recording stats or listing anyone on the leaderboard', async () => {
     const h = await startServer(411, 0);
     const account = await signUp(h, 'botplayer@example.com', 'Bot Player');
     const client = await WsClient.connect(h.wsUrl, account.cookie);
@@ -1145,8 +1145,9 @@ describe('bot matches', () => {
     const lb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins`)).json()) as {
       entries: Array<{ name: string; wins: number; gamesPlayed: number }>;
     };
-    expect(lb.entries.find(e => e.name === BOT_NAME)).toMatchObject({ name: BOT_NAME, wins: 1, gamesPlayed: 1 });
-    expect(lb.entries.find(e => e.name === 'Bot Player')).toMatchObject({ name: 'Bot Player', wins: 0, gamesPlayed: 1 });
+    // Practice mode: neither the bot nor the human gets stats rows.
+    expect(lb.entries.some(e => e.name === BOT_NAME)).toBe(false);
+    expect(lb.entries.some(e => e.name === 'Bot Player')).toBe(false);
 
     const stats = (await (await fetch(`${h.httpUrl}/api/instance-stats`)).json()) as { registered: number };
     expect(stats.registered).toBe(1); // the bot is not a registered player
@@ -1172,12 +1173,10 @@ describe('bot matches', () => {
     const lb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins`)).json()) as {
       entries: Array<{ name: string; wins: number; gamesPlayed: number }>;
     };
-    expect(lb.entries.find(e => e.name === BOT_EASY_NAME)).toMatchObject({
-      name: BOT_EASY_NAME,
-      wins: 1,
-      gamesPlayed: 1,
-    });
+    // Practice mode: no bot (and no human) appears on the wins board.
+    expect(lb.entries.some(e => e.name === BOT_EASY_NAME)).toBe(false);
     expect(lb.entries.some(e => e.name === BOT_NAME)).toBe(false);
+    expect(lb.entries.some(e => e.name === 'Easy Player')).toBe(false);
 
     const stats = (await (await fetch(`${h.httpUrl}/api/instance-stats`)).json()) as { registered: number };
     expect(stats.registered).toBe(1);
@@ -1512,12 +1511,11 @@ describe('game modes: queues and timers', () => {
     client.send({ type: 'surrender' });
     await client.waitFor(isUpdateWhere(s => s.status === 'over'));
 
-    // The match counts on the Drafts leaderboard only.
+    // The draft was practice against the bot: no stats rows, so the Drafts board stays empty.
     const draftsLb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=drafts`)).json()) as {
       entries: Array<{ name: string; wins: number; gamesPlayed: number }>;
     };
-    expect(draftsLb.entries.find(e => e.name === BOT_NAME)).toMatchObject({ name: BOT_NAME, wins: 1, gamesPlayed: 1 });
-    expect(draftsLb.entries.find(e => e.name === 'Standard Drafter')).toMatchObject({ name: 'Standard Drafter', wins: 0, gamesPlayed: 1 });
+    expect(draftsLb.entries).toEqual([]);
     const duelsLb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=duels`)).json()) as { entries: unknown[] };
     expect(duelsLb.entries).toEqual([]);
   });
@@ -1604,9 +1602,8 @@ describe('game modes: queues and timers', () => {
     const duelBoard = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=duels`)).json()) as {
       entries: Array<{ name: string; wins: number }>;
     };
-    expect(duelBoard.entries.some(e => e.name === 'Alice')).toBe(false);
-    expect(duelBoard.entries.find(e => e.name === BOT_NAME)?.wins).toBe(1);
-    expect(duelBoard.entries.find(e => e.name === 'Bob')?.wins).toBe(0);
+    // The Duels bot match was practice: neither Bob nor the bot is recorded.
+    expect(duelBoard.entries).toEqual([]);
 
     const draftBoard = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=drafts`)).json()) as {
       entries: unknown[];

@@ -1,0 +1,130 @@
+/* Active-match rejoin popup, docked above the queue popup. */
+.match-popup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(360px, calc(100vw - 32px));
+  padding: 14px 16px 10px;
+  background: var(--h-surface);
+  border: 1px solid var(--h-line-strong);
+  border-radius: 14px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+.match-popup__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
+.match-popup__title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--h-text);
+}
+
+.match-popup__collapse {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--h-line);
+  border-radius: 6px;
+  background: none;
+  color: var(--h-text-3);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.match-popup__collapse:hover {
+  color: var(--h-text);
+  border-color: var(--h-line-strong);
+  background: var(--h-tint-strong);
+}
+
+.match-popup__list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+}
+
+.match-popup__row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--h-line);
+}
+
+.match-popup__info {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.match-popup__mode {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--h-text);
+  flex: none;
+}
+
+.match-popup__opp {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--h-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.match-popup__time {
+  flex: none;
+  font-family: var(--h-mono);
+  font-size: 10px;
+  color: var(--h-text-3);
+}
+
+.match-popup__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.match-popup__actions .match-popup__btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.match-popup__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--h-line-strong);
+  border-radius: 999px;
+  background: var(--h-surface);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  color: var(--h-text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.match-popup__pill:hover {
+  color: var(--h-text);
+  border-color: var(--h-brass);
+}
+
+.match-popup__pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--h-brass);
+}

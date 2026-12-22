@@ -3,7 +3,8 @@ import { CARDS, wardTotal } from '../shared/cards';
 import { canAffordByOverspend, CLASSES, classDiscount } from '../shared/classes';
 import { MODE_INFO } from '../shared/modes';
 import { asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat, queuedAsideSourceCardId } from '../shared/view';
-import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/types';
+import type { ClockStateMessage } from '../shared/competitive';
+import type { CardId, GameSnapshot, MatchEndReason, PlayerIndex, PlayerView } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
 import { buildCardEl } from './cardDom';
 import { CardView, SvgDefs } from './cards';
@@ -30,6 +31,8 @@ interface MatchProps {
   busy: boolean;
   connection: ConnectionStatus;
   presence: { connected: [boolean, boolean]; graceDeadline: number | null } | null;
+  /** Per-seat match clocks in clocked modes; absent in matches that use the turn timer. */
+  clock?: ClockStateMessage | null;
   rematch?: { offered: boolean; accepted: boolean };
   onRematch?: () => void;
   onRequeue?: () => void;
@@ -45,6 +48,89 @@ interface MatchProps {
 }
 
 const MAX_MANA_PIPS = 12;
+/** A match clock turns red below this many milliseconds. */
+const LOW_CLOCK_MS = 30_000;
+
+/** mm:ss, or hh:mm:ss once the clock is over an hour (marathon matches). */
+function formatClock(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const seconds = total % 60;
+  const minutes = Math.floor(total / 60) % 60;
+  const hours = Math.floor(total / 3600);
+  const mmss = `${minutes}:${String(seconds).padStart(2, '0')}`;
+  return hours > 0 ? `${String(hours).padStart(2, '0')}:${mmss.padStart(5, '0')}` : mmss;
+}
+
+function endTextFor(reason: MatchEndReason | null, won: boolean, winnerName: string, loserName: string): string {
+  switch (reason) {
+    case 'surrender':
+      return won ? `${loserName} surrenders. The arena is yours.` : `You surrendered the arena to ${winnerName}.`;
+    case 'forfeit':
+      return won ? `${loserName} forfeited the duel. The arena is yours.` : `You forfeited the duel to ${winnerName}.`;
+    case 'timeout':
+      if (!winnerName) return 'The match clock ran out.';
+      return won
+        ? `${loserName}'s clock ran out. The arena is yours.`
+        : `Your clock ran out. ${winnerName} claims the arena.`;
+    default:
+      return won ? `${loserName} falls. The arena is yours.` : `${winnerName} claims the arena.`;
+  }
+}
+
+/**
+ * Display-only interpolation between clockState messages. The server clock is
+ * authoritative; this only smooths the countdown until the next message arrives.
+ */
+function useClockDisplay(clock: ClockStateMessage | null | undefined, me: PlayerIndex, live: boolean) {
+  const [elapsed, setElapsed] = useState(0);
+  const running = live ? (clock?.running ?? null) : null;
+  useEffect(() => {
+    setElapsed(0);
+    if (running == null) return;
+    const startedAt = Date.now();
+    const id = window.setInterval(() => setElapsed(Date.now() - startedAt), 250);
+    return () => window.clearInterval(id);
+  }, [running, clock]);
+  if (!clock) return null;
+  const ticked = live ? elapsed : 0;
+  return {
+    yourMs: Math.max(0, clock.yourMs - (running === me ? ticked : 0)),
+    oppMs: Math.max(0, clock.oppMs - (running != null && running !== me ? ticked : 0)),
+    running,
+  };
+}
+
+function MatchClocks({
+  clock,
+  me,
+  names,
+}: {
+  clock: { yourMs: number; oppMs: number; running: PlayerIndex | null };
+  me: PlayerIndex;
+  names: [string, string];
+}) {
+  const foeSeat: PlayerIndex = me === 0 ? 1 : 0;
+  const entries: Array<{ seat: PlayerIndex; label: string; ms: number }> = [
+    { seat: foeSeat, label: names[foeSeat], ms: clock.oppMs },
+    { seat: me, label: 'You', ms: clock.yourMs },
+  ];
+  return (
+    <span className="match-clocks" role="group" aria-label="Match clocks">
+      {entries.map(({ seat, label, ms }) => (
+        <span
+          key={seat}
+          className={`match-clock${clock.running === seat ? ' is-running' : ''}${ms < LOW_CLOCK_MS ? ' is-low' : ''}`}
+        >
+          <span className="match-clock__dot" aria-hidden="true" />
+          <span className="match-clock__who">{label}</span>
+          <span className="match-clock__time" role="timer" aria-label={`${label} clock: ${formatClock(ms)} remaining`}>
+            {formatClock(ms)}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 function ManaRow({ view, side, register }: { view: PlayerView; side: 'self' | 'foe'; register: RefCallback<HTMLDivElement> }) {
   const overspent = view.energy < 0;
@@ -232,6 +318,7 @@ export function Match({
   busy,
   connection,
   presence,
+  clock,
   rematch,
   onRematch,
   onRequeue,
@@ -258,6 +345,7 @@ export function Match({
   const isBotMatch = foeView.isBot || myView.isBot;
   const myTurn = !over && (planning ? !myReady : snapshot.active === me);
   const canAct = myTurn && !busy && !paused;
+  const clockDisplay = useClockDisplay(clock, me, !over && !paused);
   const [showIntro, setShowIntro] = useState(() => snapshot.planning && snapshot.turn === 1);
   const introDismissedRef = useRef(false);
 
@@ -842,19 +930,7 @@ export function Match({
   const winnerName = snapshot.winner != null ? names[snapshot.winner] : '';
   const loserName = snapshot.winner != null ? names[snapshot.winner === 0 ? 1 : 0] : '';
   const won = snapshot.winner === me;
-  const endText = over
-    ? snapshot.reason === 'surrender'
-      ? won
-        ? `${loserName} surrenders. The arena is yours.`
-        : `You surrendered the arena to ${winnerName}.`
-      : snapshot.reason === 'forfeit'
-        ? won
-          ? `${loserName} forfeited the duel. The arena is yours.`
-          : `You forfeited the duel to ${winnerName}.`
-        : won
-          ? `${loserName} falls. The arena is yours.`
-          : `${winnerName} claims the arena.`
-    : '';
+  const endText = over ? endTextFor(snapshot.reason, won, winnerName, loserName) : '';
   const oppConnected = presence ? presence.connected[foeSeat] : true;
   const clockOffset = snapshot.serverNow - snapshotReceivedAtRef.current;
   const graceSeconds =
@@ -922,21 +998,27 @@ export function Match({
                       : myTurn
                         ? 'Your turn'
                         : "Opponent's turn"}
-                  <span className="timer-sep">·</span>
-                  <span className="timer-wrap" ref={setRef<'timerWrap'>('timerWrap')} title={`Turn timer (${Math.round(snapshot.turnTimeMs / 1000)}s)`} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <svg className="hourglass-anim" width="12" height="15" viewBox="0 0 28 34" fill="none" aria-hidden="true">
-                      <path d="M4 3h20M4 31h20" stroke="#e2bc67" strokeWidth="2.6" strokeLinecap="round" />
-                      <path
-                        d="M6.5 3v5.5c0 4.2 5 6.8 7.5 8.5-2.5 1.7-7.5 4.3-7.5 8.5V31h15v-5.5c0-4.2-5-6.8-7.5-8.5 2.5-1.7 7.5-4.3 7.5-8.5V3h-15z"
-                        stroke="#e2bc67"
-                        strokeWidth="1.8"
-                        fill="rgba(226, 188, 103, 0.14)"
-                      />
-                    </svg>
-                    <span id="timerText" className="timer-text" ref={setRef<'timerText'>('timerText')}>
-                      2:00
-                    </span>
-                  </span>
+                  {clockDisplay ? (
+                    <MatchClocks clock={clockDisplay} me={me} names={names} />
+                  ) : (
+                    <>
+                      <span className="timer-sep">·</span>
+                      <span className="timer-wrap" ref={setRef<'timerWrap'>('timerWrap')} title={`Turn timer (${Math.round(snapshot.turnTimeMs / 1000)}s)`} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <svg className="hourglass-anim" width="12" height="15" viewBox="0 0 28 34" fill="none" aria-hidden="true">
+                          <path d="M4 3h20M4 31h20" stroke="#e2bc67" strokeWidth="2.6" strokeLinecap="round" />
+                          <path
+                            d="M6.5 3v5.5c0 4.2 5 6.8 7.5 8.5-2.5 1.7-7.5 4.3-7.5 8.5V31h15v-5.5c0-4.2-5-6.8-7.5-8.5 2.5-1.7 7.5-4.3 7.5-8.5V3h-15z"
+                            stroke="#e2bc67"
+                            strokeWidth="1.8"
+                            fill="rgba(226, 188, 103, 0.14)"
+                          />
+                        </svg>
+                        <span id="timerText" className="timer-text" ref={setRef<'timerText'>('timerText')}>
+                          2:00
+                        </span>
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -1538,8 +1620,16 @@ export function Match({
       )}
 
       {over && showEnd && (
-        <div className="overlay">
-          <div className="overlay__card">
+        <div className={`overlay${snapshot.reason === 'timeout' ? ' overlay--timeout' : ''}`}>
+          <div className={`overlay__card${snapshot.reason === 'timeout' ? ' overlay__card--timeout' : ''}`}>
+            {snapshot.reason === 'timeout' && (
+              <div className="timeout-emblem" aria-hidden="true">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3.5 2" />
+                </svg>
+              </div>
+            )}
             <h2>{won ? 'VICTORY' : 'DEFEAT'}</h2>
             <p>{endText}</p>
             <div className="modal-actions">
