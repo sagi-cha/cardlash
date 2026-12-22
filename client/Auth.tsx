@@ -14,7 +14,7 @@ export function AuthModal({ onClose, onAuthChanged }: { onClose: () => void; onA
       >
         <div className="bot-modal__head">
           <div>
-            <h2 id="auth-modal-title">Sign in to play</h2>
+            <h2 id="auth-modal-title">Sign in or create an account</h2>
             <p className="bot-modal__sub">Queues, bot matches and leaderboard wins need an account.</p>
           </div>
           <button className="ghost-btn ghost-btn--sm" type="button" onClick={onClose}>

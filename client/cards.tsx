@@ -43,6 +43,7 @@ export function CardView({
 }: CardViewProps) {
   const def = CARDS[cardId];
   const pill = pillInfoFor(cardId);
+  const pillShown = pillValue ?? pill.value;
   const classes = `card card--${def.type}${className ? ` ${className}` : ''}`;
   const interactive = onClick != null;
   return (
@@ -71,10 +72,12 @@ export function CardView({
           <span dangerouslySetInnerHTML={{ __html: cardDescHtmlFor(cardId) }} />
         </div>
       </div>
-      <div className="card__pill">
-        <span className="card__pill-icon" dangerouslySetInnerHTML={{ __html: PILL_ICON_SVG[pill.icon] }} />
-        <span className="card__pill-value">{pillValue ?? pill.value}</span>
-      </div>
+      {pillShown != null && (
+        <div className="card__pill">
+          <span className="card__pill-icon" dangerouslySetInnerHTML={{ __html: PILL_ICON_SVG[pill.icon] }} />
+          <span className="card__pill-value">{pillShown}</span>
+        </div>
+      )}
       <div
         className="card__cracks"
         style={cracks != null ? { opacity: cracks } : undefined}

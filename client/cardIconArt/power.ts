@@ -703,7 +703,7 @@ export const POWER_ICON_ART: Partial<Record<CardId, string>> = {
     </g>
     <g fill="#ff8a9a" opacity="0.9">
       <path d="M77,17 l1.2,2.8 2.8,1.2 -2.8,1.2 -1.2,2.8 -1.2,-2.8 -2.8,-1.2 2.8,-1.2 Z"/>
-      <circle cx="86,30" r="1.2" opacity="0.7"/>
+      <circle cx="86" cy="30" r="1.2" opacity="0.7"/>
     </g>
     <g>
       <circle cx="60" cy="14" r="3.2" fill="#e8bd52" stroke="#fff3bd" stroke-width="1"/>

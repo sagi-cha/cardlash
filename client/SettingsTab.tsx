@@ -317,8 +317,14 @@ export function SettingsTab({
           <div className="profile-name">{user.name}</div>
           <div className="profile-email">{user.email}</div>
           <label className="ghost-btn ghost-btn--sm profile-upload">
-            {busy ? 'Uploading…' : 'Change picture'}
-            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => void upload(e)} disabled={busy} />
+            <span aria-hidden="true">{busy ? 'Uploading…' : 'Change picture'}</span>
+            <input
+              aria-label="Change profile picture"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              onChange={e => void upload(e)}
+              disabled={busy}
+            />
           </label>
           <div className="auth-panel__hint">PNG, JPEG, WebP or GIF up to 5 MB. Automatically resized and compressed under 1 MB.</div>
           {message && <div className="profile-message" role="status">{message}</div>}

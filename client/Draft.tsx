@@ -18,6 +18,7 @@ interface DraftProps {
 /** Drafts mode: 8 rounds of "pick 4 of 9"; each player drafts independently with no time limit. */
 export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
   const [selected, setSelected] = useState<CardId[]>([]);
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   // Reset the local selection whenever the offer changes (new round / resume).
   const offerKey = `${draft.round}:${draft.offer.join(',')}`;
@@ -60,9 +61,21 @@ export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
           <span className="draft-progress">
             {roundCards} / {draft.deckSize} cards drafted
           </span>
-          <button className="ghost-btn ghost-btn--sm" type="button" onClick={onLeave}>
-            Leave draft
-          </button>
+          {confirmLeave ? (
+            <>
+              <span className="draft-progress">Leave? It counts as a forfeit.</span>
+              <button className="ghost-btn ghost-btn--sm" type="button" onClick={onLeave}>
+                Leave
+              </button>
+              <button className="ghost-btn ghost-btn--sm" type="button" onClick={() => setConfirmLeave(false)}>
+                Keep drafting
+              </button>
+            </>
+          ) : (
+            <button className="ghost-btn ghost-btn--sm" type="button" onClick={() => setConfirmLeave(true)}>
+              Leave draft
+            </button>
+          )}
         </div>
       </header>
 

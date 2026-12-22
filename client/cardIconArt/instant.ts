@@ -568,7 +568,7 @@ export const INSTANT_ICON_ART: Partial<Record<CardId, string>> = {
     </g>
     <g fill="#d6bcff">
       <path d="M28,26 l1.5,3.6 3.6,1.5 -3.6,1.5 -1.5,3.6 -1.5,-3.6 -3.6,-1.5 3.6,-1.5 Z" opacity="0.8"/>
-      <circle cx="38,18" r="1.3" opacity="0.6"/>
+      <circle cx="38" cy="18" r="1.3" opacity="0.6"/>
     </g>
     <circle cx="94" cy="54" r="1.2" fill="#b8a0e0" opacity="0.6"/>
   </svg>`,
@@ -641,7 +641,7 @@ export const INSTANT_ICON_ART: Partial<Record<CardId, string>> = {
     </g>
     <path d="M24,24 l1.5,3.6 3.6,1.5 -3.6,1.5 -1.5,3.6 -1.5,-3.6 -3.6,-1.5 3.6,-1.5 Z" fill="#ff9aa6" opacity="0.85"/>
     <g fill="#ffd0c8" opacity="0.7">
-      <circle cx="34,16" r="1.4"/><circle cx="86,62" r="1.3"/><circle cx="24,48" r="1"/>
+      <circle cx="34" cy="16" r="1.4"/><circle cx="86" cy="62" r="1.3"/><circle cx="24" cy="48" r="1"/>
     </g>
   </svg>`,
 

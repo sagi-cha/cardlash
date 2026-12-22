@@ -9,6 +9,7 @@ export function buildCardEl(
 ): HTMLDivElement {
   const def = CARDS[cardId];
   const pill = pillInfoFor(cardId);
+  const pillShown = opts.pillValue ?? pill.value;
   const el = document.createElement('div');
   el.className = `card card--${def.type}${opts.className ? ` ${opts.className}` : ''}`;
   el.dataset.card = cardId;
@@ -20,7 +21,7 @@ export function buildCardEl(
       <div class="card__title">${def.name}</div>
       <div class="card__desc"><span>${cardDescHtmlFor(cardId)}</span></div>
     </div>
-    <div class="card__pill"><span class="card__pill-icon">${PILL_ICON_SVG[pill.icon]}</span><span class="card__pill-value">${opts.pillValue ?? pill.value}</span></div>
+    ${pillShown != null ? `<div class="card__pill"><span class="card__pill-icon">${PILL_ICON_SVG[pill.icon]}</span><span class="card__pill-value">${pillShown}</span></div>` : ''}
     <div class="card__cracks"${cracksStyle}>${CRACK_SVG}</div>
     <div class="card__flash"></div>`;
   return el;

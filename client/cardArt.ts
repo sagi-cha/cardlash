@@ -257,8 +257,9 @@ export function cardDescHtmlFor(cardId: CardId): string {
   return escapeHtml(CARDS[cardId].text).replace(/(\d+)/g, '<b>$1</b>');
 }
 
-export function pillInfoFor(cardId: CardId): { icon: PillIcon; value: number } {
-  return PILL_INFO[cardId] ?? DEFAULT_PILL[CARDS[cardId].type];
+/** Pill icon and effect value; value is null when the card has no recorded number (the pill is hidden). */
+export function pillInfoFor(cardId: CardId): { icon: PillIcon; value: number | null } {
+  return PILL_INFO[cardId] ?? { ...DEFAULT_PILL[CARDS[cardId].type], value: null };
 }
 
 function escapeHtml(text: string): string {
