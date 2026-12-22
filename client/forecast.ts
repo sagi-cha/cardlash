@@ -89,6 +89,7 @@ export function forecastStateFromSnapshot(snapshot: GameSnapshot, me: PlayerInde
     seed: 0,
     rngState: 0,
     mode: snapshot.mode,
+    ruleset: snapshot.ruleset,
     nextUid: 1_000_000,
     turn: snapshot.turn,
     active: snapshot.active,

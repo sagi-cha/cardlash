@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARDS, DECK_SIZE, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
+import { CARDS, CLASSIC_CARD_IDS, DECK_SIZE, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
 import { applyAction, createMatch, otherPlayer } from '../shared/engine';
 import { nextRandom } from '../shared/rng';
 import { queuedAsideEffect, queuedAsideHolderSeat, redactEventsFor, toSnapshot } from '../shared/view';
@@ -12,6 +12,7 @@ import type {
   GameState,
   PlayerIndex,
   PlayerState,
+  RulesetId,
   Ward,
 } from '../shared/types';
 
@@ -46,11 +47,12 @@ interface CraftOptions {
   p0Wards?: number[];
   p1Wards?: number[];
   classes?: [ClassId | null, ClassId | null];
+  ruleset?: RulesetId;
 }
 
 /** Hand-craft a state on top of a real match for focused rules tests. */
 function craft(opts: CraftOptions = {}): GameState {
-  const s = createMatch({ seed: 7, names: ['Aeloria', 'Malakor'], classes: opts.classes });
+  const s = createMatch({ seed: 7, names: ['Aeloria', 'Malakor'], classes: opts.classes, ruleset: opts.ruleset });
   s.active = opts.active ?? 0;
   const cards = (ids: CardId[] = []): CardInstance[] =>
     ids.map(cardId => ({ uid: `h${craftCounter++}`, cardId }));
@@ -856,7 +858,7 @@ describe('seed search helper sanity', () => {
 
 describe('expanded card pool: new mechanics', () => {
   it('deck has every unique card plus duplicate attacks and defensive cards', () => {
-    const unique = Object.keys(CARDS).length;
+    const unique = CLASSIC_CARD_IDS.length;
     const s = createMatch({ seed: 42, names: ['A', 'B'] });
     const all = [...s.players[0].hand, ...s.players[0].draw].map(c => c.cardId);
     expect(all).toHaveLength(DECK_SIZE);
@@ -1561,8 +1563,18 @@ describe('procs', () => {
   const reactionIds = (events: GameEvent[]): string[] =>
     events.map(e => (e.type === 'reaction' ? e.reactionId : '')).filter(Boolean);
 
-  it('fires a tag reaction: Fire Arrow ignites Venom', () => {
+  it('never fires reactions in a classic match', () => {
     const s = craft({ p0: ['venom', 'firearrow'] });
+    const venom = s.players[0]!.hand.find(c => c.cardId === 'venom')!;
+    const arrow = s.players[0]!.hand.find(c => c.cardId === 'firearrow')!;
+    let cur = place(s, 0, venom).state;
+    cur = place(cur, 0, arrow).state;
+    const out = endTurn(cur, 0);
+    expect(out.events.some(e => e.type === 'reaction')).toBe(false);
+  });
+
+  it('fires a tag reaction: Fire Arrow ignites Venom', () => {
+    const s = craft({ p0: ['venom', 'firearrow'], ruleset: 'experimental' });
     const venom = s.players[0]!.hand.find(c => c.cardId === 'venom')!;
     const arrow = s.players[0]!.hand.find(c => c.cardId === 'firearrow')!;
     let cur = place(s, 0, venom).state;
@@ -1574,7 +1586,7 @@ describe('procs', () => {
   });
 
   it('chains at most two reactions per card', () => {
-    const s = craft({ p0: ['venom', 'firearrow'] });
+    const s = craft({ p0: ['venom', 'firearrow'], ruleset: 'experimental' });
     // A pre-existing frost mark so Explosion's fire can chain into Melt.
     s.players[1]!.asides = [
       { uid: 'frost1', cardId: 'lingeringfog', owner: 0, kind: 'weakHolder', amount: 1, roundsLeft: 3 },
@@ -1590,7 +1602,7 @@ describe('procs', () => {
   });
 
   it('permanent listeners trigger on their event', () => {
-    const s = craft({ p0: ['vampiric', 'strike'], p0Hp: 90 });
+    const s = craft({ p0: ['vampiric', 'strike'], p0Hp: 90, ruleset: 'experimental' });
     const power = s.players[0]!.hand.find(c => c.cardId === 'vampiric')!;
     const strike = s.players[0]!.hand.find(c => c.cardId === 'strike')!;
     let cur = place(s, 0, power).state;
@@ -1601,7 +1613,7 @@ describe('procs', () => {
   });
 
   it('chance listeners roll on the seeded RNG', () => {
-    const s = craft({ p0: ['wardsong', 'tonic'], p0Hp: 90 });
+    const s = craft({ p0: ['wardsong', 'tonic'], p0Hp: 90, ruleset: 'experimental' });
     let st = s.rngState;
     while (nextRandom(st).value >= 0.25) st = nextRandom(st).state;
     s.rngState = st;

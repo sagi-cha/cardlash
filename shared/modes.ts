@@ -1,4 +1,4 @@
-import { TURN_TIME_MS, CARDS, MAX_HP, STARTER_DECK } from './cards';
+import { TURN_TIME_MS, CARDS, MAX_HP, CLASSIC_STARTER_DECK } from './cards';
 import { shuffleWithRng } from './rng';
 import type { CardId, CardType, GameMode } from './types';
 
@@ -77,7 +77,7 @@ export function quickTypeQuotas(): Record<CardType, number> {
 export function buildQuickDeck(seed: number): CardId[] {
   const quotas = quickTypeQuotas();
   const byType: Record<CardType, CardId[]> = { attack: [], skill: [], power: [], aside: [], instant: [] };
-  for (const id of STARTER_DECK) byType[CARDS[id].type].push(id);
+  for (const id of CLASSIC_STARTER_DECK) byType[CARDS[id].type].push(id);
   let rngState = seed >>> 0;
   const deck: CardId[] = [];
   for (const type of TYPE_ORDER) {
@@ -100,7 +100,7 @@ export const DRAFT_ROUNDS = 8;
 export const DRAFT_DECK_SIZE = DRAFT_PICKS_PER_ROUND * DRAFT_ROUNDS;
 
 /** Draft offers are dealt from the full starter deck, copies included. */
-const DRAFT_POOL: readonly CardId[] = STARTER_DECK;
+const DRAFT_POOL: readonly CardId[] = CLASSIC_STARTER_DECK;
 
 /**
  * Deal the offers for a sequence of round seeds. Each round offers 9 distinct

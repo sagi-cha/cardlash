@@ -8,6 +8,9 @@ export type PlayerIndex = 0 | 1;
 
 /** Playable arena classes. The rules for each live in shared/classes.ts. */
 export type ClassId = 'warden' | 'assassin' | 'berserker' | 'arcanist' | 'oracle' | 'duelist';
+
+/** Rules version a match was created under. Classic is the original game, frozen. */
+export type RulesetId = 'classic' | 'experimental';
 export type CardType = 'attack' | 'skill' | 'power' | 'aside' | 'instant';
 export type GameMode = 'quicks' | 'duels' | 'drafts';
 type GameStatus = 'playing' | 'over';
@@ -133,6 +136,8 @@ export interface GameState {
   rngState: number;
   /** Game mode this match belongs to (affects deck rules only). */
   mode: GameMode;
+  /** Rules version pinned when the match was created; never changes mid-match. */
+  ruleset: RulesetId;
   nextUid: number;
   /** Duel round: 1 on the first player's turn, increments when that player's turn comes around again. */
   turn: number;
@@ -312,6 +317,8 @@ export interface GameSnapshot {
   you: PlayerIndex;
   /** Game mode of this match. */
   mode: GameMode;
+  /** Rules version pinned when the match was created. */
+  ruleset: RulesetId;
   turn: number;
   active: PlayerIndex;
   planning: boolean;

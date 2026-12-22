@@ -1,4 +1,4 @@
-import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
+import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
 import { CLASSES } from './classes';
 import { buildQuickDeck, MODE_INFO } from './modes';
 import {
@@ -30,6 +30,7 @@ import type {
   PlayerIndex,
   PlayerState,
   RuleErrorCode,
+  RulesetId,
   Ward,
 } from './types';
 
@@ -163,12 +164,14 @@ export interface CreateMatchConfig {
   seed: number;
   names: readonly [string, string];
   firstRound?: boolean;
-  /** Defaults to 'duels' (the full 83-card STARTER_DECK). */
+  /** Defaults to 'duels' (the full 83-card CLASSIC_STARTER_DECK). */
   mode?: GameMode;
   /** Shared deck used by both seats (Quick play passes the balanced 32-card deck here). */
   deck?: readonly CardId[];
   /** Per-seat classes; omit for a classless baseline match. */
   classes?: readonly [ClassId | null, ClassId | null];
+  /** Rules version to pin. Defaults to classic. */
+  ruleset?: RulesetId;
 }
 
 /** Mode HP plus the seat's class modifier, never below 1. */
@@ -204,6 +207,7 @@ export function createMatch(config: CreateMatchConfig): GameState {
     seed,
     rngState: seed,
     mode,
+    ruleset: config.ruleset ?? 'classic',
     nextUid: 1,
     turn: 1,
     active: 0,
@@ -224,7 +228,7 @@ export function createMatch(config: CreateMatchConfig): GameState {
   const ignore: GameEvent[] = [];
   applyClassSetup(state, ignore);
   for (const seat of [0, 1] as const) {
-    state.players[seat].draw = makeDeck(state, config.deck ?? quickDeck ?? STARTER_DECK);
+    state.players[seat].draw = makeDeck(state, config.deck ?? quickDeck ?? CLASSIC_STARTER_DECK);
     drawCards(state, seat, state.players[seat].handSize, ignore);
   }
   return state;
@@ -238,6 +242,8 @@ export interface DraftMatchConfig {
   firstRound?: boolean;
   /** Per-seat classes; omit for a classless baseline match. */
   classes?: readonly [ClassId | null, ClassId | null];
+  /** Rules version to pin. Defaults to classic. */
+  ruleset?: RulesetId;
 }
 
 /** Create a Drafts match from each seat's drafted deck. */
@@ -248,6 +254,7 @@ export function createDraftMatch(config: DraftMatchConfig): GameState {
     seed,
     rngState: seed,
     mode: 'drafts',
+    ruleset: config.ruleset ?? 'classic',
     nextUid: 1,
     turn: 1,
     active: 0,
@@ -636,7 +643,7 @@ function activeListeners(state: GameState, owner: PlayerIndex): ActiveListener[]
  * listenerDepth 1 down to the effect helpers.
  */
 function fireListeners(state: GameState, on: ProcEventKind, owner: PlayerIndex, amount: number, events: GameEvent[]): void {
-  if (state.status !== 'playing') return;
+  if (state.ruleset !== 'experimental' || state.status !== 'playing') return;
   for (const active of activeListeners(state, owner)) {
     if (state.listenerTriggers >= MAX_LISTENER_TRIGGERS_PER_TURN) break;
     if (active.triggersThisTurn >= MAX_TRIGGERS_PER_LISTENER) continue;
@@ -774,7 +781,7 @@ function consumeMark(state: GameState, target: PlayerIndex, mark: ReactionMark, 
  * pair at most MAX_PROCS_PER_CARD times per turn.
  */
 function triggerReactions(state: GameState, side: PlayerIndex, cardId: CardId, events: GameEvent[]): void {
-  if (state.status !== 'playing') return;
+  if (state.ruleset !== 'experimental' || state.status !== 'playing') return;
   const tags = CARDS[cardId].tags ?? [];
   if (tags.length === 0) return;
   const target = otherPlayer(side);

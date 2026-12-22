@@ -88,6 +88,7 @@ export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: Snapshot
     seq: meta.seq,
     you: viewer,
     mode: state.mode,
+    ruleset: state.ruleset,
     turn: state.turn,
     active: state.active,
     planning: state.planning,

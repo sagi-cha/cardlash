@@ -333,16 +333,33 @@ export const CARDS: Record<CardId, CardDef> = {
   },
 };
 
+/** Every card that has a definition. Grows with the experimental and class pools. */
 export const CARD_IDS = Object.keys(CARDS) as CardId[];
 
 /**
- * Fixed starter deck: one copy of every unique card, plus second copies of
- * Strike and Defend and extra copies of Sunder, Cleave, Flurry, Bulwark,
- * Barricade and Hearthfire. Attacks/defenses therefore appear more often
- * than asides/powers, which stay single-copy.
+ * The original 63-card pool, frozen for the classic ruleset. Never add to it:
+ * classic matches keep playing exactly the cards they shipped with.
  */
-export const STARTER_DECK: readonly CardId[] = [
-  ...CARD_IDS,
+export const CLASSIC_CARD_IDS: readonly CardId[] = [
+  'strike', 'sunder', 'defend', 'sharpen', 'venom', 'regrowth',
+  'cleave', 'executioner', 'flurry', 'lunge', 'bloodletting', 'venomstrike', 'doomstrike', 'sabotage', 'ruin',
+  'bulwark', 'barricade', 'tonic', 'hearthfire', 'pilfer', 'mirrorward', 'rally', 'sap',
+  'juggernaut', 'whetstone', 'frenzy',
+  'embercurse', 'thornbond', 'warbanner', 'echo',
+  'ricochet', 'hamstring', 'opportunist', 'finisher', 'shieldbash', 'barrage',
+  'lifedrinker', 'gambit', 'plaguedart', 'wreckingball', 'riposte', 'hemorrhage',
+  'phalanx', 'fortifyline', 'reinforce', 'cleanse', 'siphonward', 'spikedward', 'capacitor',
+  'bloodpact', 'bulwarkdoctrine', 'glasscannon', 'ironskin',
+  'wellspring', 'lingeringfog', 'huntersmark', 'rampartrite', 'sharedpyre', 'timebomb',
+  'adrenaline', 'flashward', 'taunt', 'focus',
+];
+
+/**
+ * The original 83-card Duels starter deck, frozen for the classic ruleset:
+ * one copy of every classic card, plus extra copies of key attacks and wards.
+ */
+export const CLASSIC_STARTER_DECK: readonly CardId[] = [
+  ...CLASSIC_CARD_IDS,
   'strike', 'strike',
   'sunder',
   'cleave',
@@ -356,7 +373,7 @@ export const STARTER_DECK: readonly CardId[] = [
   'mirrorward',
 ];
 
-export const DECK_SIZE = STARTER_DECK.length;
+export const DECK_SIZE = CLASSIC_STARTER_DECK.length;
 
 export function wardTotal(wards: readonly { hp: number }[]): number {
   let total = 0;

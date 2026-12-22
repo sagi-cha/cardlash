@@ -64,6 +64,7 @@ function snap(partial: Partial<GameSnapshot>, players: [PlayerView, PlayerView])
     seq: 1,
     you: 0,
     mode: 'duels',
+    ruleset: 'experimental',
     turn: 4,
     active: 0,
     planning: false,
