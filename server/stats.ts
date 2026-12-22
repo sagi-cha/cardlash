@@ -241,7 +241,7 @@ export interface LeaderboardRow {
 }
 
 /** Wins-only leaderboard for one game mode and ruleset. Ties share the same rank. */
-export function getLeaderboard(db: DatabaseSync, mode: GameMode, ruleset: RulesetId = 'classic', limit = 50): LeaderboardRow[] {
+export function getLeaderboard(db: DatabaseSync, mode: GameMode, ruleset: RulesetId, limit = 50): LeaderboardRow[] {
   const rows = db
     .prepare(
       `SELECT s.user_id AS userId, u.name AS name, s.wins AS value,
@@ -316,7 +316,7 @@ export function getWinsRank(
   db: DatabaseSync,
   userId: string,
   mode: GameMode,
-  ruleset: RulesetId = 'classic',
+  ruleset: RulesetId,
 ): { rank: number; wins: number } {
   const row = db
     .prepare('SELECT wins FROM user_mode_stats WHERE user_id = ? AND mode = ? AND ruleset = ?')

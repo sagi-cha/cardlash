@@ -5,7 +5,7 @@ import type { ChangelogEntry } from '../shared/changelog';
 import { CLASS_CARDS, CLASSES, CLASS_IDS } from '../shared/classes';
 import { GAME_MODES, MODE_INFO } from '../shared/modes';
 import type { BotDifficulty, QueueCounts } from '../shared/protocol';
-import { RULESETS, type CardId, type CardType, type ClassId, type GameMode } from '../shared/types';
+import { RULESETS, type CardId, type CardType, type ClassId, type GameMode, type RulesetId } from '../shared/types';
 import { AdminPanel } from './AdminPanel';
 import { authClient } from './auth';
 import { CardView } from './cards';
@@ -41,7 +41,7 @@ interface MeResponse {
   user: SessionUser;
   stats: PlayerStats;
   modeStats: Record<GameMode, PlayerStats>;
-  rulesetStats: Record<'classic' | 'experimental', PlayerStats>;
+  rulesetStats: Record<RulesetId, PlayerStats>;
   classStats: ClassStats[];
   avatarUrl: string | null;
   isAdmin: boolean;
@@ -812,14 +812,14 @@ function CardsTab() {
 
 function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
   const [mode, setMode] = useState<GameMode>('duels');
-  const [boards, setBoards] = useState<Record<'classic' | 'experimental', LeaderboardEntry[]> | null>(null);
+  const [boards, setBoards] = useState<Record<RulesetId, LeaderboardEntry[]> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setBoards(null);
     setError(null);
-    const load = async (ruleset: 'classic' | 'experimental') => {
+    const load = async (ruleset: RulesetId) => {
       const res = await fetch(`/api/leaderboard?metric=wins&mode=${mode}&ruleset=${ruleset}`);
       if (!res.ok) throw new Error('Could not load leaderboard.');
       return ((await res.json()) as { entries: LeaderboardEntry[] }).entries;

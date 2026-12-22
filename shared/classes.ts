@@ -1,4 +1,4 @@
-import type { CardId, ClassId } from './types';
+import type { CardId, CardType, ClassId } from './types';
 
 /** Static identity and rules of one arena class. Numbers are tuned by simulation. */
 export interface ClassDef {
@@ -85,6 +85,23 @@ export const CLASSES: Record<ClassId, ClassDef> = {
 };
 
 export const CLASS_IDS = Object.keys(CLASSES) as readonly ClassId[];
+
+/** Energy off a card from the class's first-Power discount (0 when it does not apply). */
+export function classDiscount(type: CardType, classId: ClassId | null, discountUsed: boolean): number {
+  if (discountUsed || type !== 'power') return 0;
+  return classId ? CLASSES[classId].firstPowerDiscount ?? 0 : 0;
+}
+
+/** Whether a seat can pay for a card by overspending its last Energy for HP. */
+export function canAffordByOverspend(
+  classId: ClassId | null,
+  cost: number,
+  energy: number,
+  overspendUsed: boolean,
+): boolean {
+  const allowed = classId ? CLASSES[classId].canOverspend ?? false : false;
+  return allowed && !overspendUsed && cost > 0 && energy === cost - 1;
+}
 
 export function isClassId(value: unknown): value is ClassId {
   return typeof value === 'string' && (CLASS_IDS as readonly string[]).includes(value);

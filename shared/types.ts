@@ -13,6 +13,10 @@ export type ClassId = 'warden' | 'assassin' | 'berserker' | 'arcanist' | 'oracle
 export type RulesetId = 'classic' | 'experimental';
 
 export const RULESETS: readonly RulesetId[] = ['classic', 'experimental'];
+
+export function isRulesetId(value: unknown): value is RulesetId {
+  return typeof value === 'string' && (RULESETS as readonly string[]).includes(value);
+}
 export type CardType = 'attack' | 'skill' | 'power' | 'aside' | 'instant';
 export type GameMode = 'quicks' | 'duels' | 'drafts';
 type GameStatus = 'playing' | 'over';
@@ -71,7 +75,11 @@ export interface Aside {
 export interface ListenerState {
   uid: string;
   cardId: CardId;
-  triggersThisTurn: number;
+}
+
+/** A listener as shown to its owner, with the triggers it has left this turn. */
+export interface ListenerView extends ListenerState {
+  remainingTriggers: number;
 }
 
 export interface PlayerState {
@@ -120,6 +128,8 @@ export interface PlayerState {
   handSize: number;
   /** Berserker: queued card that was paid for with this turn's 1-Energy overspend. */
   overspendCardUid: string | null;
+  /** HP actually paid for that overspend, refunded if the card is taken back. */
+  overspendHpLost: number;
   /** Arcanist: queued Power that used this turn's once-per-turn discount. */
   discountCardUid: string | null;
   /** Bleed stacks: at the end of your turn lose this much HP, then the stacks decay by one. */
@@ -318,10 +328,14 @@ export interface PlayerView {
   classId: ClassId | null;
   /** Cards the hand tops up to at turn start. */
   handSize: number;
+  /** Berserker: queued card paid for with this turn's overspend (own seat only). */
+  overspendCardUid: string | null;
+  /** Arcanist: queued Power that used this turn's discount (own seat only). */
+  discountCardUid: string | null;
   /** Bleed stacks on this player. */
   bleed: number;
   /** Permanent listener cards active for this player. */
-  listeners: ListenerState[];
+  listeners: ListenerView[];
   /** Power cards resolved this match. */
   powerCards: CardId[];
 }

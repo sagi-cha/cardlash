@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type RefCallback } from 'react';
 import { CARDS, wardTotal } from '../shared/cards';
-import { CLASSES } from '../shared/classes';
+import { canAffordByOverspend, CLASSES, classDiscount } from '../shared/classes';
 import { MODE_INFO } from '../shared/modes';
 import { asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat, queuedAsideSourceCardId } from '../shared/view';
 import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/types';
@@ -159,7 +159,7 @@ function PlayerHudBlock({
               {view.ironSkin > 0 && <span className="status-chip status-chip--str" title="Iron Skin: leave a ward at turn start">Iron Skin</span>}
               {view.listeners.map(l => (
                 <span key={l.uid} className="status-chip status-chip--str" title={CARDS[l.cardId].listener?.text}>
-                  {CARDS[l.cardId].name} {Math.max(0, 2 - l.triggersThisTurn)}
+                  {CARDS[l.cardId].name} {l.remainingTriggers}
                 </span>
               ))}
               {asideListeners.map(a => (
@@ -440,8 +440,12 @@ export function Match({
   const forecast = !over && !planning && myView.queued.length > 0 ? forecastQueue(snapshot) : null;
   // Hovering a card the Berserker can only afford by overspending previews the 2 HP cost on the HP bar.
   const hoveredCard = hoveredHandUid ? myView.hand.find(c => c.uid === hoveredHandUid) : undefined;
+  const hoveredDef = hoveredCard ? CARDS[hoveredCard.cardId] : null;
+  const hoveredCost = hoveredDef
+    ? Math.max(0, hoveredDef.cost - classDiscount(hoveredDef.type, myView.classId, myView.discountCardUid !== null))
+    : 0;
   const overspendPreview =
-    hoveredCard != null && myView.classId === 'berserker' && myView.energy >= 0 && CARDS[hoveredCard.cardId].cost === myView.energy + 1;
+    hoveredDef != null && canAffordByOverspend(myView.classId, hoveredCost, myView.energy, myView.overspendCardUid !== null);
   // Hovering a hand card forecasts the turn as if it were queued last (combo damage included).
   const hoveredForecast = hoveredCard ? forecastWithCard(snapshot, hoveredCard.uid) : null;
   const shownForecast = hoveredForecast ?? forecast;
@@ -1288,8 +1292,9 @@ export function Match({
             >
               {myView.hand.map((inst, i) => {
                 const def = CARDS[inst.cardId];
-                const canOverspend = myView.classId === 'berserker' && myView.energy >= 0 && def.cost === myView.energy + 1;
-                const unaffordable = def.cost > myView.energy && !canOverspend;
+                const cost = Math.max(0, def.cost - classDiscount(def.type, myView.classId, myView.discountCardUid !== null));
+                const canOverspend = canAffordByOverspend(myView.classId, cost, myView.energy, myView.overspendCardUid !== null);
+                const unaffordable = cost > myView.energy && !canOverspend;
                 const fan = handFan(i, myView.hand.length);
                 const discardSelectedCard = selectedDiscardUids.includes(inst.uid);
                 return (
@@ -1299,7 +1304,7 @@ export function Match({
                     className={`hand-card${unaffordable && !discardMode ? ' is-unaffordable' : ''}${discardMode && discardSelectedCard ? ' is-discard-selected' : ''}${discardMode ? ' is-discard-armed' : ''}${targetPreviewUid === inst.uid ? ' is-target-source' : ''}`}
                     uid={inst.uid}
                     style={{ transform: `rotate(${fan.ang}deg) translateY(${fan.y}px)`, zIndex: i + 1 }}
-                    label={discardMode ? `${discardSelectedCard ? 'Selected for discard' : 'Select for discard'}: ${def.name}` : `Place ${def.name} (${def.cost} energy)`}
+                    label={discardMode ? `${discardSelectedCard ? 'Selected for discard' : 'Select for discard'}: ${def.name}` : `Place ${def.name} (${cost} energy)`}
                     onPointerDown={discardMode ? undefined : beginPointerDrag('hand', inst.uid, inst.cardId)}
                     {...handTargetProps(inst.uid)}
                     onClick={e => {

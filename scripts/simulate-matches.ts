@@ -117,6 +117,8 @@ interface Result {
   plays: number;
   damage: number;
   winner: PlayerIndex | null;
+  /** Seat 0's HP lead over seat 1 right after round 1 (null without a first round). */
+  openingLead: number | null;
 }
 
 /** Random policy: each step plays a uniformly random card from hand; if it is
@@ -172,8 +174,10 @@ function runMatch(
   let turns = 0;
   let plays = 0;
   let damage = 0;
+  let openingLead: number | null = null;
   let guard = 0;
   while (state.status === 'playing' && guard++ < 5000) {
+    const firstRound = state.planning;
     const sides: PlayerIndex[] = state.planning
       ? ([0, 1] as const).filter(side => !state.ready[side])
       : [state.active];
@@ -194,10 +198,11 @@ function runMatch(
       }
     }
     if (!progressed) throw new Error('no progress');
+    if (firstRound && openingLead === null) openingLead = state.players[0].hp - state.players[1].hp;
   }
   // Round 1 is simultaneous: it takes one turn of wall-clock time but has no turnStart event.
   const totalTurns = turns + (FIRST_ROUND ? 1 : 0);
-  return { rounds: state.turn, turns: totalTurns, plays, damage, winner: state.winner };
+  return { rounds: state.turn, turns: totalTurns, plays, damage, winner: state.winner, openingLead };
 }
 
 function quantile(sorted: number[], q: number): number {
@@ -247,6 +252,8 @@ function report(
   const damages: number[] = [];
   let seat0Wins = 0;
   let seat0Games = 0;
+  let aheadWins = 0;
+  let aheadGames = 0;
   for (let i = SHARD_INDEX; i < N; i += SHARD_COUNT) {
     const seed = (Math.imul(i + 1, 2654435761) + 12345) >>> 0;
     const r = runMatch(mode, seed, [policy, policyB], classes);
@@ -257,6 +264,10 @@ function report(
     if (r.winner !== null) {
       seat0Games += 1;
       if (r.winner === 0) seat0Wins += 1;
+    }
+    if (r.winner !== null && r.openingLead !== null && r.openingLead !== 0) {
+      aheadGames += 1;
+      if (r.winner === (r.openingLead > 0 ? 0 : 1)) aheadWins += 1;
     }
   }
   JSON_REPORTS.push({ mode, policy, policyB, classA: classes[0], classB: classes[1], rounds, turns: turnsList, plays, damage: damages, seat0Wins, seat0Games });
@@ -279,6 +290,7 @@ function report(
   console.log(`Turns:    ${summarize(turnsList)}`);
   console.log(`Duration: ${summarize(durationsMin)} min (turns x ${AVG_TURN_SECONDS}s, round 1 counted once)`);
   console.log(`Card plays per match: ${summarize(plays)} | seat0 win rate ${seat0Games > 0 ? ((seat0Wins / seat0Games) * 100).toFixed(1) : 'n/a'}%`);
+  console.log(`Opening lead: the seat ahead after round 1 wins ${aheadGames > 0 ? ((aheadWins / aheadGames) * 100).toFixed(1) : 'n/a'}% (n=${aheadGames})`);
 }
 
 for (const mode of MODES) {

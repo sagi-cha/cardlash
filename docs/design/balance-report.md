@@ -5,12 +5,13 @@ Branch `experiment/future`. Measured with the seeded bot simulator
 
 Two run shapes were used:
 
-- **Class-paired runs** (`SIM_CLASS_PAIRS=1`, 6 matches per class pair): 36 matches per mode.
-  These give per-class win rates, but each mode's median and seat split is a small sample.
+- **Class-paired runs** (`SIM_CLASS_PAIRS=1`): one 150-match block per class pair, 36 blocks
+  (5,400 matches) per mode. These give the per-class win rates; each class appears in 12 blocks
+  (~1,800 matches). The table below shows the median of the 36 block medians.
 - **Large runs** (no pairing): 150-300 matches, used to re-measure a mode after a tuning change.
 
-Win-rate samples of 36 matches carry roughly ±8% (95% interval); treat one-off class swings
-inside that band as noise.
+Seat and class win rates pool thousands of matches and are reliable to a few points. Individual
+block medians are not; the median of medians is directional.
 
 ## Targets
 
@@ -61,10 +62,16 @@ The numbers did not move: Quick play 5.3 / 51%, Duels 8.7 / 50%, Drafts 8.0 / 55
 | Duels      | 9.3    | -7%       | 49.7%  | 50%            |
 | Drafts     | 8.0    | 0%        | 55.1%  | 51%            |
 
-Class win rates across the exp5 paired runs (108 matches): Warden 53.8%, Assassin 44.4%,
-Berserker 50.2%, Arcanist 49.3%, Oracle 48.9%, Duelist 53.3%. The 300-match Duels rerun put
-Duelist at 59.2% on its own 36-match sample, which is inside the noise band but worth watching
-on real players.
+Class win rates pooled across the exp5 paired runs (~1,800 matches per class): Warden 53.8%,
+Assassin 44.4%, Berserker 50.2%, Arcanist 49.3%, Oracle 48.9%, Duelist 53.3%. In the Duels runs
+after the repeats change, Duelist rose to 59.2% (exp6 and exp7 agree), above the 45-55 band; it is
+the one class worth watching, or retuning, on real players.
+
+## Opening hand
+
+The plan's gate was "no opening hand above ~60%". The simulator now records the HP lead after
+round 1 and reports how often the seat that came out ahead went on to win: across 5,203 Duels
+matches it is **56.5%**. Opening hands inform the match but stay below the ceiling.
 
 ## What moved the numbers
 
@@ -77,8 +84,8 @@ on real players.
 ## Limits
 
 - Bots, not humans. Human play has different pacing and does not optimize the same way.
-- Paired samples are 36 matches per mode; the medians and win rates above are directional.
+- Median-of-medians figures are directional; seat and class win rates pool thousands of matches.
 - In-band share is about half in every mode because the distribution is wide (Duels p5 5.3,
   p95 16.0). The median matches the target; individual games still vary a lot.
-- A "god opening hand" cannot be measured directly in these aggregates. The cost curve of the
-  pool, the 6-card opening hand and Arena Collapse capping outliers are the available proxies.
+- The opening-hand figure measures the round-1 HP lead, a proxy for hand strength, not a direct
+  classification of "god hands".

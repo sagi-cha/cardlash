@@ -1310,25 +1310,7 @@ export class RoomManager {
     });
     room.analyticsDraftId = room.analyticsDraftId ?? randomUUID();
     this.startAnalytics(room, room.state, room.analyticsDraftId, true);
-    room.status = 'playing';
-    room.paused = false;
-    room.pausedRemainingMs = null;
-    room.rematch = [false, false];
-    room.stats = [
-      { damageDealt: 0, damageBlocked: 0 },
-      { damageDealt: 0, damageBlocked: 0 },
-    ];
-    room.statsRecorded = false;
-    if (room.cleanupTimer) {
-      clearTimeout(room.cleanupTimer);
-      room.cleanupTimer = null;
-    }
-    room.seq += 1;
-    this.startTurnTimer(room);
-    this.sendUpdate(room, 0, [], true);
-    this.sendUpdate(room, 1, [], true);
-    this.broadcastPresence(room);
-    this.scheduleBot(room);
+    this.startRoomMatch(room);
   }
 
   private draftViewFor(room: Room, seat: PlayerIndex): DraftView | null {
@@ -1389,6 +1371,11 @@ export class RoomManager {
     });
     room.analyticsDraftId = null;
     this.startAnalytics(room, room.state, randomUUID(), false);
+    this.startRoomMatch(room);
+  }
+
+  /** Common bookkeeping once a room's match state exists (fresh match or draft handoff). */
+  private startRoomMatch(room: Room): void {
     room.status = 'playing';
     room.paused = false;
     room.pausedRemainingMs = null;

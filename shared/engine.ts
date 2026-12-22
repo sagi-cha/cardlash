@@ -1,5 +1,5 @@
 import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
-import { CLASSES, type ClassDef } from './classes';
+import { CLASSES, canAffordByOverspend, classDiscount, type ClassDef } from './classes';
 import { ARENA_COLLAPSE_ROUND, buildQuickDeck, EXPERIMENTAL_HP_OFFSET, MODE_INFO } from './modes';
 import { buildExperimentalDuelDeck, buildExperimentalQuickDeck } from './pools';
 import {
@@ -52,6 +52,7 @@ function newPlayer(name: string, classId: ClassId | null, maxHp: number = MAX_HP
     classId,
     handSize: HAND_SIZE + (classDef(classId)?.handBonus ?? 0),
     overspendCardUid: null,
+    overspendHpLost: 0,
     discountCardUid: null,
     bleed: 0,
     hp: maxHp,
@@ -212,9 +213,51 @@ function applyClassSetup(state: GameState, events: GameEvent[]): void {
   }
 }
 
+/** Shared match scaffold: seats, classes, HP, first seat, class setup and opening draws. */
+function initMatch(
+  mode: GameMode,
+  seed: number,
+  ruleset: RulesetId,
+  names: readonly [string, string],
+  classes: [ClassId | null, ClassId | null],
+  planning: boolean,
+  deckFor: (seat: PlayerIndex) => readonly CardId[],
+): GameState {
+  const state: GameState = {
+    seed,
+    rngState: seed,
+    mode,
+    ruleset,
+    firstSeat: firstSeatFor(seed, ruleset),
+    nextUid: 1,
+    turn: 1,
+    active: 0,
+    planning,
+    ready: [false, false],
+    status: 'playing',
+    winner: null,
+    reason: null,
+    players: [
+      newPlayer(names[0], classes[0], maxHpFor(mode, classes[0], ruleset)),
+      newPlayer(names[1], classes[1], maxHpFor(mode, classes[1], ruleset)),
+    ],
+    log: [{ kind: 'system', code: 'start' }],
+    procCounts: {},
+    listenerTriggers: 0,
+  };
+  state.active = state.firstSeat;
+  const ignore: GameEvent[] = [];
+  applyClassSetup(state, ignore);
+  for (const seat of [0, 1] as const) {
+    state.players[seat].draw = makeDeck(state, deckFor(seat));
+    drawCards(state, seat, state.players[seat].handSize, ignore);
+  }
+  return state;
+}
+
 /**
  * Create a fresh match. Both players draw their opening hand (6 cards, 7 for the Duelist);
- * seat 0 takes the first turn. Pure: the same config always produces the same state.
+ * the first seat takes the first turn. Pure: the same config always produces the same state.
  * In `quicks`, a balanced random 32-card deck is generated from the seed unless one is passed.
  * In `drafts`, pass the deck each player drafted via `createDraftMatch`.
  */
@@ -231,37 +274,7 @@ export function createMatch(config: CreateMatchConfig): GameState {
     }
     return ruleset === 'experimental' ? buildExperimentalDuelDeck(seed, classes[seat]) : CLASSIC_STARTER_DECK;
   };
-  const state: GameState = {
-    seed,
-    rngState: seed,
-    mode,
-    ruleset,
-    firstSeat: firstSeatFor(seed, ruleset),
-    nextUid: 1,
-    turn: 1,
-    active: 0,
-    planning: config.firstRound ?? false,
-    ready: [false, false],
-    status: 'playing',
-    winner: null,
-    reason: null,
-    players: [
-      newPlayer(config.names[0], classes[0], maxHpFor(mode, classes[0], ruleset)),
-      newPlayer(config.names[1], classes[1], maxHpFor(mode, classes[1], ruleset)),
-    ],
-    log: [{ kind: 'system', code: 'start' }],
-    procCounts: {},
-    listenerTriggers: 0,
-  };
-  state.active = state.firstSeat;
-
-  const ignore: GameEvent[] = [];
-  applyClassSetup(state, ignore);
-  for (const seat of [0, 1] as const) {
-    state.players[seat].draw = makeDeck(state, seatDeck(seat));
-    drawCards(state, seat, state.players[seat].handSize, ignore);
-  }
-  return state;
+  return initMatch(mode, seed, ruleset, config.names, classes, config.firstRound ?? false, seatDeck);
 }
 
 export interface DraftMatchConfig {
@@ -279,38 +292,15 @@ export interface DraftMatchConfig {
 /** Create a Drafts match from each seat's drafted deck. */
 export function createDraftMatch(config: DraftMatchConfig): GameState {
   const seed = config.seed >>> 0;
-  const classes = seatClasses(config.classes);
-  const ruleset: RulesetId = config.ruleset ?? 'classic';
-  const state: GameState = {
+  return initMatch(
+    'drafts',
     seed,
-    rngState: seed,
-    mode: 'drafts',
-    ruleset,
-    firstSeat: firstSeatFor(seed, ruleset),
-    nextUid: 1,
-    turn: 1,
-    active: 0,
-    planning: config.firstRound ?? false,
-    ready: [false, false],
-    status: 'playing',
-    winner: null,
-    reason: null,
-    players: [
-      newPlayer(config.names[0], classes[0], maxHpFor('drafts', classes[0], ruleset)),
-      newPlayer(config.names[1], classes[1], maxHpFor('drafts', classes[1], ruleset)),
-    ],
-    log: [{ kind: 'system', code: 'start' }],
-    procCounts: {},
-    listenerTriggers: 0,
-  };
-  const ignore: GameEvent[] = [];
-  state.active = state.firstSeat;
-  applyClassSetup(state, ignore);
-  for (const seat of [0, 1] as const) {
-    state.players[seat].draw = makeDeck(state, config.decks[seat]);
-    drawCards(state, seat, state.players[seat].handSize, ignore);
-  }
-  return state;
+    config.ruleset ?? 'classic',
+    config.names,
+    seatClasses(config.classes),
+    config.firstRound ?? false,
+    seat => config.decks[seat],
+  );
 }
 
 interface DealDamageOptions {
@@ -681,36 +671,9 @@ function chance(state: GameState, percent: number): boolean {
   return step.value * 100 < percent;
 }
 
-interface ActiveListener {
-  uid: string;
-  cardId: CardId;
-  triggersThisTurn: number;
-  permanent: boolean;
-}
-
-/** Permanent Power listeners first, then aside listeners, both in play order. */
-function activeListeners(state: GameState, owner: PlayerIndex): ActiveListener[] {
-  const p = state.players[owner];
-  const out: ActiveListener[] = p.listeners.map(l => ({
-    uid: l.uid,
-    cardId: l.cardId,
-    triggersThisTurn: l.triggersThisTurn,
-    permanent: true,
-  }));
-  for (const aside of p.asides) {
-    if (!CARDS[aside.cardId]?.listener) continue;
-    out.push({
-      uid: aside.uid,
-      cardId: aside.cardId,
-      triggersThisTurn: state.procCounts[`l:${aside.uid}`] ?? 0,
-      permanent: false,
-    });
-  }
-  return out;
-}
-
 /**
- * Fire every listener on `owner` watching `on`, in stable order. Listener
+ * Fire every listener on `owner` watching `on`, in stable order (permanent
+ * Power listeners first, then aside listeners, each in play order). Listener
  * effects never trigger listeners again: their proc context passes
  * listenerDepth 1 down to the effect helpers.
  */
@@ -723,20 +686,21 @@ function fireListeners(
   cardType?: CardType,
 ): void {
   if (state.ruleset !== 'experimental' || state.status !== 'playing') return;
-  for (const active of activeListeners(state, owner)) {
+  const p = state.players[owner];
+  const instances = [
+    ...p.listeners.map(l => ({ uid: l.uid, cardId: l.cardId })),
+    ...p.asides.filter(a => CARDS[a.cardId]?.listener).map(a => ({ uid: a.uid, cardId: a.cardId })),
+  ];
+  for (const inst of instances) {
     if (state.listenerTriggers >= MAX_LISTENER_TRIGGERS_PER_TURN) break;
-    if (active.triggersThisTurn >= MAX_TRIGGERS_PER_LISTENER) continue;
-    const listener = CARDS[active.cardId]?.listener;
+    const key = `l:${inst.uid}`;
+    if ((state.procCounts[key] ?? 0) >= MAX_TRIGGERS_PER_LISTENER) continue;
+    const listener = CARDS[inst.cardId]?.listener;
     if (!listener || listener.on !== on) continue;
     if (listener.chance != null && !chance(state, listener.chance)) continue;
-    if (active.permanent) {
-      const inst = state.players[owner].listeners.find(l => l.uid === active.uid);
-      if (inst) inst.triggersThisTurn += 1;
-    } else {
-      state.procCounts[`l:${active.uid}`] = (state.procCounts[`l:${active.uid}`] ?? 0) + 1;
-    }
+    state.procCounts[key] = (state.procCounts[key] ?? 0) + 1;
     state.listenerTriggers += 1;
-    events.push({ type: 'listenerTriggered', player: owner, cardId: active.cardId, event: on, amount });
+    events.push({ type: 'listenerTriggered', player: owner, cardId: inst.cardId, event: on, amount });
     listener.effect(makeProcContext(state, owner, otherPlayer(owner), amount, events, 1, cardType));
     if (state.status !== 'playing') return;
   }
@@ -946,9 +910,6 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   // Fresh proc budget for the new turn.
   state.procCounts = {};
   state.listenerTriggers = 0;
-  for (const seat of [0, 1] as const) {
-    for (const listener of state.players[seat].listeners) listener.triggersThisTurn = 0;
-  }
   if (player === state.firstSeat) {
     tickStatusesFor(state, 0, events);
     tickStatusesFor(state, 1, events);
@@ -989,6 +950,7 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   p.nextAttackBonus = 0;
   p.nextAttackVuln = 0;
   p.overspendCardUid = null;
+  p.overspendHpLost = 0;
   p.discountCardUid = null;
   drawToHandSize(state, player, events);
 }
@@ -1016,9 +978,9 @@ function reducePlaceCard(state: GameState, side: PlayerIndex, cardUid: string, e
   if (!card) return fail('CARD_NOT_IN_HAND', 'That card is not in your hand.');
   const def = CARDS[card.cardId];
   if (!def) return fail('BAD_ACTION', 'Unknown card.');
-  const discount = def.type === 'power' && p.discountCardUid === null ? (classDef(p.classId)?.firstPowerDiscount ?? 0) : 0;
+  const discount = classDiscount(def.type, p.classId, p.discountCardUid !== null);
   const cost = Math.max(0, def.cost - discount);
-  const canOverspend = (classDef(p.classId)?.canOverspend ?? false) && p.overspendCardUid === null && cost > 0 && p.energy === cost - 1;
+  const canOverspend = canAffordByOverspend(p.classId, cost, p.energy, p.overspendCardUid !== null);
   if (cost > p.energy && !canOverspend) return fail('NOT_ENOUGH_ENERGY', 'Not enough energy.');
   p.hand = p.hand.filter(c => c.uid !== cardUid);
   p.energy -= cost;
@@ -1026,6 +988,7 @@ function reducePlaceCard(state: GameState, side: PlayerIndex, cardUid: string, e
   if (p.energy < 0) {
     p.overspendCardUid = card.uid;
     const loss = Math.min(2, p.hp);
+    p.overspendHpLost = loss;
     p.hp -= loss;
     events.push({ type: 'selfDamaged', player: side, amount: loss, hpAfter: p.hp, lethal: p.hp <= 0 });
     if (p.hp <= 0) {
@@ -1053,12 +1016,17 @@ function reduceUnplaceCard(state: GameState, side: PlayerIndex, cardUid: string,
   const def = CARDS[card.cardId];
   if (!def) return fail('BAD_ACTION', 'Unknown card.');
   p.queued = p.queued.filter(c => c.uid !== cardUid);
-  const discount = p.discountCardUid === card.uid ? 1 : 0;
+  const discount = p.discountCardUid === card.uid ? classDiscount(def.type, p.classId, false) : 0;
   p.energy += Math.max(0, def.cost - discount);
   if (discount > 0) p.discountCardUid = null;
   if (p.overspendCardUid === card.uid) {
     p.overspendCardUid = null;
-    p.hp = Math.min(p.maxHp, p.hp + 2);
+    const healed = Math.min(p.overspendHpLost, p.maxHp - p.hp);
+    p.overspendHpLost = 0;
+    if (healed > 0) {
+      p.hp += healed;
+      events.push({ type: 'healed', player: side, amount: healed, hpAfter: p.hp });
+    }
   }
   p.hand.push({ ...card });
   events.push({ type: 'cardUnqueued', player: side, card: { ...card } });
@@ -1612,7 +1580,7 @@ function resolveCard(
     p.powerCards.push(def.id);
     outcome.powerApplied = true;
     // A Power carrying a listener registers it permanently.
-    if (def.listener) p.listeners.push({ uid: `c${state.nextUid++}`, cardId: def.id, triggersThisTurn: 0 });
+    if (def.listener) p.listeners.push({ uid: `c${state.nextUid++}`, cardId: def.id });
   }
   fireListeners(state, 'cardPlayed', side, 1, events, def.type);
 

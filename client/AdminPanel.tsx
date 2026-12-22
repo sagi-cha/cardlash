@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { RulesetId } from '../shared/types';
 import { AdminAnalytics } from './AdminAnalytics';
 
 interface AdminUserRow {
@@ -39,7 +40,7 @@ interface AdminOverview {
   };
   questions: AdminQuestion[];
   users: AdminUserRow[];
-  ruleset: 'classic' | 'experimental';
+  ruleset: RulesetId;
 }
 
 interface Respondent {
@@ -170,7 +171,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
     loadReports();
   }, []);
 
-  const changeRuleset = async (ruleset: 'classic' | 'experimental') => {
+  const changeRuleset = async (ruleset: RulesetId) => {
     if (rulesetBusy) return;
     setRulesetBusy(true);
     setError(null);

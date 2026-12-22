@@ -51,6 +51,8 @@ function view(partial: Partial<PlayerView>): PlayerView {
     mulligansLeft: 2,
     classId: 'warden',
     handSize: 6,
+    overspendCardUid: null,
+    discountCardUid: null,
     bleed: 0,
     listeners: [],
     powerCards: [],

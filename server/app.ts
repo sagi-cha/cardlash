@@ -56,7 +56,7 @@ import {
 } from './stats';
 import { getSurveyStatus, parseSurveyAnswers, skipSurvey, submitSurvey } from './survey';
 import { isClassId } from '../shared/classes';
-import { RULESETS } from '../shared/types';
+import { isRulesetId, RULESETS } from '../shared/types';
 
 export interface AppServerOptions extends RoomManagerOptions {
   /** Directory containing the built client (index.html + assets). Defaults to `dist/client`. */
@@ -795,7 +795,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         return true;
       }
       const rulesetParam = url.searchParams.get('ruleset') ?? 'classic';
-      if (rulesetParam !== 'classic' && rulesetParam !== 'experimental') {
+      if (!isRulesetId(rulesetParam)) {
         sendJson(res, 400, { error: 'Unknown ruleset' });
         return true;
       }
