@@ -389,7 +389,7 @@ function MatchDetailView({ id }: { id: string }) {
   if (error) return <div className="lobby__error">Failed to load match: {error}</div>;
   if (!detail) return <div className="an-empty">Loading match…</div>;
   const { match, timeline } = detail;
-  const seatName = (i: number): string => `Seat ${i + 1}${match.seatTypes[i] === 'bot' ? ' (bot)' : match.seatTypes[i] === 'guest' ? ' (guest)' : ''}`;
+  const seatName = (i: number): string => `Seat ${i + 1}${match.seatTypes[i] === 'bot' ? ' (bot)' : ''}`;
 
   // Group timeline by round for the inspector list.
   const rounds: Array<{ round: number; entries: typeof timeline }> = [];
@@ -1080,7 +1080,7 @@ export function AdminAnalytics() {
                 </select>
                 <select className="admin-search an-select" value={mSeat} onChange={e => { setMSeat(e.target.value); setMPage(1); }}>
                   <option value="">Any opponent</option>
-                  <option value="human">Human / guest</option>
+                  <option value="human">Human</option>
                   <option value="bot">Bot</option>
                 </select>
                 {matches && <span className="an-filterbar__meta">{matches.total} matches</span>}

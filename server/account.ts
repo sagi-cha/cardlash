@@ -62,6 +62,7 @@ export interface AccountExport {
   rulesetStats: Record<RulesetId, PlayerStats>;
   classStats: ClassStats[];
   activeClass: string | null;
+  seatHistory: { pairings: number; opened: number };
   survey: SurveyExport | null;
   avatar: string | null;
   cardIdeas: CardIdeaExport[];
@@ -113,6 +114,13 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     .all(`user:${userId}`) as unknown as CardIdeaVoteExport[];
   const avatar = getAvatar(db, userId);
   const bugReports = listUserBugReports(db, userId);
+  const seatHistory = db
+    .prepare(
+      `SELECT COUNT(*) AS pairings,
+              COALESCE(SUM(CASE WHEN first_user_id = ? THEN 1 ELSE 0 END), 0) AS opened
+       FROM seat_history WHERE user_a = ? OR user_b = ?`,
+    )
+    .get(userId, userId, userId) as { pairings: number; opened: number };
 
   return {
     exportedAt: new Date().toISOString(),
@@ -129,6 +137,7 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     rulesetStats: getUserRulesetStats(db, userId),
     classStats: getUserClassStats(db, userId),
     activeClass: getActiveClass(db, userId),
+    seatHistory,
     survey: survey ? { ...survey, skipped: survey.skipped === 1 } : null,
     avatar: avatar ? `data:image/webp;base64,${Buffer.from(avatar.data).toString('base64')}` : null,
     cardIdeas,

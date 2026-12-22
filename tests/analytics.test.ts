@@ -11,7 +11,7 @@ function deckOf(state: GameState, i: PlayerIndex): CardId[] {
 }
 
 /** Drive a real match through the engine, feeding every event to the collector. */
-function simulate(seed: number, seatTypes: ['human' | 'guest' | 'bot', 'human' | 'guest' | 'bot'], maxActions = 400) {
+function simulate(seed: number, seatTypes: ['human' | 'bot', 'human' | 'bot'], maxActions = 400) {
   let state = createMatch({ seed, names: ['A', 'B'], firstRound: true, mode: 'duels' });
   const collector = new MatchAnalytics(
     {
@@ -70,10 +70,10 @@ function simulate(seed: number, seatTypes: ['human' | 'guest' | 'bot', 'human' |
 
 describe('anonymous analytics collector', () => {
   it('records plays, timeline and seat summaries for a human match', () => {
-    const { record, state } = simulate(3, ['human', 'guest']);
+    const { record, state } = simulate(3, ['human', 'human']);
     expect(record.mode).toBe('duels');
     expect(record.durationMs).toBe(60_000);
-    expect(record.seatTypes).toEqual(['human', 'guest']);
+    expect(record.seatTypes).toEqual(['human', 'human']);
     expect(record.plays.length).toBeGreaterThan(0);
     expect(record.plays.every(p => p.seat === 0 || p.seat === 1)).toBe(true);
     expect(record.timeline.length).toBeGreaterThan(record.plays.length);
@@ -103,7 +103,7 @@ describe('anonymous analytics collector', () => {
 describe('analytics aggregation', () => {
   it('aggregates cards, filters and draft picks', () => {
     const { db } = openDatabase(':memory:');
-    const a = simulate(7, ['human', 'guest']);
+    const a = simulate(7, ['human', 'human']);
     const b = simulate(9, ['human', 'bot']);
     insertAnalyticsMatch(db, a.record, '0.7.6');
     insertAnalyticsMatch(db, b.record, '0.7.7');
@@ -147,7 +147,7 @@ describe('analytics aggregation', () => {
 
   it('produces no identifying columns in the stored rows', () => {
     const { db } = openDatabase(':memory:');
-    const { record } = simulate(11, ['human', 'guest']);
+    const { record } = simulate(11, ['human', 'human']);
     insertAnalyticsMatch(db, record, '0.7.6');
     for (const table of ['analytics_matches', 'analytics_plays', 'analytics_timeline', 'analytics_draft_picks']) {
       const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
@@ -176,7 +176,7 @@ describe('analytics edge cases', () => {
 
   it('survives corrupt JSON columns and invalid end reasons', () => {
     const { db } = openDatabase(':memory:');
-    const { record } = simulate(11, ['human', 'guest']);
+    const { record } = simulate(11, ['human', 'human']);
     insertAnalyticsMatch(db, record, '0.7.6');
     db.prepare("UPDATE analytics_matches SET seats = 'not json', seat_types = '{', summary = 'oops', end_reason = 'bogus' WHERE id = ?").run(record.id);
     db.prepare("INSERT INTO analytics_timeline (match_id, seq, round, seat, kind, card_id, data, at_ms) VALUES (?, 99999, 1, 0, 'x', NULL, 'not json', 0)").run(record.id);

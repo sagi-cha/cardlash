@@ -1,7 +1,7 @@
 import type { CardId, CardType, ClassId, GameMode, MatchEndReason, RulesetId } from './types';
 
 /** How a seat was filled, from the analytics point of view. */
-export type AnalyticsSeatType = 'human' | 'guest' | 'bot';
+export type AnalyticsSeatType = 'human' | 'bot';
 
 export interface AnalyticsFilters {
   mode: GameMode | null;

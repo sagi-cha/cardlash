@@ -62,14 +62,12 @@ interface InstanceStats {
 interface HomeProps {
   user: SessionUser | null;
   authPending: boolean;
-  name: string;
   code: string;
   error: string | null;
   status: ConnectionStatus;
   queue: QueueState;
   classId: ClassId;
   onClassChange: (classId: ClassId) => void;
-  onNameChange: (value: string) => void;
   onCodeChange: (value: string) => void;
   onCreate: () => void;
   onJoin: () => void;
@@ -85,14 +83,12 @@ interface HomeProps {
 export function Home({
   user,
   authPending,
-  name,
   code,
   error,
   status,
   queue,
   classId,
   onClassChange,
-  onNameChange,
   onCodeChange,
   onCreate,
   onJoin,
@@ -200,7 +196,7 @@ export function Home({
                 </button>
               </>
             ) : (
-              <span className="home-user__guest">{authPending ? 'Checking session…' : 'Playing as guest'}</span>
+              <span className="home-user__guest">{authPending ? 'Checking session…' : 'Not signed in'}</span>
             )}
           </div>
         </header>
@@ -232,7 +228,6 @@ export function Home({
           {tab === 'play' && (
             <PlayTab
               user={user}
-              name={name}
               code={code}
               error={error}
               status={status}
@@ -241,7 +236,6 @@ export function Home({
               onClassChange={onClassChange}
               instanceQueues={instanceStats?.queues ?? null}
               connected={connected}
-              onNameChange={onNameChange}
               onCodeChange={onCodeChange}
               onCreate={onCreate}
               onJoin={onJoin}
@@ -298,7 +292,6 @@ export function Home({
 
 interface PlayTabProps {
   user: SessionUser | null;
-  name: string;
   code: string;
   error: string | null;
   status: ConnectionStatus;
@@ -307,7 +300,6 @@ interface PlayTabProps {
   onClassChange: (classId: ClassId) => void;
   instanceQueues: QueueCounts | null;
   connected: boolean;
-  onNameChange: (value: string) => void;
   onCodeChange: (value: string) => void;
   onCreate: () => void;
   onJoin: () => void;
@@ -333,7 +325,6 @@ function BotIcon() {
 
 function PlayTab({
   user,
-  name,
   code,
   error,
   status,
@@ -342,7 +333,6 @@ function PlayTab({
   onClassChange,
   instanceQueues,
   connected,
-  onNameChange,
   onCodeChange,
   onCreate,
   onJoin,
@@ -353,17 +343,16 @@ function PlayTab({
 }: PlayTabProps) {
   const [botModal, setBotModal] = useState<GameMode | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
-  const nameValid = user != null || name.trim().length > 0;
   const codeValid = code.trim().length === ROOM_CODE_LENGTH;
   const queueCounts: QueueCounts = queue.queues ?? instanceQueues ?? EMPTY_QUEUES;
 
   const submitCreate = (e: FormEvent) => {
     e.preventDefault();
-    if (connected && nameValid) onCreate();
+    if (connected && user) onCreate();
   };
   const submitJoin = (e: FormEvent) => {
     e.preventDefault();
-    if (connected && nameValid && codeValid) onJoin();
+    if (connected && user && codeValid) onJoin();
   };
 
   const chooseBot = (difficulty: BotDifficulty) => {
@@ -487,13 +476,13 @@ function PlayTab({
       <section className="home-panel">
         <h2 className="home-panel__title">Private duel</h2>
         <p className="home-panel__sub">
-          Duels rules with the full 83-card deck. Create a room and share the 5-character code, or join a friend’s room.
+          Duels rules. Create a room and share the 5-character code, or join a friend’s room.
         </p>
 
         {user ? (
           <>
             <form onSubmit={submitCreate}>
-              <button className="gold-btn gold-btn--block" type="submit" disabled={!connected || !nameValid}>
+              <button className="gold-btn gold-btn--block" type="submit" disabled={!connected || !user}>
                 Create duel
               </button>
             </form>
@@ -516,7 +505,7 @@ function PlayTab({
                   onChange={e => onCodeChange(e.target.value.toUpperCase())}
                 />
               </div>
-              <button className="gold-btn gold-btn--block" type="submit" disabled={!connected || !nameValid || !codeValid}>
+              <button className="gold-btn gold-btn--block" type="submit" disabled={!connected || !user || !codeValid}>
                 Join duel
               </button>
             </form>

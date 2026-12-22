@@ -955,7 +955,7 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
       if (winner !== null && seatSummaries[winner]?.recorded) draftSeatWins += 1;
     }
 
-    // Seat-0 advantage is only meaningful for recorded human/guest matches.
+    // Seat-0 advantage is only meaningful for recorded human matches.
     const firstWon = !botMatch && winner !== null ? winner === 0 : null;
     if (firstWon !== null) {
       heuristics.firstGames += 1;

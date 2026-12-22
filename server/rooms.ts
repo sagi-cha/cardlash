@@ -1554,7 +1554,7 @@ export class RoomManager {
     }
     const seatFor = (i: PlayerIndex): AnalyticsMatchInit['seats'][number] => {
       const seat = room.seats[i];
-      const type: AnalyticsSeatType = seat?.isBot ? 'bot' : seat?.userId ? 'human' : 'guest';
+      const type: AnalyticsSeatType = seat?.isBot ? 'bot' : 'human';
       const p = state.players[i];
       const deck: CardId[] = [...p.draw, ...p.hand, ...p.discard, ...p.queued].map(c => c.cardId);
       return { type, classId: p.classId, deck };

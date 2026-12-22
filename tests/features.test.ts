@@ -736,6 +736,9 @@ describe('account data rights', () => {
     h.app.db
       .prepare('INSERT INTO seat_history (user_a, user_b, first_user_id) VALUES (?, ?, ?)')
       .run(account.user.id, 'other-account', account.user.id);
+    h.app.db
+      .prepare('INSERT INTO seat_history (user_a, user_b, first_user_id) VALUES (?, ?, ?)')
+      .run('other-account-2', account.user.id, 'other-account-2');
     await fetch(`${h.httpUrl}/api/survey/response`, {
       method: 'POST',
       headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
@@ -796,6 +799,7 @@ describe('account data rights', () => {
       stats: { gamesPlayed: number; wins: number; damageDealt: number; damageBlocked: number };
       survey: { q1: number; q7: number; q3: string } | null;
       activeClass: string | null;
+      seatHistory: { pairings: number; opened: number };
       avatar: string | null;
       cardIdeas: Array<{ id: number; name: string; functionality: string }>;
       cardIdeaVotes: Array<{ ideaId: number; value: number }>;
@@ -805,6 +809,7 @@ describe('account data rights', () => {
     expect(data.stats).toEqual({ gamesPlayed: 2, wins: 1, damageDealt: 12, damageBlocked: 4 });
     expect(data.survey).toMatchObject({ q1: 9, q7: 8, q3: 'Nice idea' });
     expect(data.activeClass).toBe('oracle');
+    expect(data.seatHistory).toEqual({ pairings: 2, opened: 1 });
     expect(data.avatar).toMatch(/^data:image\/webp;base64,/);
     expect(data.cardIdeas).toHaveLength(1);
     expect(data.cardIdeas[0]).toMatchObject({ name: 'GDPR Strike', functionality: 'Deal 6 damage.' });
