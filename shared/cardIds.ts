@@ -16,6 +16,10 @@ export const CARD_ID_LIST = [
   'wellspring', 'lingeringfog', 'huntersmark', 'rampartrite', 'sharedpyre', 'timebomb',
   'adrenaline', 'flashward', 'taunt', 'focus',
   'firearrow', 'vampiric', 'wardsong',
+  'feint', 'recklessswing', 'knifetoss', 'serratededge', 'frostlance', 'arcanebolt', 'wardbreaker',
+  'chainstrike', 'pommelstrike', 'hexbolt', 'momentum', 'twinfang', 'glaciersmash', 'runicstrike',
+  'backstab', 'soulrend', 'pyrestrike', 'assassinsverdict', 'bloodfrenzy', 'colossuscleave',
+  'perfectstrike', 'apocalypse', 'unbrokenonslaught', 'drainingslash', 'whirlofblades',
 ] as const;
 
 export type CardId = (typeof CARD_ID_LIST)[number];

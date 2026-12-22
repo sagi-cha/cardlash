@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CARDS, DECK_SIZE, STARTER_DECK } from '../shared/cards';
+import { CARDS, DECK_SIZE, CLASSIC_STARTER_DECK } from '../shared/cards';
 import { applyAction, createDraftMatch, createMatch } from '../shared/engine';
 import {
   DRAFT_DECK_SIZE,
@@ -62,7 +62,7 @@ describe('game modes', () => {
       // No card may appear more often than it does in the full deck.
       for (const id of new Set(deck)) {
         const inQuick = deck.filter(c => c === id).length;
-        const inFull = STARTER_DECK.filter(c => c === id).length;
+        const inFull = CLASSIC_STARTER_DECK.filter(c => c === id).length;
         expect(inQuick).toBeLessThanOrEqual(inFull);
       }
     }
@@ -92,7 +92,7 @@ describe('game modes', () => {
       for (const id of offer) offered.set(id, (offered.get(id) ?? 0) + 1);
     }
     const deckCounts = new Map<string, number>();
-    for (const id of STARTER_DECK) deckCounts.set(id, (deckCounts.get(id) ?? 0) + 1);
+    for (const id of CLASSIC_STARTER_DECK) deckCounts.set(id, (deckCounts.get(id) ?? 0) + 1);
     for (const [id, count] of offered) {
       expect(count).toBeLessThanOrEqual(deckCounts.get(id) ?? 0);
     }

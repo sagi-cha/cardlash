@@ -90,6 +90,19 @@ reviewed for clarity, fun and theme, including an impartial agent pass.
 
 Out of scope: rarity, deckbuilding, new game modes, class leaderboards, merging.
 
+## Balance targets (directive after the baseline run)
+
+After the experimental pool is wired into the simulator, re-run the full matrix and tune the
+experimental ruleset (classic stays frozen):
+
+- Seat 0 edge close to none (levers: seeded first-seat assignment, second-player compensation,
+  first-round resolution order).
+- Fewer stalemates (levers: arena-collapse pressure after N rounds, lower healing/ward density,
+  anti-stall rules).
+- Median match length near the middle of each target band at the simulator's 40s-per-turn
+  assumption: Quick play ~5 min, Duels ~10 min, Drafts ~8 min. If 40s was meant per full round,
+  halve these.
+
 ## Ruleset switch (added after approval)
 
 The new rules must ship behind a live admin toggle, with classic and experimental co-existing.

@@ -1116,6 +1116,28 @@ function resolveCard(
     get targetWeak() { return state.players[target].weak; },
     get selfWardCount() { return state.players[side].wards.length; },
     get selfOldestWardHp() { return state.players[side].wards[0]?.hp ?? 0; },
+    get selfMaxHp() { return state.players[side].maxHp; },
+    get selfStrength() { return state.players[side].strength; },
+    get targetMaxHp() { return state.players[target].maxHp; },
+    get targetWardCount() { return state.players[target].wards.length; },
+    get targetBleed() { return state.players[target].bleed; },
+    get targetPoison() {
+      return state.players[target].asides.filter(a => a.kind === 'poisonTarget').reduce((sum, a) => sum + a.amount, 0);
+    },
+    get targetCurse() {
+      return state.players[target].asides.filter(a => a.kind === 'curseTarget').reduce((sum, a) => sum + a.amount, 0);
+    },
+    get targetTags() {
+      const tags = new Set<CardTag>();
+      for (const aside of state.players[target].asides) {
+        for (const tag of CARDS[aside.cardId].tags ?? []) tags.add(tag);
+      }
+      return [...tags];
+    },
+    get handCount() { return state.players[side].hand.length; },
+    get handTypes() { return state.players[side].hand.map(c => CARDS[c.cardId].type); },
+    get queuedCount() { return state.players[side].queued.length; },
+    get cardsPlayedThisTurn() { return state.players[side].turnPlays.length; },
     get targetDealtDamageLastTurn() {
       const enemy = state.players[target];
       return enemy.dealtDamageLastTurn || enemy.dealtDamageThisTurn;
@@ -1174,6 +1196,10 @@ function resolveCard(
       t.weakRound = state.turn;
       outcome.weakAmount = amount;
       events.push({ type: 'weakApplied', source: side, target, amount, weakAfter: t.weak });
+    },
+
+    applyBleed(amount: number): void {
+      applyBleed(state, side, target, amount, events);
     },
 
     applyVulnerableToSelf(amount: number): void {

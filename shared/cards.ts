@@ -28,6 +28,23 @@ export interface CardContext {
   readonly selfWardCount: number;
   /** Block HP of your oldest ward, or 0 when you have no wards. */
   readonly selfOldestWardHp: number;
+  readonly selfMaxHp: number;
+  readonly selfStrength: number;
+  readonly targetMaxHp: number;
+  readonly targetWardCount: number;
+  readonly targetBleed: number;
+  /** Total poison damage waiting on the enemy's turn start. */
+  readonly targetPoison: number;
+  /** Total curse damage waiting on the enemy's turn start. */
+  readonly targetCurse: number;
+  /** Distinct reaction tags among the asides sitting on the enemy. */
+  readonly targetTags: readonly CardTag[];
+  readonly handCount: number;
+  readonly handTypes: readonly CardType[];
+  /** Cards still queued after this one (this card is already out of the queue). */
+  readonly queuedCount: number;
+  /** Cards that have resolved for you this turn, including this one. */
+  readonly cardsPlayedThisTurn: number;
   /** True when the enemy dealt damage to you on their most recent turn (Riposte). */
   readonly targetDealtDamageLastTurn: boolean;
   dealDamage(amount: number, opts?: { doubleVsWards?: boolean }): DamageResult;
@@ -35,6 +52,7 @@ export interface CardContext {
   leaveWard(amount: number, opts?: { spike?: number }): void;
   applyVulnerable(amount: number): void;
   applyWeak(amount: number): void;
+  applyBleed(amount: number): void;
   applyVulnerableToSelf(amount: number): void;
   removeVulnerable(): void;
   removeWeak(): void;
@@ -99,11 +117,35 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- New attacks ----
   cleave: { id: 'cleave', name: 'Cleave', cost: 1, type: 'attack', text: 'Deal 2 damage. Shatter the enemy\u2019s oldest ward.', play: ctx => { ctx.dealDamage(2); ctx.shatterOldestWard(); } },
   executioner: { id: 'executioner', name: 'Executioner', cost: 3, type: 'attack', text: 'Deal 11 damage. +7 if enemy is Vulnerable.', play: ctx => { const wasVuln = ctx.targetVuln > 0; ctx.dealDamage(wasVuln ? 18 : 11); } },
-  flurry: { id: 'flurry', name: 'Flurry', cost: 1, type: 'attack', text: 'Deal 2 damage 2 times.', play: ctx => { for (let i = 0; i < 2; i++) { if (ctx.dealDamage(2).lethal) break; } } },
+  flurry: {
+    id: 'flurry', name: 'Flurry', cost: 1, type: 'attack',
+    text: 'Deal 2 damage twice. If the enemy is Bleeding, one extra hit.',
+    tags: ['bleed'],
+    play: ctx => {
+      const hits = 2 + (ctx.targetBleed > 0 ? 1 : 0);
+      for (let i = 0; i < hits; i++) { if (ctx.dealDamage(2).lethal) break; }
+    },
+  },
   lunge: { id: 'lunge', name: 'Lunge', cost: 1, type: 'attack', text: 'Deal 7 damage. Apply 2 Vulnerable to yourself.', play: ctx => { const r = ctx.dealDamage(7); if (!r.lethal) ctx.applyVulnerableToSelf(2); } },
   bloodletting: { id: 'bloodletting', name: 'Bloodletting', cost: 0, type: 'instant', text: 'Lose 3 HP. Gain 2 Energy. Draw a card.', play: ctx => { ctx.loseHpSelf(3); ctx.gainEnergy(2); ctx.drawCards(1); } },
-  venomstrike: { id: 'venomstrike', name: 'Venomstrike', cost: 2, type: 'attack', text: 'Deal 4 damage. Poison 2 rounds: 2 damage at enemy turn start.', play: ctx => { const r = ctx.dealDamage(4); if (!r.lethal) ctx.poisonAside(2, 2); } },
-  doomstrike: { id: 'doomstrike', name: 'Doomstrike', cost: 2, type: 'attack', text: 'Deal 3 damage. Curse 2 rounds: 2 damage at enemy turn start.', play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.leaveAsideOnTarget(2, 2, 'curseTarget'); } },
+  venomstrike: {
+    id: 'venomstrike', name: 'Venomstrike', cost: 2, type: 'attack',
+    text: 'Deal 4 damage. +3 if the enemy is already Poisoned. Poison 2 rounds: 2 damage at enemy turn start.',
+    tags: ['poison'],
+    play: ctx => {
+      const r = ctx.dealDamage(ctx.targetPoison > 0 ? 7 : 4);
+      if (!r.lethal) ctx.poisonAside(2, 2);
+    },
+  },
+  doomstrike: {
+    id: 'doomstrike', name: 'Doomstrike', cost: 2, type: 'attack',
+    text: 'Deal 3 damage. +3 if the enemy is already Cursed. Curse 2 rounds: 2 damage at enemy turn start.',
+    tags: ['arcane'],
+    play: ctx => {
+      const r = ctx.dealDamage(ctx.targetCurse > 0 ? 6 : 3);
+      if (!r.lethal) ctx.leaveAsideOnTarget(2, 2, 'curseTarget');
+    },
+  },
   sabotage: { id: 'sabotage', name: 'Sabotage', cost: 1, type: 'attack', text: 'Deal 2 damage. Apply 1 Weak and 1 Vulnerable.', play: ctx => { const r = ctx.dealDamage(2); if (!r.lethal) { ctx.applyWeak(1); ctx.applyVulnerable(1); } } },
   ruin: { id: 'ruin', name: 'Ruin', cost: 1, type: 'attack', text: 'Deal 4 damage. Shatter all enemy wards.', play: ctx => { const r = ctx.dealDamage(4); if (!r.lethal) { while (ctx.shatterOldestWard() > 0) { /* shatter rest */ } } } },
 
@@ -133,6 +175,161 @@ export const CARDS: Record<CardId, CardDef> = {
     id: 'ricochet', name: 'Ricochet', cost: 1, type: 'attack',
     text: 'Deal 2 damage. +2 per ward you have (max +6).',
     play: ctx => { ctx.dealDamage(2 + 2 * Math.min(3, ctx.selfWardCount)); },
+  },
+  // ---- Attack batch ----
+  feint: {
+    id: 'feint', name: 'Feint', cost: 0, type: 'attack',
+    text: 'Deal 2 damage. Draw a card.',
+    tags: ['physical', 'draw'],
+    play: ctx => { ctx.dealDamage(2); ctx.drawCards(1); },
+  },
+  recklessswing: {
+    id: 'recklessswing', name: 'Reckless Swing', cost: 0, type: 'attack',
+    text: 'Deal 4 damage. Lose 2 HP.',
+    tags: ['physical'],
+    play: ctx => { ctx.dealDamage(4); ctx.loseHpSelf(2); },
+  },
+  knifetoss: {
+    id: 'knifetoss', name: 'Knife Toss', cost: 0, type: 'attack',
+    text: 'Deal 1 damage. Draw a card if you hold another attack.',
+    tags: ['physical', 'draw'],
+    play: ctx => {
+      ctx.dealDamage(1);
+      if (ctx.handTypes.filter(t => t === 'attack').length > 0) ctx.drawCards(1);
+    },
+  },
+  serratededge: {
+    id: 'serratededge', name: 'Serrated Edge', cost: 1, type: 'attack',
+    text: 'Deal 3 damage. Apply 1 Bleed.',
+    tags: ['bleed'],
+    play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.applyBleed(1); },
+  },
+  frostlance: {
+    id: 'frostlance', name: 'Frost Lance', cost: 1, type: 'attack',
+    text: 'Deal 3 damage. Apply 1 Weak.',
+    tags: ['frost'],
+    play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.applyWeak(1); },
+  },
+  arcanebolt: {
+    id: 'arcanebolt', name: 'Arcane Bolt', cost: 1, type: 'attack',
+    text: 'Deal 4 damage. +2 if you have a ward.',
+    tags: ['arcane'],
+    play: ctx => { ctx.dealDamage(ctx.selfWardCount > 0 ? 6 : 4); },
+  },
+  wardbreaker: {
+    id: 'wardbreaker', name: 'Ward Breaker', cost: 1, type: 'attack',
+    text: 'Deal 3 damage. Shatter the enemy\u2019s newest ward.',
+    play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.shatterNewestWard(); },
+  },
+  chainstrike: {
+    id: 'chainstrike', name: 'Chain Strike', cost: 1, type: 'attack',
+    text: 'Deal 2 damage. +1 per card still queued after this one.',
+    play: ctx => { ctx.dealDamage(2 + ctx.queuedCount); },
+  },
+  pommelstrike: {
+    id: 'pommelstrike', name: 'Pommel Strike', cost: 1, type: 'attack',
+    text: 'Deal 4 damage. Draw a card if this is the last queued card.',
+    tags: ['physical', 'draw'],
+    play: ctx => { ctx.dealDamage(4); if (ctx.queuedCount === 0) ctx.drawCards(1); },
+  },
+  hexbolt: {
+    id: 'hexbolt', name: 'Hex Bolt', cost: 1, type: 'attack',
+    text: 'Deal 3 damage. +3 if the enemy has no wards.',
+    tags: ['arcane'],
+    play: ctx => { ctx.dealDamage(ctx.targetWardCount === 0 ? 6 : 3); },
+  },
+  momentum: {
+    id: 'momentum', name: 'Momentum', cost: 1, type: 'attack',
+    text: 'Deal 2 damage. +2 per other card you played this turn.',
+    play: ctx => { ctx.dealDamage(2 + 2 * Math.max(0, ctx.cardsPlayedThisTurn - 1)); },
+  },
+  twinfang: {
+    id: 'twinfang', name: 'Twin Fang', cost: 2, type: 'attack',
+    text: 'Deal 3 damage twice. If the enemy is Bleeding, apply 2 Bleed.',
+    tags: ['bleed'],
+    play: ctx => {
+      let lethal = false;
+      for (let i = 0; i < 2; i++) { if (ctx.dealDamage(3).lethal) { lethal = true; break; } }
+      if (!lethal && ctx.targetBleed > 0) ctx.applyBleed(2);
+    },
+  },
+  glaciersmash: {
+    id: 'glaciersmash', name: 'Glacier Smash', cost: 2, type: 'attack',
+    text: 'Deal 6 damage. If the enemy is Vulnerable, apply 2 Weak.',
+    tags: ['frost'],
+    play: ctx => { const r = ctx.dealDamage(6); if (!r.lethal && ctx.targetVuln > 0) ctx.applyWeak(2); },
+  },
+  runicstrike: {
+    id: 'runicstrike', name: 'Runic Strike', cost: 2, type: 'attack',
+    text: 'Deal 5 damage. +5 if you have Strength.',
+    tags: ['arcane'],
+    play: ctx => { ctx.dealDamage(ctx.selfStrength > 0 ? 10 : 5); },
+  },
+  backstab: {
+    id: 'backstab', name: 'Backstab', cost: 2, type: 'attack',
+    text: 'Deal 8 damage if the enemy has no wards, otherwise 4.',
+    play: ctx => { ctx.dealDamage(ctx.targetWardCount === 0 ? 8 : 4); },
+  },
+  soulrend: {
+    id: 'soulrend', name: 'Soul Rend', cost: 2, type: 'attack',
+    text: 'Deal 4 damage. Heal 2. Apply 1 Weak.',
+    tags: ['arcane'],
+    play: ctx => { const r = ctx.dealDamage(4); ctx.healSelf(2); if (!r.lethal) ctx.applyWeak(1); },
+  },
+  pyrestrike: {
+    id: 'pyrestrike', name: 'Pyre Strike', cost: 2, type: 'attack',
+    text: 'Deal 5 damage. +5 if the enemy carries a Fire mark.',
+    tags: ['fire'],
+    play: ctx => { ctx.dealDamage(ctx.targetTags.includes('fire') ? 10 : 5); },
+  },
+  assassinsverdict: {
+    id: 'assassinsverdict', name: 'Assassin\u2019s Verdict', cost: 3, type: 'attack',
+    text: 'Deal 8 damage, 16 if the enemy is below half HP.',
+    play: ctx => { ctx.dealDamage(ctx.targetHp * 2 < ctx.targetMaxHp ? 16 : 8); },
+  },
+  bloodfrenzy: {
+    id: 'bloodfrenzy', name: 'Blood Frenzy', cost: 3, type: 'attack',
+    text: 'Deal 4 damage 3 times. Lose 1 HP per hit.',
+    tags: ['bleed'],
+    play: ctx => {
+      for (let i = 0; i < 3; i++) {
+        if (ctx.dealDamage(4).lethal) break;
+        ctx.loseHpSelf(1);
+      }
+    },
+  },
+  colossuscleave: {
+    id: 'colossuscleave', name: 'Colossus Cleave', cost: 3, type: 'attack',
+    text: 'Deal 10 damage. Shatter the enemy\u2019s oldest ward.',
+    tags: ['physical'],
+    play: ctx => { const r = ctx.dealDamage(10); if (!r.lethal) ctx.shatterOldestWard(); },
+  },
+  perfectstrike: {
+    id: 'perfectstrike', name: 'Perfect Strike', cost: 3, type: 'attack',
+    text: 'Deal 12 damage. +6 if the enemy is Vulnerable.',
+    play: ctx => { ctx.dealDamage(ctx.targetVuln > 0 ? 18 : 12); },
+  },
+  apocalypse: {
+    id: 'apocalypse', name: 'Apocalypse', cost: 4, type: 'attack',
+    text: 'Deal 24 damage. Lose 8 HP.',
+    tags: ['fire'],
+    play: ctx => { ctx.dealDamage(24); ctx.loseHpSelf(8); },
+  },
+  unbrokenonslaught: {
+    id: 'unbrokenonslaught', name: 'Unbroken Onslaught', cost: 4, type: 'attack',
+    text: 'Deal 5 damage. +5 per ward you have.',
+    play: ctx => { ctx.dealDamage(5 + 5 * ctx.selfWardCount); },
+  },
+  drainingslash: {
+    id: 'drainingslash', name: 'Draining Slash', cost: 1, type: 'attack',
+    text: 'Deal 2 damage. Gain 1 Energy if the enemy is Poisoned.',
+    tags: ['poison'],
+    play: ctx => { ctx.dealDamage(2); if (ctx.targetPoison > 0) ctx.gainEnergy(1); },
+  },
+  whirlofblades: {
+    id: 'whirlofblades', name: 'Whirl of Blades', cost: 2, type: 'attack',
+    text: 'Deal 1 damage per card in your hand.',
+    play: ctx => { ctx.dealDamage(ctx.handCount); },
   },
   hamstring: {
     id: 'hamstring', name: 'Hamstring', cost: 1, type: 'attack',

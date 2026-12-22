@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARDS, CLASSIC_CARD_IDS, DECK_SIZE, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
+import { CARDS, CARD_IDS, CLASSIC_CARD_IDS, DECK_SIZE, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
 import { applyAction, createMatch, otherPlayer } from '../shared/engine';
 import { nextRandom } from '../shared/rng';
 import { queuedAsideEffect, queuedAsideHolderSeat, redactEventsFor, toSnapshot } from '../shared/view';
@@ -1556,6 +1556,49 @@ describe('classes', () => {
     const after = endTurn(out.state, 1);
     expect(after.state.players[1]!.bleed).toBe(0);
     expect(after.state.players[1]!.hp).toBe(MAX_HP - 6 - 1);
+  });
+});
+
+describe('card pool smoke tests', () => {
+  it('every card resolves cleanly from a baseline board', () => {
+    for (const id of CARD_IDS) {
+      const s = craft({ p0: [id], p0Energy: 9 });
+      const card = s.players[0]!.hand[0]!;
+      const out = playAndResolve(s, 0, card);
+      assertInvariants(out.state);
+    }
+  });
+
+  it('attack scaling reads the new context values', () => {
+    const edge = craft({ p0: ['serratededge'] });
+    expect(playAndResolve(edge, 0, edge.players[0]!.hand[0]!).state.players[1]!.bleed).toBe(1);
+
+    const open = craft({ p0: ['hexbolt'] });
+    expect(playAndResolve(open, 0, open.players[0]!.hand[0]!).state.players[1]!.hp).toBe(MAX_HP - 6);
+
+    const warded = craft({ p0: ['hexbolt'], p1Wards: [5] });
+    const wardedOut = playAndResolve(warded, 0, warded.players[0]!.hand[0]!);
+    expect(wardedOut.state.players[1]!.hp).toBe(MAX_HP);
+    expect(wardedOut.state.players[1]!.wards[0]!.hp).toBe(2);
+
+    const low = craft({ p0: ['assassinsverdict'], p1Hp: 40 });
+    expect(playAndResolve(low, 0, low.players[0]!.hand[0]!).state.players[1]!.hp).toBe(24);
+
+    const momentum = craft({ p0: ['strike', 'momentum'] });
+    let cur = momentum;
+    for (const card of [...cur.players[0]!.hand]) cur = place(cur, 0, card).state;
+    expect(endTurn(cur, 0).state.players[1]!.hp).toBe(MAX_HP - 6 - 4);
+  });
+
+  it('poison payoffs see poison already on the enemy', () => {
+    const s = craft({ p0: ['venom', 'drainingslash'], p0Energy: 4 });
+    const venom = s.players[0]!.hand.find(c => c.cardId === 'venom')!;
+    const slash = s.players[0]!.hand.find(c => c.cardId === 'drainingslash')!;
+    let cur = place(s, 0, venom).state;
+    cur = place(cur, 0, slash).state;
+    const out = endTurn(cur, 0);
+    // Energy from a resolved queued card is banked for the next turn.
+    expect(out.state.players[0]!.bonusEnergy).toBe(1);
   });
 });
 
