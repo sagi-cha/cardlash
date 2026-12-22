@@ -1655,6 +1655,21 @@ describe('procs', () => {
     expect(out.state.players[0]!.hp).toBe(91);
   });
 
+  it('turn-start and card-played listeners fire under the experimental ruleset', () => {
+    let s = craft({ p0: ['packleader', 'strike'], p0Hp: 90, ruleset: 'experimental' });
+    for (const id of ['packleader', 'strike'] as const) {
+      s = place(s, 0, s.players[0]!.hand.find(c => c.cardId === id)!).state;
+    }
+    s = endTurn(s, 0).state;
+    expect(s.players[0]!.strength).toBe(1);
+
+    let r = craft({ p0: ['regeneration'], p0Hp: 90, ruleset: 'experimental' });
+    r = place(r, 0, r.players[0]!.hand[0]!).state;
+    r = endTurn(r, 0).state;
+    r = endTurn(r, 1).state;
+    expect(r.players[0]!.hp).toBe(92);
+  });
+
   it('chance listeners roll on the seeded RNG', () => {
     const s = craft({ p0: ['wardsong', 'tonic'], p0Hp: 90, ruleset: 'experimental' });
     let st = s.rngState;

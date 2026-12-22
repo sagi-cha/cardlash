@@ -14,7 +14,7 @@ ship; this file records intent and the reasoning behind each card so the list st
 | Quick play deck | 32 | 4 random class cards + 28 from the global pool inside the type quotas. |
 | Draft | 34 | 10 rounds x 15 offers x 3 picks (30) + class round (8 offered, pick 4). |
 
-Global type target (tuned as the list is written): attack 44, skill 28, power 30, aside 32,
+Global type target (tuned as the list is written): attack 44, skill 28, power 24, aside 38,
 instant 16. Class cards per class: 8 spanning the types, weighted toward the class affinity.
 
 ## Card anatomy
@@ -102,7 +102,7 @@ The card list is written in batches by type and recorded below as each batch is 
 
 - [x] Attacks (44)
 - [x] Skills (28)
-- [ ] Powers
+- [x] Powers (24)
 - [ ] Asides
 - [ ] Instants
 - [ ] Class cards (6 x 8)
@@ -196,3 +196,37 @@ New engine verbs this batch needs: `applyBleed`, `targetWardCount`, `handCount`,
 
 New engine verbs this batch needs: `shatterSelfOldestWard`, `removeBleed`, `handCount`,
 `belowHalfHp`, `cardsPlayedThisTurn`.
+
+## Powers (24)
+
+| # | Card | Cost | Effect | Origin |
+| --- | --- | --- | --- | --- |
+| 1 | Sharpen | 1 | Gain 2 Strength. | K |
+| 2 | Glass Cannon | 1 | Gain 2 Strength. Apply 2 Vulnerable to yourself. | K |
+| 3 | Blood Pact | 2 | At your turn start: lose 2 HP, gain 1 Strength. | K |
+| 4 | Bulwark Doctrine | 2 | Every ward you leave has +1 Block. | K |
+| 5 | Iron Skin | 2 | At your turn start, leave a 2 Block ward. | K |
+| 6 | Vampiric Edge | 1 | Whenever you deal damage, heal 1 HP. | N |
+| 7 | Ward Song | 2 | Whenever you heal, 25% chance to leave a 1 Block ward. | N |
+| 8 | Thorn Aura | 1 | Whenever you lose HP, deal 1 damage to the enemy. | N |
+| 9 | Soul Harvest | 2 | Whenever you deal damage, draw a card. | N |
+| 10 | Blood Price | 1 | Whenever you lose HP, draw a card. | N |
+| 11 | Sanctuary | 2 | Whenever you create a ward, heal 1 HP. | N |
+| 12 | Battle Trance | 2 | Whenever you play a card, leave a 1 Block ward. | N |
+| 13 | Ward Echo | 2 | Whenever you create a ward, 50% chance to leave a 1 Block ward. | N |
+| 14 | Regeneration | 2 | At your turn start, heal 2 HP. | N |
+| 15 | Bloodthirst | 2 | At your turn start, if below half HP, gain 2 Strength. | N |
+| 16 | Second Skin | 2 | Gain 5 max HP and heal 5. | N |
+| 17 | Deep Pockets | 3 | Gain 1 max Energy. | N |
+| 18 | Card Sharp | 2 | Draw one extra card each turn. | N |
+| 19 | Living Wall | 2 | At your turn start, add 2 Block to your oldest ward. | N |
+| 20 | Sanguine Bond | 2 | Whenever you heal, deal 2 damage to the enemy. | N |
+| 21 | Pack Leader | 2 | Whenever you play an Attack, gain 1 Strength. | N |
+| 22 | Duelist's Poise | 2 | Whenever you play an Instant, gain 1 Energy. | N |
+| 23 | Arcane Ward | 2 | Whenever you play a Power, leave a 3 Block ward. | N |
+| 24 | Vengeful Echo | 2 | Whenever you lose HP, apply 1 Vulnerable to the enemy. | N |
+
+Listener rules that keep this bounded: a listener's own effect never triggers further
+listeners, each listener fires at most twice per turn, and at most four listener triggers happen
+per turn. Turn-start listeners fire for the player whose turn begins. Powers register their
+listener permanently; asides carry theirs while they last.

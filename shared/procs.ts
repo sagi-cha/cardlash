@@ -1,4 +1,4 @@
-import type { PlayerIndex } from './types';
+import type { CardType, PlayerIndex } from './types';
 
 /**
  * Labels carried by cards and marks. Tags are descriptors only: they never
@@ -22,7 +22,8 @@ export type ProcEventKind =
   | 'damageTaken'
   | 'hpHealed'
   | 'wardCreated'
-  | 'cardPlayed';
+  | 'cardPlayed'
+  | 'turnStarted';
 
 /**
  * The small effect surface shared by listener cards and tag reactions.
@@ -33,6 +34,10 @@ export interface ProcContext {
   readonly target: PlayerIndex;
   /** Magnitude of the triggering event or of the consumed mark. */
   readonly amount: number;
+  /** Type of the card that triggered a cardPlayed listener. */
+  readonly cardType?: CardType;
+  readonly selfHp: number;
+  readonly selfMaxHp: number;
   dealDamage(amount: number, opts?: { doubleVsWards?: boolean }): void;
   healSelf(amount: number): number;
   leaveWard(amount: number): void;
@@ -42,6 +47,7 @@ export interface ProcContext {
   gainStrength(amount: number): void;
   drawCards(amount: number): number;
   gainEnergy(amount: number): void;
+  reinforceOldestWard(amount: number): number;
 }
 
 /** Longest chain of reactions one card may start (A -> B -> C is depth 2). */

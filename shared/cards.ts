@@ -57,6 +57,12 @@ export interface CardContext {
   removeVulnerable(): void;
   removeWeak(): void;
   gainStrength(amount: number): void;
+  /** Permanently raise this player's max HP and heal the same amount. */
+  gainMaxHp(amount: number): void;
+  /** Permanently raise this player's max Energy. */
+  gainMaxEnergy(amount: number): void;
+  /** Permanently raise the number of cards this player's hand tops up to. */
+  gainHandSize(amount: number): void;
   healSelf(amount: number): number;
   loseHpSelf(amount: number): DamageResult;
   drawCards(amount: number): number;
@@ -330,6 +336,123 @@ export const CARDS: Record<CardId, CardDef> = {
     id: 'whirlofblades', name: 'Whirl of Blades', cost: 2, type: 'attack',
     text: 'Deal 1 damage per card in your hand.',
     play: ctx => { ctx.dealDamage(ctx.handCount); },
+  },
+
+  // ---- Power batch ----
+  thornaura: {
+    id: 'thornaura', name: 'Thorn Aura', cost: 1, type: 'power',
+    text: 'Whenever you lose HP, deal 1 damage to the enemy.',
+    listener: { on: 'damageTaken', text: 'Deal 1 when you lose HP.', effect: ctx => { ctx.dealDamage(1); } },
+    play: () => {},
+  },
+  soulharvest: {
+    id: 'soulharvest', name: 'Soul Harvest', cost: 2, type: 'power',
+    text: 'Whenever you deal damage, draw a card.',
+    listener: { on: 'damageDealt', text: 'Draw 1 when you deal damage.', effect: ctx => { ctx.drawCards(1); } },
+    play: () => {},
+  },
+  bloodprice: {
+    id: 'bloodprice', name: 'Blood Price', cost: 1, type: 'power',
+    text: 'Whenever you lose HP, draw a card.',
+    listener: { on: 'damageTaken', text: 'Draw 1 when you lose HP.', effect: ctx => { ctx.drawCards(1); } },
+    play: () => {},
+  },
+  sanctuary: {
+    id: 'sanctuary', name: 'Sanctuary', cost: 2, type: 'power',
+    text: 'Whenever you create a ward, heal 1 HP.',
+    listener: { on: 'wardCreated', text: 'Heal 1 when you create a ward.', effect: ctx => { ctx.healSelf(1); } },
+    play: () => {},
+  },
+  battletrance: {
+    id: 'battletrance', name: 'Battle Trance', cost: 2, type: 'power',
+    text: 'Whenever you play a card, leave a 1 Block ward.',
+    listener: { on: 'cardPlayed', text: 'Leave a 1 Block ward when you play a card.', effect: ctx => { ctx.leaveWard(1); } },
+    play: () => {},
+  },
+  wardecho: {
+    id: 'wardecho', name: 'Ward Echo', cost: 2, type: 'power',
+    text: 'Whenever you create a ward, 50% chance to leave a 1 Block ward.',
+    listener: { on: 'wardCreated', chance: 50, text: '50%: leave a 1 Block ward when you create one.', effect: ctx => { ctx.leaveWard(1); } },
+    play: () => {},
+  },
+  regeneration: {
+    id: 'regeneration', name: 'Regeneration', cost: 2, type: 'power',
+    text: 'At your turn start, heal 2 HP.',
+    listener: { on: 'turnStarted', text: 'Heal 2 at your turn start.', effect: ctx => { ctx.healSelf(2); } },
+    play: () => {},
+  },
+  bloodthirst: {
+    id: 'bloodthirst', name: 'Bloodthirst', cost: 2, type: 'power',
+    text: 'At your turn start, if you are below half HP, gain 2 Strength.',
+    listener: {
+      on: 'turnStarted',
+      text: 'Below half HP at turn start: gain 2 Strength.',
+      effect: ctx => { if (ctx.selfHp * 2 < ctx.selfMaxHp) ctx.gainStrength(2); },
+    },
+    play: () => {},
+  },
+  secondskin: {
+    id: 'secondskin', name: 'Second Skin', cost: 2, type: 'power',
+    text: 'Gain 5 max HP and heal 5 HP.',
+    play: ctx => { ctx.gainMaxHp(5); },
+  },
+  deeppockets: {
+    id: 'deeppockets', name: 'Deep Pockets', cost: 3, type: 'power',
+    text: 'Gain 1 max Energy.',
+    play: ctx => { ctx.gainMaxEnergy(1); },
+  },
+  cardsharp: {
+    id: 'cardsharp', name: 'Card Sharp', cost: 2, type: 'power',
+    text: 'Draw one extra card each turn.',
+    play: ctx => { ctx.gainHandSize(1); },
+  },
+  livingwall: {
+    id: 'livingwall', name: 'Living Wall', cost: 2, type: 'power',
+    text: 'At your turn start, add 2 Block to your oldest ward.',
+    listener: { on: 'turnStarted', text: 'Reinforce your oldest ward by 2 at turn start.', effect: ctx => { ctx.reinforceOldestWard(2); } },
+    play: () => {},
+  },
+  sanguinebond: {
+    id: 'sanguinebond', name: 'Sanguine Bond', cost: 2, type: 'power',
+    text: 'Whenever you heal, deal 2 damage to the enemy.',
+    listener: { on: 'hpHealed', text: 'Deal 2 when you heal.', effect: ctx => { ctx.dealDamage(2); } },
+    play: () => {},
+  },
+  packleader: {
+    id: 'packleader', name: 'Pack Leader', cost: 2, type: 'power',
+    text: 'Whenever you play an Attack, gain 1 Strength.',
+    listener: {
+      on: 'cardPlayed',
+      text: 'Gain 1 Strength when you play an Attack.',
+      effect: ctx => { if (ctx.cardType === 'attack') ctx.gainStrength(1); },
+    },
+    play: () => {},
+  },
+  duelistspoise: {
+    id: 'duelistspoise', name: 'Duelist\u2019s Poise', cost: 2, type: 'power',
+    text: 'Whenever you play an Instant, gain 1 Energy.',
+    listener: {
+      on: 'cardPlayed',
+      text: 'Gain 1 Energy when you play an Instant.',
+      effect: ctx => { if (ctx.cardType === 'instant') ctx.gainEnergy(1); },
+    },
+    play: () => {},
+  },
+  arcaneward: {
+    id: 'arcaneward', name: 'Arcane Ward', cost: 2, type: 'power',
+    text: 'Whenever you play a Power, leave a 3 Block ward.',
+    listener: {
+      on: 'cardPlayed',
+      text: 'Leave a 3 Block ward when you play a Power.',
+      effect: ctx => { if (ctx.cardType === 'power') ctx.leaveWard(3); },
+    },
+    play: () => {},
+  },
+  vengefulecho: {
+    id: 'vengefulecho', name: 'Vengeful Echo', cost: 2, type: 'power',
+    text: 'Whenever you lose HP, apply 1 Vulnerable to the enemy.',
+    listener: { on: 'damageTaken', text: 'Apply 1 Vulnerable when you lose HP.', effect: ctx => { ctx.applyVulnerable(1); } },
+    play: () => {},
   },
   hamstring: {
     id: 'hamstring', name: 'Hamstring', cost: 1, type: 'attack',

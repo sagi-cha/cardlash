@@ -20,6 +20,9 @@ export const CARD_ID_LIST = [
   'chainstrike', 'pommelstrike', 'hexbolt', 'momentum', 'twinfang', 'glaciersmash', 'runicstrike',
   'backstab', 'soulrend', 'pyrestrike', 'assassinsverdict', 'bloodfrenzy', 'colossuscleave',
   'perfectstrike', 'apocalypse', 'unbrokenonslaught', 'drainingslash', 'whirlofblades',
+  'thornaura', 'soulharvest', 'bloodprice', 'sanctuary', 'battletrance', 'wardecho', 'regeneration',
+  'bloodthirst', 'secondskin', 'deeppockets', 'cardsharp', 'livingwall', 'sanguinebond', 'packleader',
+  'duelistspoise', 'arcaneward', 'vengefulecho',
 ] as const;
 
 export type CardId = (typeof CARD_ID_LIST)[number];

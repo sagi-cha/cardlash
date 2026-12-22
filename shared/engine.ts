@@ -20,6 +20,7 @@ import type {
   AsideKind,
   CardId,
   CardInstance,
+  CardType,
   ClassId,
   GameAction,
   GameEvent,
@@ -393,7 +394,7 @@ function dealDamage(
     const dealt = hpLoss + absorbed;
     if (dealt > 0) {
       fireListeners(state, 'damageDealt', source, dealt, events);
-      fireListeners(state, 'damageTaken', target, hpLoss, events);
+      if (hpLoss > 0) fireListeners(state, 'damageTaken', target, hpLoss, events);
     }
   }
   // A listener may have healed the target back up; report the live outcome.
@@ -429,6 +430,26 @@ function addWard(
   return ward;
 }
 
+/** Add Block to a player's oldest ward, raising its max Block too. Returns Block added. */
+function reinforceWard(state: GameState, player: PlayerIndex, amount: number, events: GameEvent[]): number {
+  const ward = state.players[player].wards[0];
+  if (!ward || amount <= 0) return 0;
+  const hpBefore = ward.hp;
+  ward.hp += amount;
+  ward.maxHp += amount;
+  events.push({
+    type: 'wardReinforced',
+    player,
+    wardUid: ward.uid,
+    cardId: ward.cardId,
+    hpBefore,
+    hpAfter: ward.hp,
+    maxHp: ward.maxHp,
+    amount,
+  });
+  return amount;
+}
+
 /** Remove a ward from play into its owner's discard and trigger any Spiked Ward effect. */
 function shatterWardAt(
   state: GameState,
@@ -455,6 +476,25 @@ function finishMatch(state: GameState, winner: PlayerIndex, reason: MatchEndReas
   state.reason = reason;
   events.push({ type: 'matchOver', winner, reason });
   pushLog(state, { kind: 'result', winner, reason });
+}
+
+/** End the match if a proc left either player at 0 HP. Returns true when the match ended. */
+function settleDeaths(state: GameState, events: GameEvent[]): boolean {
+  if (state.status !== 'playing') return true;
+  const [a, b] = state.players;
+  if (a.hp <= 0 && b.hp <= 0) {
+    finishMatch(state, otherPlayer(state.active), 'hp', events);
+    return true;
+  }
+  if (a.hp <= 0) {
+    finishMatch(state, 1, 'hp', events);
+    return true;
+  }
+  if (b.hp <= 0) {
+    finishMatch(state, 0, 'hp', events);
+    return true;
+  }
+  return false;
 }
 
 function expireAside(state: GameState, holder: PlayerIndex, aside: Aside, events: GameEvent[]): void {
@@ -642,7 +682,14 @@ function activeListeners(state: GameState, owner: PlayerIndex): ActiveListener[]
  * effects never trigger listeners again: their proc context passes
  * listenerDepth 1 down to the effect helpers.
  */
-function fireListeners(state: GameState, on: ProcEventKind, owner: PlayerIndex, amount: number, events: GameEvent[]): void {
+function fireListeners(
+  state: GameState,
+  on: ProcEventKind,
+  owner: PlayerIndex,
+  amount: number,
+  events: GameEvent[],
+  cardType?: CardType,
+): void {
   if (state.ruleset !== 'experimental' || state.status !== 'playing') return;
   for (const active of activeListeners(state, owner)) {
     if (state.listenerTriggers >= MAX_LISTENER_TRIGGERS_PER_TURN) break;
@@ -658,7 +705,7 @@ function fireListeners(state: GameState, on: ProcEventKind, owner: PlayerIndex, 
     }
     state.listenerTriggers += 1;
     events.push({ type: 'listenerTriggered', player: owner, cardId: active.cardId, event: on, amount });
-    listener.effect(makeProcContext(state, owner, otherPlayer(owner), amount, events, 1));
+    listener.effect(makeProcContext(state, owner, otherPlayer(owner), amount, events, 1, cardType));
     if (state.status !== 'playing') return;
   }
 }
@@ -671,11 +718,15 @@ function makeProcContext(
   amount: number,
   events: GameEvent[],
   listenerDepth: number,
+  cardType?: CardType,
 ): ProcContext {
   return {
     self,
     target,
     amount,
+    cardType,
+    selfHp: state.players[self].hp,
+    selfMaxHp: state.players[self].maxHp,
     dealDamage(dmg, opts) {
       dealDamage(state, self, target, dmg, events, { ...opts, listenerDepth });
     },
@@ -719,6 +770,9 @@ function makeProcContext(
       const p = state.players[self];
       p.energy += energy;
       events.push({ type: 'energyGained', player: self, amount: energy, energyAfter: p.energy });
+    },
+    reinforceOldestWard(block) {
+      return reinforceWard(state, self, block, events);
     },
   };
 }
@@ -873,6 +927,8 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   for (let i = 0; i < p.ironSkin; i++) {
     addWard(state, player, 'ironskin', 2, `c${state.nextUid++}`, events, undefined, true);
   }
+  fireListeners(state, 'turnStarted', player, 0, events);
+  if (settleDeaths(state, events)) return;
   const bonus = p.bonusEnergy + curseBonus + wellspringBonus;
   p.energy = p.maxEnergy + bonus;
   p.bonusEnergy = 0;
@@ -1233,6 +1289,26 @@ function resolveCard(
       events.push({ type: 'strengthGained', player: side, amount, strengthAfter: s.strength });
     },
 
+    gainMaxHp(amount: number): void {
+      const s = state.players[side];
+      s.maxHp += amount;
+      const healed = Math.min(amount, s.maxHp - s.hp);
+      s.hp += healed;
+      events.push({ type: 'healed', player: side, amount: healed, hpAfter: s.hp });
+      if (healed > 0) fireListeners(state, 'hpHealed', side, healed, events);
+    },
+
+    gainMaxEnergy(amount: number): void {
+      const s = state.players[side];
+      s.maxEnergy += amount;
+      s.energy += amount;
+      events.push({ type: 'energyGained', player: side, amount, energyAfter: s.energy });
+    },
+
+    gainHandSize(amount: number): void {
+      state.players[side].handSize += amount;
+    },
+
     healSelf(amount: number): number {
       const s = state.players[side];
       const healed = Math.min(amount, s.maxHp - s.hp);
@@ -1276,24 +1352,9 @@ function resolveCard(
     },
 
     reinforceOldestWard(amount: number): number {
-      const s = state.players[side];
-      const ward = s.wards[0];
-      if (!ward || amount <= 0) return 0;
-      const hpBefore = ward.hp;
-      ward.hp += amount;
-      ward.maxHp += amount;
-      outcome.reinforced += amount;
-      events.push({
-        type: 'wardReinforced',
-        player: side,
-        wardUid: ward.uid,
-        cardId: ward.cardId,
-        hpBefore,
-        hpAfter: ward.hp,
-        maxHp: ward.maxHp,
-        amount,
-      });
-      return amount;
+      const added = reinforceWard(state, side, amount, events);
+      outcome.reinforced += added;
+      return added;
     },
 
     shatterOldestWard(): number {
@@ -1449,7 +1510,7 @@ function resolveCard(
     p.listeners.push({ uid: `c${state.nextUid++}`, cardId: def.id, triggersThisTurn: 0 });
     outcome.powerApplied = true;
   }
-  fireListeners(state, 'cardPlayed', side, 1, events);
+  fireListeners(state, 'cardPlayed', side, 1, events, def.type);
 
   // Assassin: attacks that connect can open a Bleed.
   if (p.classId === 'assassin' && def.type === 'attack' && state.status === 'playing' && state.players[target].hp > 0) {
