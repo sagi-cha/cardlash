@@ -1,7 +1,7 @@
 import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { CARDS } from '../shared/cards';
 import type { CardId } from '../shared/types';
-import { CARD_ART, CARD_DESC_HTML, CRACK_SVG, PILL_ICON_SVG, PILL_INFO } from './cardArt';
+import { CRACK_SVG, PILL_ICON_SVG, cardArtFor, cardDescHtmlFor, pillInfoFor } from './cardArt';
 
 interface CardViewProps {
   cardId: CardId;
@@ -42,7 +42,7 @@ export function CardView({
   onBlur,
 }: CardViewProps) {
   const def = CARDS[cardId];
-  const pill = PILL_INFO[cardId];
+  const pill = pillInfoFor(cardId);
   const classes = `card card--${def.type}${className ? ` ${className}` : ''}`;
   const interactive = onClick != null;
   return (
@@ -65,10 +65,10 @@ export function CardView({
     >
       <div className="card__cost">{def.cost}</div>
       <div className="card__frame">
-        <div className="card__art" dangerouslySetInnerHTML={{ __html: CARD_ART[cardId] }} />
+        <div className="card__art" dangerouslySetInnerHTML={{ __html: cardArtFor(cardId) }} />
         <div className="card__title">{def.name}</div>
         <div className="card__desc">
-          <span dangerouslySetInnerHTML={{ __html: CARD_DESC_HTML[cardId] }} />
+          <span dangerouslySetInnerHTML={{ __html: cardDescHtmlFor(cardId) }} />
         </div>
       </div>
       <div className="card__pill">
