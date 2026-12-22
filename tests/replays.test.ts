@@ -5,6 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { openDatabase } from '../server/db';
 import { addReplayOwner, deleteReplayOwners, getReplay, listMatchHistory, recordReplay, type ReplayRecordInput } from '../server/replays';
 import type { AnalyticsTimelineEntry } from '../shared/analytics';
+import type { ReplayActionEntry } from '../shared/competitive';
+import { createMatch } from '../shared/engine';
+import { anonymizeReplayState } from '../shared/replayRunner';
+import type { GameState } from '../shared/types';
 
 function memoryDb(): DatabaseSync {
   const { db } = openDatabase(':memory:');
@@ -130,6 +134,75 @@ describe('replay recording', () => {
     expect(row.timeline_json).toBe(JSON.stringify(TIMELINE));
     const count = db.prepare('SELECT COUNT(*) AS n FROM replay_owners WHERE match_id = ?').get('m1') as { n: number };
     expect(count.n).toBe(1);
+  });
+});
+
+describe('exact replay data', () => {
+  const initialState = (): GameState => createMatch({ seed: 99, names: ['Alice', 'Bob'], mode: 'duels' });
+  const actionLog = (): ReplayActionEntry[] => [
+    { seq: 1, atMs: 1100, seat: 0, kind: 'action', payload: [{ type: 'endTurn', side: 0 }] },
+    { seq: 2, atMs: 1200, seat: 1, kind: 'action', payload: { type: 'endTurn', side: 1 } },
+    { seq: 3, atMs: 1300, seat: 0, kind: 'draftPick', payload: ['strike'] },
+  ];
+
+  it('stores and serves the initial engine state with the action log', () => {
+    const db = memoryDb();
+    recordReplay(db, replay({ initialState: initialState(), actions: actionLog() }));
+
+    const payload = getReplay(db, 'm1');
+    // Names are stripped from the anonymous log; seat names come from ownership.
+    expect(payload?.initialState).toEqual(anonymizeReplayState(initialState()));
+    expect(payload?.initialState?.players.map(p => p.name)).toEqual(['Player 1', 'Player 2']);
+    expect(payload?.actions).toEqual(actionLog());
+  });
+
+  it('keeps legacy replays readable without exact data', () => {
+    const db = memoryDb();
+    recordReplay(db, replay());
+    const payload = getReplay(db, 'm1');
+    expect(payload?.initialState).toBeNull();
+    expect(payload?.actions).toBeNull();
+  });
+
+  it('never stores actions without a valid initial state', () => {
+    const db = memoryDb();
+    recordReplay(db, replay({ initialState: { seed: 1 } as unknown as GameState, actions: actionLog() }));
+    const row = db.prepare('SELECT initial_state_json, actions_json FROM replays WHERE match_id = ?').get('m1') as {
+      initial_state_json: string | null;
+      actions_json: string | null;
+    };
+    expect(row).toEqual({ initial_state_json: null, actions_json: null });
+    expect(getReplay(db, 'm1')?.actions).toBeNull();
+  });
+
+  it('filters malformed action entries but keeps the valid ones', () => {
+    const db = memoryDb();
+    const actions = [
+      ...actionLog(),
+      { seq: 'x' } as unknown as ReplayActionEntry,
+    ];
+    recordReplay(db, replay({ initialState: initialState(), actions }));
+    expect(getReplay(db, 'm1')?.actions).toEqual(actionLog());
+  });
+
+  it('degrades a corrupt action log or initial state to a legacy replay', () => {
+    const db = memoryDb();
+    recordReplay(db, replay({ initialState: initialState(), actions: actionLog() }));
+    db.prepare("UPDATE replays SET actions_json = '{oops' WHERE match_id = 'm1'").run();
+    expect(getReplay(db, 'm1')?.initialState).toEqual(anonymizeReplayState(initialState()));
+    expect(getReplay(db, 'm1')?.actions).toBeNull();
+
+    db.prepare("UPDATE replays SET initial_state_json = 'null' WHERE match_id = 'm1'").run();
+    const payload = getReplay(db, 'm1');
+    expect(payload?.initialState).toBeNull();
+    expect(payload?.actions).toBeNull();
+  });
+
+  it('treats a row with an unknown mode as unavailable', () => {
+    const db = memoryDb();
+    recordReplay(db, replay());
+    db.prepare("UPDATE replays SET mode = 'nope' WHERE match_id = ?").run('m1');
+    expect(getReplay(db, 'm1')).toBeNull();
   });
 });
 

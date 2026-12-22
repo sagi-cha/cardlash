@@ -1,5 +1,5 @@
 import type { AnalyticsTimelineEntry } from './analytics';
-import type { CardId, ClassId, GameMode, MatchEndReason, PlayerIndex } from './types';
+import type { CardId, ClassId, GameMode, GameState, MatchEndReason, PlayerIndex } from './types';
 
 /**
  * Competitive ladder protocol contract (shapes only, no implementation).
@@ -286,6 +286,15 @@ export interface ReplaySeat {
   isBot: boolean;
 }
 
+/** One entry of a replay's engine action log (the live match trail format). */
+export interface ReplayActionEntry {
+  seq: number;
+  atMs: number;
+  seat: PlayerIndex | null;
+  kind: string;
+  payload: unknown;
+}
+
 /** GET /api/replays/:matchId */
 export interface ReplayPayload {
   matchId: string;
@@ -296,8 +305,15 @@ export interface ReplayPayload {
   seed: number;
   firstSeat: PlayerIndex;
   seats: [ReplaySeat, ReplaySeat];
-  /** The analytics timeline format, replayed step by step. */
+  /** The analytics timeline format, used for the event log labels. */
   timeline: AnalyticsTimelineEntry[];
+  /**
+   * The exact engine state the match started from, or null for a legacy
+   * replay recorded before exact replays existed.
+   */
+  initialState: GameState | null;
+  /** Engine action log folded over initialState, or null for a legacy replay. */
+  actions: ReplayActionEntry[] | null;
   result: {
     winner: PlayerIndex | null;
     reason: MatchEndReason;

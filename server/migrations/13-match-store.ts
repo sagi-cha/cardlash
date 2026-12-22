@@ -18,7 +18,8 @@ export const migration13MatchStore: Migration = {
         seat1_user_id TEXT,
         started_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
-        record_json TEXT NOT NULL
+        record_json TEXT NOT NULL,
+        initial_json TEXT
       );
       CREATE INDEX IF NOT EXISTS live_matches_seat0_idx ON live_matches (seat0_user_id) WHERE seat0_user_id IS NOT NULL;
       CREATE INDEX IF NOT EXISTS live_matches_seat1_idx ON live_matches (seat1_user_id) WHERE seat1_user_id IS NOT NULL;

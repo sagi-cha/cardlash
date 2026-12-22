@@ -34,6 +34,8 @@ export const migration12DailyReplays: Migration = {
         first_seat INTEGER NOT NULL,
         seats_json TEXT NOT NULL,
         timeline_json TEXT NOT NULL,
+        initial_state_json TEXT,
+        actions_json TEXT,
         winner INTEGER,
         reason TEXT NOT NULL
       );

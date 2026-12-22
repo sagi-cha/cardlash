@@ -2,8 +2,10 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import type { AnalyticsTimelineEntry } from '../shared/analytics';
 import { isClassId } from '../shared/classes';
-import type { MatchHistoryEntry, ReplayPayload, ReplaySeat } from '../shared/competitive';
-import type { ClassId, GameMode, MatchEndReason, PlayerIndex } from '../shared/types';
+import type { MatchHistoryEntry, ReplayActionEntry, ReplayPayload, ReplaySeat } from '../shared/competitive';
+import { isGameMode } from '../shared/modes';
+import { anonymizeReplayState, isGameState, isReplayActionEntry, parseReplayInitial } from '../shared/replayRunner';
+import type { ClassId, GameMode, GameState, MatchEndReason, PlayerIndex } from '../shared/types';
 
 /**
  * Anonymous match replays: the game log is stored without user ids or names.
@@ -32,8 +34,12 @@ export interface ReplayRecordInput {
   seed: number;
   firstSeat: PlayerIndex;
   seats: [ReplaySeatDescriptor, ReplaySeatDescriptor];
-  /** The analytics timeline format, replayed step by step. */
+  /** The analytics timeline format, used for event labels. */
   timeline: AnalyticsTimelineEntry[];
+  /** Exact replay: the match's initial engine state. Stored only when valid. */
+  initialState?: GameState | null;
+  /** Exact replay: the engine action log, stored only together with an initial state. */
+  actions?: readonly ReplayActionEntry[] | null;
   winner: PlayerIndex | null;
   reason: MatchEndReason;
   /** Accounts that played this match; the only place user ids are written. */
@@ -47,12 +53,18 @@ export interface ReplayRecordInput {
  * Replays are immutable: recording the same match id again keeps the first log.
  */
 export function recordReplay(db: DatabaseSync, input: ReplayRecordInput): void {
+  // Never store a half-usable exact replay: actions only count with a valid initial
+  // state. Display names are stripped so the log stays anonymous.
+  const validInitial = input.initialState && isGameState(input.initialState) ? input.initialState : null;
+  const initialState = validInitial ? anonymizeReplayState(validInitial) : null;
+  const actions = initialState && input.actions ? input.actions.filter(isReplayActionEntry) : null;
   db.exec('BEGIN IMMEDIATE');
   try {
     db.prepare(
       `INSERT OR IGNORE INTO replays
-         (match_id, mode, version, started_at, ended_at, seed, first_seat, seats_json, timeline_json, winner, reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (match_id, mode, version, started_at, ended_at, seed, first_seat, seats_json, timeline_json,
+          initial_state_json, actions_json, winner, reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       input.matchId,
       input.mode,
@@ -63,6 +75,8 @@ export function recordReplay(db: DatabaseSync, input: ReplayRecordInput): void {
       input.firstSeat,
       JSON.stringify(input.seats),
       JSON.stringify(input.timeline),
+      initialState ? JSON.stringify(initialState) : null,
+      actions ? JSON.stringify(actions) : null,
       input.winner,
       input.reason,
     );
@@ -110,6 +124,8 @@ interface ReplayRow {
   first_seat: number;
   seats_json: string;
   timeline_json: string;
+  initial_state_json: string | null;
+  actions_json: string | null;
   winner: number | null;
   reason: string;
 }
@@ -166,15 +182,33 @@ function parseTimeline(raw: string): AnalyticsTimelineEntry[] {
   });
 }
 
+function parseActions(raw: string | null): ReplayActionEntry[] | null {
+  if (raw === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  return parsed.filter(isReplayActionEntry);
+}
+
 /** One replay by match id for any viewer (share links need no ownership). */
 export function getReplay(db: DatabaseSync, matchId: string): ReplayPayload | null {
   const row = db
     .prepare(
-      `SELECT match_id, mode, version, started_at, ended_at, seed, first_seat, seats_json, timeline_json, winner, reason
+      `SELECT match_id, mode, version, started_at, ended_at, seed, first_seat, seats_json, timeline_json,
+              initial_state_json, actions_json, winner, reason
        FROM replays WHERE match_id = ?`,
     )
     .get(matchId) as ReplayRow | undefined;
   if (!row) return null;
+  // A row with an unknown mode cannot be rendered; treat it as unavailable.
+  if (!isGameMode(row.mode)) return null;
+  const initialState = parseReplayInitial(row.initial_state_json);
+  // The exact log is only meaningful together with its initial state.
+  const actions = initialState ? parseActions(row.actions_json) : null;
 
   const descriptors = parseSeats(row.seats_json);
   const names = new Map<number, string>();
@@ -198,14 +232,16 @@ export function getReplay(db: DatabaseSync, matchId: string): ReplayPayload | nu
 
   return {
     matchId: row.match_id,
-    mode: row.mode as GameMode,
-    version: row.version,
+    mode: row.mode,
+    version: typeof row.version === 'string' && row.version !== '' ? row.version : 'unknown',
     startedAt: row.started_at,
     endedAt: row.ended_at,
     seed: row.seed,
     firstSeat: seatIndex(row.first_seat) ?? 0,
     seats: [seatPayload(0), seatPayload(1)],
     timeline: parseTimeline(row.timeline_json),
+    initialState,
+    actions,
     result: {
       winner: seatIndex(row.winner),
       reason: row.reason as MatchEndReason,

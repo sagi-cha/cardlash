@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 import type { ClockSeconds } from '../shared/competitive';
-import { isClassId } from '../shared/classes';
 import { isGameMode } from '../shared/modes';
+import { isGameState } from '../shared/replayRunner';
 import type { BotDifficulty } from '../shared/protocol';
 import type { CardId, ClassId, GameMode, GameState, PlayerIndex } from '../shared/types';
 import type { MatchClock } from './clock';
@@ -88,49 +88,6 @@ function isPair(value: unknown): value is [unknown, unknown] {
   return Array.isArray(value) && value.length === 2;
 }
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
-function isCardList(value: unknown): boolean {
-  return (
-    Array.isArray(value) &&
-    value.every(card => isRecord(card) && typeof card.uid === 'string' && typeof card.cardId === 'string')
-  );
-}
-
-function isPlayerState(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  if (typeof value.name !== 'string') return false;
-  if (!isFiniteNumber(value.hp) || !isFiniteNumber(value.maxHp)) return false;
-  if (!isFiniteNumber(value.energy) || !isFiniteNumber(value.maxEnergy)) return false;
-  if (!isCardList(value.hand) || !isCardList(value.draw) || !isCardList(value.discard) || !isCardList(value.queued)) {
-    return false;
-  }
-  if (!Array.isArray(value.wards) || !Array.isArray(value.asides) || !Array.isArray(value.listeners)) return false;
-  if (value.classId !== null && !isClassId(value.classId)) return false;
-  return true;
-}
-
-/** Guard for a rehydrated engine state: a row that fails this is dropped, never trusted. */
-export function isGameState(value: unknown): value is GameState {
-  if (!isRecord(value)) return false;
-  if (!isFiniteNumber(value.seed) || !isFiniteNumber(value.rngState) || !isFiniteNumber(value.nextUid)) return false;
-  if (!isGameMode(value.mode)) return false;
-  if (value.firstSeat !== 0 && value.firstSeat !== 1) return false;
-  if (value.active !== 0 && value.active !== 1) return false;
-  if (!isFiniteNumber(value.turn)) return false;
-  if (typeof value.planning !== 'boolean') return false;
-  if (!isPair(value.ready) || typeof value.ready[0] !== 'boolean' || typeof value.ready[1] !== 'boolean') return false;
-  if (value.status !== 'playing' && value.status !== 'over') return false;
-  if (value.winner !== null && value.winner !== 0 && value.winner !== 1) return false;
-  if (value.reason !== null && !['hp', 'surrender', 'forfeit', 'timeout'].includes(value.reason as string)) return false;
-  if (!isPair(value.players) || !isPlayerState(value.players[0]) || !isPlayerState(value.players[1])) return false;
-  if (!Array.isArray(value.log)) return false;
-  if (!isRecord(value.procCounts) || !isFiniteNumber(value.listenerTriggers)) return false;
-  return true;
-}
-
 /** Defensive parse of a stored record; rows from another schema version are ignored. */
 export function parseStoredMatch(raw: string): StoredMatch | null {
   let parsed: unknown;
@@ -165,12 +122,13 @@ export class MatchStore {
   private readonly selectAll: ReturnType<DatabaseSync['prepare']>;
   private readonly selectForUser: ReturnType<DatabaseSync['prepare']>;
   private readonly selectTrail: ReturnType<DatabaseSync['prepare']>;
+  private readonly selectInitial: ReturnType<DatabaseSync['prepare']>;
 
   constructor(db: DatabaseSync) {
     this.upsert = db.prepare(
       `INSERT INTO live_matches
-         (match_id, room_code, mode, status, seat0_user_id, seat1_user_id, started_at, updated_at, record_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (match_id, room_code, mode, status, seat0_user_id, seat1_user_id, started_at, updated_at, record_json, initial_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(match_id) DO UPDATE SET
          room_code = excluded.room_code,
          mode = excluded.mode,
@@ -179,7 +137,8 @@ export class MatchStore {
          seat1_user_id = excluded.seat1_user_id,
          started_at = excluded.started_at,
          updated_at = excluded.updated_at,
-         record_json = excluded.record_json`,
+         record_json = excluded.record_json,
+         initial_json = COALESCE(live_matches.initial_json, excluded.initial_json)`,
     );
     this.appendTrail = db.prepare(
       `INSERT OR IGNORE INTO live_match_actions (match_id, seq, at_ms, seat, kind, payload_json)
@@ -203,10 +162,15 @@ export class MatchStore {
     this.selectTrail = db.prepare(
       'SELECT seq, at_ms, seat, kind, payload_json FROM live_match_actions WHERE match_id = ? ORDER BY seq ASC',
     );
+    this.selectInitial = db.prepare('SELECT initial_json FROM live_matches WHERE match_id = ?');
   }
 
-  /** Rewrite the match row and (optionally) append one action to its trail. */
-  save(record: StoredMatch, trail?: Omit<MatchTrailEntry, 'seq'>): void {
+  /**
+   * Rewrite the match row and (optionally) append one action to its trail.
+   * `initial` is the state the match started from; only the first non-null
+   * value is kept, so a later save (or a restart) never rewrites it.
+   */
+  save(record: StoredMatch, trail?: Omit<MatchTrailEntry, 'seq'>, initial?: GameState | null): void {
     this.upsert.run(
       record.matchId,
       record.roomCode,
@@ -217,6 +181,7 @@ export class MatchStore {
       record.startedAt,
       record.updatedAt,
       JSON.stringify(record),
+      initial ? JSON.stringify(initial) : null,
     );
     if (trail) {
       this.appendTrail.run(
@@ -262,7 +227,13 @@ export class MatchStore {
     return this.parseRows(rows);
   }
 
-  /** The append-only trail of one match, oldest first. */
+  /** The initial engine state of one match as stored JSON, or null when it was never captured. */
+  initialJsonFor(matchId: string): string | null {
+    const row = this.selectInitial.get(matchId) as { initial_json: string | null } | undefined;
+    return row?.initial_json ?? null;
+  }
+
+  /** The append-only trail of one match, oldest first. A corrupt payload is skipped, never thrown. */
   trailFor(matchId: string): MatchTrailEntry[] {
     const rows = this.selectTrail.all(matchId) as unknown as Array<{
       seq: number;
@@ -271,13 +242,23 @@ export class MatchStore {
       kind: string;
       payload_json: string;
     }>;
-    return rows.map(row => ({
-      seq: row.seq,
-      atMs: row.at_ms,
-      seat: row.seat === 0 || row.seat === 1 ? row.seat : null,
-      kind: row.kind,
-      payload: JSON.parse(row.payload_json) as unknown,
-    }));
+    const trail: MatchTrailEntry[] = [];
+    for (const row of rows) {
+      let payload: unknown;
+      try {
+        payload = JSON.parse(row.payload_json) as unknown;
+      } catch {
+        continue;
+      }
+      trail.push({
+        seq: row.seq,
+        atMs: row.at_ms,
+        seat: row.seat === 0 || row.seat === 1 ? row.seat : null,
+        kind: row.kind,
+        payload,
+      });
+    }
+    return trail;
   }
 
   private parseRows(rows: Array<{ record_json: string }>): StoredMatch[] {

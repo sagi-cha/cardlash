@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { WebSocket, type RawData } from 'ws';
 import { MAX_NAME_LENGTH, RECONNECT_GRACE_MS, ROOM_CODE_LENGTH } from '../shared/cards';
 import { CLASS_IDS, isClassId } from '../shared/classes';
-import { applyAction, createDraftMatch, createMatch } from '../shared/engine';
+import { applyAction, createDraftMatch, createMatch, timeoutMatch } from '../shared/engine';
 import { draftConfig, draftOfferFor, draftPicksFor, type RoomDraft } from './draft';
 import {
   DRAFT_CLASS_ROUND,
@@ -13,10 +13,11 @@ import {
 } from '../shared/modes';
 import { STANDARD_POOL } from '../shared/pools';
 import { shuffleWithRng } from '../shared/rng';
+import { anonymizeReplayState, parseReplayInitial, replayMatches } from '../shared/replayRunner';
 import { redactEventsFor, toSnapshot } from '../shared/view';
 import type { BotDifficulty, ClientMessage, DraftView, ErrorCode, QueueCounts, ServerMessage } from '../shared/protocol';
 import type { ActiveMatchSummary, ClockSeconds, QueueJoinMessage } from '../shared/competitive';
-import type { CardId, ClassId, GameEvent, GameMode, GameState, PlayerIndex } from '../shared/types';
+import type { CardId, ClassId, GameAction, GameEvent, GameMode, GameState, PlayerIndex } from '../shared/types';
 import { accumulateEvents, getActiveClass, type MatchRecord, type MatchStats } from './stats';
 import { MatchAnalytics, type AnalyticsMatchInit, type AnalyticsMatchRecord, type StoredDraftPick } from './analytics';
 import type { AnalyticsSeatType } from '../shared/analytics';
@@ -35,7 +36,6 @@ import {
   expiredSeat,
   startMatchClock,
   stopMatchClock,
-  timeoutMatch,
   type MatchClock,
 } from './clock';
 import {
@@ -162,6 +162,8 @@ interface Room {
   /** Rematch votes for the finished match (both seats must accept). */
   rematch: [boolean, boolean];
   state: GameState | null;
+  /** Engine state the current match started from (exact replay); persisted once. */
+  initialState: GameState | null;
   /** Live draft phase for Drafts rooms; null otherwise. */
   draft: RoomDraft | null;
   seq: number;
@@ -199,6 +201,11 @@ interface Room {
   /** Saved custom decks for timed/ranked seats (kept so the opponent can inspect them). */
   decks: [SavedDeck | null, SavedDeck | null];
 }
+
+/** One engine state change as recorded in the replay trail. */
+type EngineCommit =
+  | { kind: 'action'; actions: readonly GameAction[] }
+  | { kind: 'timeout'; loser: PlayerIndex };
 
 /* ================= validation helpers ================= */
 
@@ -411,6 +418,7 @@ export class RoomManager {
       seats,
       rematch: [false, false],
       state: null,
+      initialState: null,
       draft: null,
       seq: 0,
       turnTimer: null,
@@ -556,9 +564,10 @@ export class RoomManager {
       return;
     }
     if (room.status === 'playing' && room.state) {
-      const result = applyAction(room.state, { type: 'surrender', side: seatIndex });
+      const action: GameAction = { type: 'surrender', side: seatIndex };
+      const result = applyAction(room.state, action);
       if (conn) this.detachConn(conn);
-      if (result.ok) this.commit(room, result.state, result.events);
+      if (result.ok) this.commit(room, result.state, result.events, { kind: 'action', actions: [action] });
       this.maybeCleanup(room);
       return;
     }
@@ -1113,12 +1122,13 @@ export class RoomManager {
       this.reject(conn, 'The duel is paused. Resume to continue.');
       return;
     }
-    const result = applyAction(bound.room.state, { ...action, side: bound.seat });
+    const fullAction: GameAction = { ...action, side: bound.seat };
+    const result = applyAction(bound.room.state, fullAction);
     if (!result.ok) {
       this.reject(conn, result.message);
       return;
     }
-    this.commit(bound.room, result.state, result.events);
+    this.commit(bound.room, result.state, result.events, { kind: 'action', actions: [fullAction] });
   }
 
   private onEndTurn(conn: Conn): void {
@@ -1133,12 +1143,13 @@ export class RoomManager {
       this.reject(conn, 'The duel is paused. Resume to continue.');
       return;
     }
-    const result = applyAction(bound.room.state, { type: 'endTurn', side: bound.seat });
+    const action: GameAction = { type: 'endTurn', side: bound.seat };
+    const result = applyAction(bound.room.state, action);
     if (!result.ok) {
       this.reject(conn, result.message);
       return;
     }
-    this.commit(bound.room, result.state, result.events);
+    this.commit(bound.room, result.state, result.events, { kind: 'action', actions: [action] });
   }
 
   private onSurrender(conn: Conn): void {
@@ -1149,12 +1160,13 @@ export class RoomManager {
       return;
     }
     if (!bound.room.state) return;
-    const result = applyAction(bound.room.state, { type: 'surrender', side: bound.seat });
+    const action: GameAction = { type: 'surrender', side: bound.seat };
+    const result = applyAction(bound.room.state, action);
     if (!result.ok) {
       this.reject(conn, result.message);
       return;
     }
-    this.commit(bound.room, result.state, result.events);
+    this.commit(bound.room, result.state, result.events, { kind: 'action', actions: [action] });
   }
 
   private onLeaveRoom(conn: Conn): void {
@@ -1179,9 +1191,10 @@ export class RoomManager {
     }
     if (room.status === 'playing' && room.state) {
       // Leaving a live match counts as a surrender.
-      const result = applyAction(room.state, { type: 'surrender', side: seatIndex });
+      const action: GameAction = { type: 'surrender', side: seatIndex };
+      const result = applyAction(room.state, action);
       this.detachConn(conn);
-      if (result.ok) this.commit(room, result.state, result.events);
+      if (result.ok) this.commit(room, result.state, result.events, { kind: 'action', actions: [action] });
       this.maybeCleanup(room);
       return;
     }
@@ -1249,12 +1262,13 @@ export class RoomManager {
       this.sendError(conn, 'INVALID_MESSAGE', 'That match has not started yet.');
       return;
     }
-    const result = applyAction(room.state, { type: 'surrender', side: seatIndex });
+    const action: GameAction = { type: 'surrender', side: seatIndex };
+    const result = applyAction(room.state, action);
     if (!result.ok) {
       this.sendError(conn, 'ILLEGAL_ACTION', result.message);
       return;
     }
-    this.commit(room, result.state, result.events);
+    this.commit(room, result.state, result.events, { kind: 'action', actions: [action] });
     if (seatConn) this.detachConn(seatConn);
     this.maybeCleanup(room);
   }
@@ -1352,8 +1366,9 @@ export class RoomManager {
       return;
     }
     if (!room.state) return;
-    const result = applyAction(room.state, { type: 'forfeit', side: seatIndex });
-    if (result.ok) this.commit(room, result.state, result.events);
+    const action: GameAction = { type: 'forfeit', side: seatIndex };
+    const result = applyAction(room.state, action);
+    if (result.ok) this.commit(room, result.state, result.events, { kind: 'action', actions: [action] });
     this.broadcastPresence(room);
     this.maybeCleanup(room);
   }
@@ -1382,10 +1397,12 @@ export class RoomManager {
       firstRound: true,
     });
     room.status = 'playing';
+    room.initialState = room.state;
     this.startAnalytics(room, room.state, room.analyticsDraftId, true);
-    const result = applyAction(room.state, { type: 'forfeit', side: seatIndex });
+    const action: GameAction = { type: 'forfeit', side: seatIndex };
+    const result = applyAction(room.state, action);
     if (result.ok) {
-      this.commit(room, result.state, result.events);
+      this.commit(room, result.state, result.events, { kind: 'action', actions: [action] });
     } else {
       this.deleteRoom(room);
     }
@@ -1438,6 +1455,7 @@ export class RoomManager {
     const fresh = this.newDraft(room);
     room.draft = fresh;
     room.state = null;
+    room.initialState = null;
     room.analytics = null;
     room.analyticsDraftId = room.matchId;
     this.resetRoomForNewGame(room);
@@ -1722,6 +1740,8 @@ export class RoomManager {
   private startRoomMatch(room: Room): void {
     this.resetRoomForNewGame(room);
     room.startedAt = Date.now();
+    // The exact replay starts here: after the opening seat flip and any draft.
+    room.initialState = room.state;
     const clockSeconds = room.clockSeconds;
     if (clockSeconds !== null && this.botSeatIndex(room) === null) {
       room.clock = createMatchClock(clockSeconds);
@@ -1791,12 +1811,15 @@ export class RoomManager {
       const planned = botPlan(state, seatIndex, difficulty);
       let next = planned.state;
       const events = [...planned.events];
-      const ready = applyAction(next, { type: 'endTurn', side: seatIndex });
+      const actions: GameAction[] = [...planned.actions];
+      const action: GameAction = { type: 'endTurn', side: seatIndex };
+      const ready = applyAction(next, action);
       if (ready.ok) {
         next = ready.state;
         events.push(...ready.events);
+        actions.push(action);
       }
-      this.commit(room, next, events);
+      this.commit(room, next, events, { kind: 'action', actions });
       return;
     }
 
@@ -1804,12 +1827,15 @@ export class RoomManager {
     const planned = botPlan(state, seatIndex, difficulty);
     let next = planned.state;
     const events = [...planned.events];
-    const ended = applyAction(next, { type: 'endTurn', side: seatIndex });
+    const actions: GameAction[] = [...planned.actions];
+    const action: GameAction = { type: 'endTurn', side: seatIndex };
+    const ended = applyAction(next, action);
     if (ended.ok) {
       next = ended.state;
       events.push(...ended.events);
+      actions.push(action);
     }
-    this.commit(room, next, events);
+    this.commit(room, next, events, { kind: 'action', actions });
   }
 
   private startTurnTimer(room: Room): void {
@@ -1894,7 +1920,7 @@ export class RoomManager {
     }
     const result = timeoutMatch(room.state, loser);
     if (!result) return;
-    this.commit(room, result.state, result.events);
+    this.commit(room, result.state, result.events, { kind: 'timeout', loser });
     this.maybeCleanup(room);
   }
 
@@ -1915,23 +1941,27 @@ export class RoomManager {
     if (room.state.planning) {
       let state = room.state;
       const events: GameEvent[] = [];
+      const actions: GameAction[] = [];
       for (const side of SEAT_INDEXES) {
         if (!state.planning || state.ready[side]) continue;
-        const result = applyAction(state, { type: 'endTurn', side });
+        const action: GameAction = { type: 'endTurn', side };
+        const result = applyAction(state, action);
         if (result.ok) {
           state = result.state;
           events.push(...result.events);
+          actions.push(action);
         }
       }
-      if (events.length > 0) this.commit(room, state, events);
+      if (events.length > 0) this.commit(room, state, events, { kind: 'action', actions });
       return;
     }
-    const result = applyAction(room.state, { type: 'endTurn', side: room.state.active });
-    if (result.ok) this.commit(room, result.state, result.events);
+    const action: GameAction = { type: 'endTurn', side: room.state.active };
+    const result = applyAction(room.state, action);
+    if (result.ok) this.commit(room, result.state, result.events, { kind: 'action', actions: [action] });
   }
 
   /** Store the new authoritative state, manage the turn timer, and broadcast the update. */
-  private commit(room: Room, newState: GameState, events: GameEvent[]): void {
+  private commit(room: Room, newState: GameState, events: GameEvent[], recorded?: EngineCommit): void {
     const prevActive = room.state?.active;
     const prevPlanning = room.state?.planning;
     room.state = newState;
@@ -1941,6 +1971,15 @@ export class RoomManager {
     // cleanup both key off room.status === 'over').
     room.status = newState.status === 'over' ? 'over' : 'playing';
     room.seq += 1;
+    // The exact replay trail: what the engine was asked to do, not just its events.
+    const trail: Omit<MatchTrailEntry, 'seq'> | null = recorded
+      ? {
+          atMs: Date.now(),
+          seat: recorded.kind === 'timeout' ? recorded.loser : recorded.actions[0]?.side ?? prevActive ?? newState.active,
+          kind: recorded.kind,
+          payload: recorded.kind === 'timeout' ? { loser: recorded.loser } : recorded.actions,
+        }
+      : null;
     let ratingChanges: RatingChange[] = [];
     if (newState.status !== 'playing') {
       this.clearTurnTimer(room);
@@ -1949,7 +1988,8 @@ export class RoomManager {
       room.deadline = null;
       room.paused = false;
       room.pausedRemainingMs = null;
-      ratingChanges = this.finishMatch(room);
+      // The final action is not persisted (the row is deleted), so hand it to the replay directly.
+      ratingChanges = this.finishMatch(room, trail ?? undefined);
     } else if (prevActive !== newState.active || prevPlanning !== newState.planning) {
       if (room.clock) this.syncClock(room);
       else this.startTurnTimer(room);
@@ -1963,13 +2003,10 @@ export class RoomManager {
     for (const change of ratingChanges) this.sendRatingUpdate(room, change);
     if (room.status === 'over') {
       this.matchStore?.delete(room.matchId);
+    } else if (trail) {
+      this.persistRoom(room, trail);
     } else {
-      this.persistRoom(room, {
-        atMs: Date.now(),
-        seat: prevActive ?? newState.active,
-        kind: 'action',
-        payload: events,
-      });
+      this.persistRoom(room);
     }
   }
 
@@ -2010,7 +2047,7 @@ export class RoomManager {
    * ownership, daily attempt and ranked rating. Returns the rating changes to
    * push to the seats.
    */
-  private finishMatch(room: Room): RatingChange[] {
+  private finishMatch(room: Room, finalTrail?: Omit<MatchTrailEntry, 'seq'>): RatingChange[] {
     if (room.statsRecorded) return [];
     room.statsRecorded = true;
     const state = room.state;
@@ -2019,7 +2056,7 @@ export class RoomManager {
     const analytics = this.finishAnalytics(room);
     if (!this.db) return [];
     try {
-      this.recordReplayEntry(room, state, analytics);
+      this.recordReplayEntry(room, state, analytics, finalTrail);
     } catch (err) {
       console.error('Failed to record replay:', err);
     }
@@ -2037,7 +2074,12 @@ export class RoomManager {
   }
 
   /** Anonymous replay log plus ownership rows for the human seats. */
-  private recordReplayEntry(room: Room, state: GameState, analytics: AnalyticsMatchRecord | null): void {
+  private recordReplayEntry(
+    room: Room,
+    state: GameState,
+    analytics: AnalyticsMatchRecord | null,
+    finalTrail?: Omit<MatchTrailEntry, 'seq'>,
+  ): void {
     const db = this.db;
     if (!db || !analytics) return;
     const descriptor = (seatIndex: PlayerIndex): ReplaySeatDescriptor => ({
@@ -2051,6 +2093,16 @@ export class RoomManager {
         : [];
     });
     if (owners.length === 0) return;
+    // The trail survives restarts (SQLite), unlike the in-memory analytics
+    // timeline. The final action was never persisted, so append it here.
+    const actions = this.matchStore?.trailFor(room.matchId) ?? [];
+    if (finalTrail) actions.push({ seq: (actions[actions.length - 1]?.seq ?? 0) + 1, ...finalTrail });
+    // Only store exact data that actually reproduces the final board; a missing
+    // or corrupt trail degrades the replay to its timeline instead of lying.
+    // Names are stripped: the log stays anonymous, seat names come from ownership.
+    const expected = anonymizeReplayState(state);
+    const initial = room.initialState ? anonymizeReplayState(room.initialState) : null;
+    const initialState = initial && replayMatches(initial, actions, expected) ? initial : null;
     recordReplay(db, {
       matchId: room.matchId,
       mode: room.mode,
@@ -2061,6 +2113,8 @@ export class RoomManager {
       firstSeat: state.firstSeat,
       seats: [descriptor(0), descriptor(1)],
       timeline: analytics.timeline,
+      initialState,
+      actions: initialState ? actions : null,
       winner: state.winner,
       reason: state.reason ?? 'hp',
       owners,
@@ -2337,7 +2391,8 @@ export class RoomManager {
   private persistRoom(room: Room, trail?: Omit<MatchTrailEntry, 'seq'>): void {
     if (!this.matchStore) return;
     try {
-      this.matchStore.save(this.storedMatch(room), trail);
+      // Only a live engine match has an initial state; a draft row keeps none.
+      this.matchStore.save(this.storedMatch(room), trail, room.state ? room.initialState : null);
     } catch (err) {
       console.error('Failed to persist match:', err);
     }
@@ -2478,7 +2533,7 @@ export class RoomManager {
         continue;
       }
       try {
-        this.restoreRoom(record);
+        this.restoreRoom(record, store.initialJsonFor(record.matchId));
       } catch (err) {
         console.error('Failed to restore match, dropping it:', err);
         store.delete(record.matchId);
@@ -2509,7 +2564,7 @@ export class RoomManager {
     };
   }
 
-  private restoreRoom(record: StoredMatch): void {
+  private restoreRoom(record: StoredMatch, initialJson: string | null): void {
     if (this.rooms.has(record.roomCode) || this.roomsByMatchId.has(record.matchId)) return;
     const seats: [Seat, Seat | null] = [
       this.restoreSeat(record.seats[0]),
@@ -2522,6 +2577,7 @@ export class RoomManager {
       seats,
       rematch: [record.rematch[0], record.rematch[1]],
       state: record.state,
+      initialState: parseReplayInitial(initialJson),
       draft: record.draft ? { ...record.draft, botTimer: null } : null,
       seq: record.seq,
       turnTimer: null,

@@ -1847,3 +1847,18 @@ export function applyAction(prev: GameState, action: GameAction): ActionResult {
     }
   }
 }
+
+/**
+ * End the match for the seat whose clock ran out: the opponent wins with
+ * reason 'timeout'. Returns null when the match is already over. Pure, so the
+ * server and the replay runner end a timed-out match the same way.
+ */
+export function timeoutMatch(state: GameState, loser: PlayerIndex): { state: GameState; events: GameEvent[] } | null {
+  if (state.status !== 'playing') return null;
+  const winner: PlayerIndex = loser === 0 ? 1 : 0;
+  const result: LogEntry = { kind: 'result', winner, reason: 'timeout' };
+  return {
+    state: { ...state, status: 'over', winner, reason: 'timeout', log: [...state.log, result] },
+    events: [{ type: 'matchOver', winner, reason: 'timeout' }],
+  };
+}

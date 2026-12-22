@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CARDS } from '../shared/cards';
 import { CLASSES } from '../shared/classes';
-import { MODE_INFO } from '../shared/modes';
+import { MODE_INFO, isGameMode } from '../shared/modes';
 import type { AnalyticsTimelineEntry } from '../shared/analytics';
-import type { ReplayPayload, ReplaySeat } from '../shared/competitive';
-import type { CardId, PlayerIndex } from '../shared/types';
+import type { ReplayActionEntry, ReplayPayload, ReplaySeat } from '../shared/competitive';
+import { applyReplayEntry, isGameAction, isGameState } from '../shared/replayRunner';
+import type { CardId, GameState, PlayerIndex } from '../shared/types';
 import { CardView } from './cards';
 import { formatDuration } from './time';
 import './replay.css';
@@ -171,7 +172,7 @@ function describeEntry(entry: AnalyticsTimelineEntry, seats: [ReplaySeat, Replay
   }
 }
 
-/* ================= board reconstruction ================= */
+/* ================= board views ================= */
 
 interface ReplayWard {
   key: string;
@@ -205,6 +206,8 @@ interface ReplayBoard {
   lastPlay: { seat: PlayerIndex; cardId: CardId } | null;
   finished: boolean;
 }
+
+/* ---- legacy: fold the analytics timeline (no engine log stored) ---- */
 
 function emptySeat(maxHp: number): ReplaySeatView {
   return { hp: maxHp, maxHp, wards: [], asides: [], strength: 0, vuln: 0, weak: 0 };
@@ -356,6 +359,84 @@ function foldReplay(payload: ReplayPayload, upTo: number): ReplayBoard {
   }
 
   return { seats, round, active, lastPlay, finished };
+}
+
+/* ---- exact: fold the engine action log over the stored initial state ---- */
+
+function boardFromState(state: GameState, lastPlay: ReplayBoard['lastPlay']): ReplayBoard {
+  const seatView = (seat: PlayerIndex): ReplaySeatView => {
+    const player = state.players[seat];
+    return {
+      hp: player.hp,
+      maxHp: player.maxHp,
+      wards: player.wards.map(ward => ({ key: ward.uid, cardId: ward.cardId, hp: ward.hp, maxHp: ward.maxHp })),
+      asides: player.asides.map(aside => ({
+        key: aside.uid,
+        cardId: aside.cardId,
+        kind: aside.kind,
+        amount: aside.amount,
+        rounds: aside.roundsLeft,
+      })),
+      strength: player.strength,
+      vuln: player.vuln,
+      weak: player.weak,
+    };
+  };
+  return {
+    seats: [seatView(0), seatView(1)],
+    round: state.turn,
+    active: state.planning || state.status !== 'playing' ? null : state.active,
+    lastPlay,
+    finished: state.status === 'over',
+  };
+}
+
+/** The card the entry last queued, resolved from the hand it was played from. */
+function lastPlacedCard(entry: ReplayActionEntry, before: GameState): ReplayBoard['lastPlay'] {
+  if (entry.kind !== 'action') return null;
+  const list = Array.isArray(entry.payload) ? entry.payload : [entry.payload];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const raw = list[i];
+    if (!isGameAction(raw) || raw.type !== 'placeCard') continue;
+    const card = before.players[raw.side].hand.find(c => c.uid === raw.cardUid);
+    if (card) return { seat: raw.side, cardId: card.cardId };
+  }
+  return null;
+}
+
+interface ExactReplay {
+  actions: ReplayActionEntry[];
+  boards: ReplayBoard[];
+  /** Actions completed at each timeline entry (timeline index -> step). */
+  timelineSteps: number[];
+  /** Timeline entry shown at each step (step -> timeline index, -1 before the first). */
+  stepTimeline: number[];
+}
+
+function buildExact(initial: GameState, actions: ReplayActionEntry[], timeline: AnalyticsTimelineEntry[]): ExactReplay {
+  const boards: ReplayBoard[] = [boardFromState(initial, null)];
+  let state = initial;
+  let lastPlay: ReplayBoard['lastPlay'] = null;
+  for (const entry of actions) {
+    const placed = lastPlacedCard(entry, state);
+    state = applyReplayEntry(state, entry);
+    if (placed) lastPlay = placed;
+    boards.push(boardFromState(state, lastPlay));
+  }
+
+  const timelineSteps: number[] = [];
+  let done = 0;
+  for (const timelineEntry of timeline) {
+    while (done < actions.length && actions[done].atMs <= timelineEntry.atMs) done++;
+    timelineSteps.push(done);
+  }
+  const stepTimeline: number[] = [];
+  let t = 0;
+  for (let step = 0; step <= actions.length; step++) {
+    while (t < timelineSteps.length && timelineSteps[t] <= step) t++;
+    stepTimeline.push(t - 1);
+  }
+  return { actions, boards, timelineSteps, stepTimeline };
 }
 
 /* ================= timeline grouping ================= */
@@ -536,6 +617,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
         return (await res.json()) as ReplayPayload;
       })
       .then(data => {
+        if (!isGameMode(data.mode)) throw new Error('This replay is not readable.');
         if (!cancelled) setPayload(data);
       })
       .catch((err: unknown) => {
@@ -546,8 +628,23 @@ export function Replay({ matchId, onExit }: ReplayProps) {
     };
   }, [matchId]);
 
-  const total = payload?.timeline.length ?? 0;
-  const board = useMemo(() => (payload ? foldReplay(payload, step) : null), [payload, step]);
+  // Exact replay when the server stored an initial state and action log; otherwise
+  // this is a legacy timeline-only replay. The engine fold runs once per payload.
+  const exact = useMemo<ExactReplay | null>(() => {
+    if (!payload?.initialState || !payload.actions || !isGameState(payload.initialState)) return null;
+    return buildExact(payload.initialState, payload.actions, payload.timeline);
+  }, [payload]);
+
+  const total = exact ? exact.actions.length : payload?.timeline.length ?? 0;
+  const clamped = Math.min(step, total);
+  const board = exact
+    ? exact.boards[clamped] ?? null
+    : payload
+      ? foldReplay(payload, clamped)
+      : null;
+  const currentEvent = exact
+    ? exact.stepTimeline[clamped] ?? -1
+    : clamped - 1;
   const groups = useMemo(() => (payload ? groupTimeline(payload.timeline) : []), [payload]);
   const roundMarks = useMemo(() => (payload ? roundMarksFor(payload.timeline) : []), [payload]);
   const stepRef = useRef(step);
@@ -557,6 +654,9 @@ export function Replay({ matchId, onExit }: ReplayProps) {
   playingRef.current = playing;
   totalRef.current = total;
 
+  const atMsFor = (index: number): number | null =>
+    exact ? exact.actions[index]?.atMs ?? null : payload?.timeline[index]?.atMs ?? null;
+
   useEffect(() => {
     if (!copied) return;
     const id = window.setTimeout(() => setCopied(false), 2000);
@@ -565,17 +665,17 @@ export function Replay({ matchId, onExit }: ReplayProps) {
 
   useEffect(() => {
     if (!playing || !payload) return;
-    if (step >= payload.timeline.length) {
+    if (step >= total) {
       setPlaying(false);
       return;
     }
-    const previous = step > 0 ? payload.timeline[step - 1] : null;
-    const next = payload.timeline[step];
-    const gap = previous && next ? Math.max(0, next.atMs - previous.atMs) : 400;
+    const previous = step > 0 ? atMsFor(step - 1) : null;
+    const next = atMsFor(step);
+    const gap = previous != null && next != null ? Math.max(0, next - previous) : 400;
     const delay = Math.min(2400, Math.max(120, gap / speed));
-    const id = window.setTimeout(() => setStep(value => Math.min(payload.timeline.length, value + 1)), delay);
+    const id = window.setTimeout(() => setStep(value => Math.min(total, value + 1)), delay);
     return () => window.clearTimeout(id);
-  }, [playing, step, speed, payload]);
+  }, [playing, step, speed, payload, total]);
 
   useEffect(() => {
     if (!playing) return;
@@ -627,8 +727,13 @@ export function Replay({ matchId, onExit }: ReplayProps) {
 
   const togglePlay = () => {
     if (!payload) return;
-    if (!playing && step >= payload.timeline.length) setStep(0);
+    if (!playing && step >= total) setStep(0);
     setPlaying(value => !value);
+  };
+
+  const seekTimeline = (index: number) => {
+    setPlaying(false);
+    setStep(exact ? exact.timelineSteps[index] ?? 0 : index + 1);
   };
 
   return (
@@ -644,7 +749,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
           <h1>Replay</h1>
           <p>
             {payload
-              ? `${MODE_INFO[payload.mode].name} · ${new Date(payload.startedAt).toLocaleString()} · ${formatDuration(payload.endedAt - payload.startedAt)} · v${payload.version}`
+              ? `${MODE_INFO[payload.mode].name} · ${new Date(payload.startedAt).toLocaleString()} · ${formatDuration(payload.endedAt - payload.startedAt)} · v${payload.version}${exact ? '' : ' · timeline only'}`
               : `Match ${matchId}`}
           </p>
         </div>
@@ -680,7 +785,9 @@ export function Replay({ matchId, onExit }: ReplayProps) {
                     </div>
                   </div>
                 ) : (
-                  <span className="replay-center__hint">Step through the match to see plays.</span>
+                  <span className="replay-center__hint">
+                    {exact ? 'Step through the match to see plays.' : 'Timeline-only replay: the exact board was not recorded for this match.'}
+                  </span>
                 )}
                 {board.finished && (
                   <div className={`replay-result${payload.result.winner == null ? '' : ` replay-result--seat${payload.result.winner}`}`}>
@@ -698,7 +805,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
             <aside className="replay-log" aria-label="Event timeline">
               <div className="replay-log__head">
                 <span>Timeline</span>
-                <span className="replay-log__count">{total} events</span>
+                <span className="replay-log__count">{payload.timeline.length} events</span>
               </div>
               <div className="replay-log__items">
                 {groups.map(group => (
@@ -715,12 +822,9 @@ export function Replay({ matchId, onExit }: ReplayProps) {
                       <button
                         key={entry.seq}
                         type="button"
-                        className={`replay-event replay-event--seat${entry.seat === 1 ? 1 : 0}${index + 1 === step ? ' is-current' : ''}${index + 1 > step ? ' is-future' : ''}`}
-                        onClick={() => {
-                          setPlaying(false);
-                          setStep(index + 1);
-                        }}
-                        ref={index + 1 === step ? currentRef : undefined}
+                        className={`replay-event replay-event--seat${entry.seat === 1 ? 1 : 0}${index === currentEvent ? ' is-current' : ''}${index > currentEvent ? ' is-future' : ''}`}
+                        onClick={() => seekTimeline(index)}
+                        ref={index === currentEvent ? currentRef : undefined}
                       >
                         <span className="replay-event__dot" aria-hidden="true" />
                         <span className="replay-event__text">{describeEntry(entry, payload.seats)}</span>
@@ -764,7 +868,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
                 min={0}
                 max={total}
                 step={1}
-                value={step}
+                value={clamped}
                 aria-label="Replay position"
                 onChange={event => {
                   setPlaying(false);

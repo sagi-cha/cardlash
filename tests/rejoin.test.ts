@@ -4,10 +4,11 @@ import type { WebSocket } from 'ws';
 
 import { CARDS } from '../shared/cards';
 import { CLASS_CARDS } from '../shared/classes';
-import type { ActiveMatchesMessage, DeckCard } from '../shared/competitive';
+import type { ActiveMatchesMessage, DeckCard, ReplayActionEntry } from '../shared/competitive';
 import type { ServerMessage } from '../shared/protocol';
 import { STANDARD_POOL } from '../shared/pools';
-import type { CardId, ClassId, GameMode, PlayerIndex } from '../shared/types';
+import { runReplay } from '../shared/replayRunner';
+import type { CardId, ClassId, GameMode, GameState, PlayerIndex } from '../shared/types';
 import { getDailyConfig, utcDateKey } from '../server/daily';
 import { openDatabase } from '../server/db';
 import { createDeck, setActiveDeck, validateDeck, type SavedDeck } from '../server/decks';
@@ -167,6 +168,45 @@ describe('live match persistence and rejoin', () => {
     expect(lastUpdate(bob2)?.snapshot.turn).toBe(2);
   });
 
+  it('keeps the exact replay intact across a restart', () => {
+    const db = memoryDb();
+    const roomsA = makeRooms(db);
+    const alice1 = new FakeSocket();
+    const bob1 = new FakeSocket();
+    connect(db, roomsA, alice1, 'alice', 'Alice');
+    connect(db, roomsA, bob1, 'bob', 'Bob');
+    queueTwo(db, roomsA, alice1, bob1, ['duels']);
+    const matchId = matchIdFor(db, 'alice');
+    // A couple of actions before the restart, so the trail has a prefix.
+    alice1.say({ type: 'endTurn' });
+    bob1.say({ type: 'endTurn' });
+    roomsA.dispose();
+
+    const roomsB = makeRooms(db);
+    const alice2 = new FakeSocket();
+    const bob2 = new FakeSocket();
+    connect(db, roomsB, alice2, 'alice', 'Alice');
+    connect(db, roomsB, bob2, 'bob', 'Bob');
+    alice2.say({ type: 'rejoinMatch', matchId });
+    bob2.say({ type: 'rejoinMatch', matchId });
+    alice2.say({ type: 'endTurn' });
+    bob2.say({ type: 'endTurn' });
+    bob2.say({ type: 'resignMatch', matchId });
+
+    const exact = db
+      .prepare('SELECT initial_state_json, actions_json FROM replays WHERE match_id = ?')
+      .get(matchId) as { initial_state_json: string | null; actions_json: string | null };
+    expect(exact.initial_state_json).toBeTruthy();
+    const initial = JSON.parse(exact.initial_state_json ?? 'null') as GameState;
+    const actions = JSON.parse(exact.actions_json ?? 'null') as ReplayActionEntry[];
+    // The trail spans both server lifetimes: pre-restart actions are not lost.
+    expect(actions.length).toBeGreaterThan(4);
+    const replayed = runReplay(initial, actions);
+    expect(replayed.status).toBe('over');
+    expect(replayed.winner).toBe(0);
+    expect(replayed.reason).toBe('surrender');
+  });
+
   it('transfers a seat to the reconnecting device and closes the old connection', () => {
     const db = memoryDb();
     const rooms = makeRooms(db);
@@ -216,8 +256,61 @@ describe('live match persistence and rejoin', () => {
       { user_id: 'bob', seat: 1 },
     ]);
 
+    // The exact initial state and action log are stored with the replay and
+    // reproduce the same finished board the players saw.
+    const exact = db
+      .prepare('SELECT initial_state_json, actions_json FROM replays WHERE match_id = ?')
+      .get(matchId) as { initial_state_json: string | null; actions_json: string | null };
+    expect(exact.initial_state_json).toBeTruthy();
+    const initial = JSON.parse(exact.initial_state_json ?? 'null') as GameState;
+    const actions = JSON.parse(exact.actions_json ?? 'null') as ReplayActionEntry[];
+    expect(actions[actions.length - 1]).toMatchObject({
+      kind: 'action',
+      payload: [{ type: 'surrender', side: 1 }],
+    });
+    const replayed = runReplay(initial, actions);
+    expect(replayed.status).toBe('over');
+    expect(replayed.winner).toBe(0);
+    expect(replayed.reason).toBe('surrender');
+
     bob.say({ type: 'queueJoin', modes: ['duels'] });
     expect(bob.last('queueState')?.inQueue).toBe(true);
+  });
+
+  it('records an exact multi-action replay that reproduces the final board', () => {
+    const db = memoryDb();
+    const rooms = makeRooms(db);
+    const alice = new FakeSocket();
+    const bob = new FakeSocket();
+    connect(db, rooms, alice, 'alice', 'Alice');
+    connect(db, rooms, bob, 'bob', 'Bob');
+    queueTwo(db, rooms, alice, bob, ['duels']);
+    const matchId = matchIdFor(db, 'alice');
+
+    // First round: both lock in; then one normal turn each.
+    alice.say({ type: 'endTurn' });
+    bob.say({ type: 'endTurn' });
+    alice.say({ type: 'endTurn' });
+    bob.say({ type: 'endTurn' });
+    bob.say({ type: 'resignMatch', matchId });
+
+    const exact = db
+      .prepare('SELECT initial_state_json, actions_json FROM replays WHERE match_id = ?')
+      .get(matchId) as { initial_state_json: string | null; actions_json: string | null };
+    expect(exact.initial_state_json).toBeTruthy();
+    const initial = JSON.parse(exact.initial_state_json ?? 'null') as GameState;
+    const actions = JSON.parse(exact.actions_json ?? 'null') as ReplayActionEntry[];
+    // The anonymous log carries no display names.
+    expect(initial.players.map(p => p.name)).toEqual(['Player 1', 'Player 2']);
+    expect(actions.length).toBeGreaterThan(4);
+    expect(actions[actions.length - 1]).toMatchObject({ kind: 'action', payload: [{ type: 'surrender', side: 1 }] });
+
+    const replayed = runReplay(initial, actions);
+    expect(replayed.status).toBe('over');
+    expect(replayed.winner).toBe(0);
+    expect(replayed.reason).toBe('surrender');
+    // The stored initial state is the real opening board, not the final one.
+    expect(replayed.turn).not.toBe(initial.turn);
   });
 
   it('keeps bot matches as practice: no stats rows, replay owned by the human only', () => {

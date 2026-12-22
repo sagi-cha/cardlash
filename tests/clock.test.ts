@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { WebSocket } from 'ws';
 import { CARDS } from '../shared/cards';
 import { CLASS_CARDS } from '../shared/classes';
-import { createMatch } from '../shared/engine';
+import { createMatch, timeoutMatch } from '../shared/engine';
 import { MODE_INFO } from '../shared/modes';
 import { STANDARD_POOL } from '../shared/pools';
 import type { ServerMessage } from '../shared/protocol';
@@ -19,7 +19,6 @@ import {
   expiredSeat,
   startMatchClock,
   stopMatchClock,
-  timeoutMatch,
 } from '../server/clock';
 
 describe('match clock', () => {

@@ -103,6 +103,18 @@ describe('live match store', () => {
     expect(trail[1]).toMatchObject({ atMs: 20, seat: 1, kind: 'action', payload: { step: 2 } });
   });
 
+  it('keeps the first initial state and never overwrites or clears it', () => {
+    const { db } = memoryDb();
+    const store = new MatchStore(db);
+    const first = createMatch({ seed: 1, names: ['Alice', 'Bob'], mode: 'duels' });
+    const second = createMatch({ seed: 2, names: ['Alice', 'Bob'], mode: 'duels' });
+    store.save(record({ state: first }), undefined, first);
+    store.save(record({ state: second }), undefined, second);
+    store.save(record({ state: second }), undefined, null);
+    expect(JSON.parse(store.initialJsonFor('match-1') ?? 'null')).toEqual(first);
+    expect(store.initialJsonFor('missing')).toBeNull();
+  });
+
   it('finds live matches by either seat through the user indexes', () => {
     const { db } = memoryDb();
     const store = new MatchStore(db);

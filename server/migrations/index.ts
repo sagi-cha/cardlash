@@ -12,11 +12,13 @@ import { migration11Decks } from './11-decks';
 import { migration12DailyReplays } from './12-daily-replays';
 import { migration13MatchStore } from './13-match-store';
 import { migration14PlayerIdentity } from './14-player-identity';
+import { migration15ReplayActions } from './15-replay-actions';
 import type { Migration } from './types';
 
 /**
- * Every schema migration in order. Each feature agent owns exactly one reserved
- * file above (10-13) and must not edit this registry.
+ * Every schema migration in order. Features 10-14 were added by parallel agents;
+ * 15 is a guarded compatibility migration for databases that already ran 12/13
+ * before the exact-replay columns existed.
  */
 export const MIGRATIONS: readonly Migration[] = [
   migration01BaseSchema,
@@ -33,4 +35,5 @@ export const MIGRATIONS: readonly Migration[] = [
   migration12DailyReplays,
   migration13MatchStore,
   migration14PlayerIdentity,
+  migration15ReplayActions,
 ];
