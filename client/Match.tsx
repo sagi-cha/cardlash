@@ -7,8 +7,8 @@ import type { CardId, GameSnapshot, PlayerIndex, PlayerView } from '../shared/ty
 import type { ArenaDom } from './arenaDom';
 import { buildCardEl } from './cardDom';
 import { CardView, SvgDefs } from './cards';
-import { forecastQueue, forecastStateFromSnapshot } from './forecast';
-import { previewQueueResolution } from '../shared/engine';
+import { forecastQueue, forecastStateFromSnapshot, forecastWithCard } from './forecast';
+import { predictReactions, previewQueueResolution, type ReactionForecast } from '../shared/engine';
 import {
   ASIDE_MAT_FOE,
   ASIDE_MAT_SELF,
@@ -442,6 +442,9 @@ export function Match({
   const hoveredCard = hoveredHandUid ? myView.hand.find(c => c.uid === hoveredHandUid) : undefined;
   const overspendPreview =
     hoveredCard != null && myView.classId === 'berserker' && myView.energy >= 0 && CARDS[hoveredCard.cardId].cost === myView.energy + 1;
+  // Hovering a hand card forecasts the turn as if it were queued last (combo damage included).
+  const hoveredForecast = hoveredCard ? forecastWithCard(snapshot, hoveredCard.uid) : null;
+  const shownForecast = hoveredForecast ?? forecast;
 
   /** Ward/aside uids the inspected card will affect at its position in the queue. */
   type DuplicateInfo = { cardId: CardId; pillValue?: number };
@@ -558,6 +561,18 @@ export function Match({
         return qi >= 0 ? targetPreviewFor(myView.queued[qi]!.cardId, qi) : null;
       })()
     : null;
+
+  // Immediate tag reactions a selected card would set off, after the queued prefix resolves.
+  const activeCombos: ReactionForecast[] = (() => {
+    if (!targetPreviewUid) return [];
+    const inHand = myView.hand.find(c => c.uid === targetPreviewUid);
+    const qi = myView.queued.findIndex(c => c.uid === targetPreviewUid);
+    if (!inHand && qi < 0) return [];
+    const draft = forecastStateFromSnapshot(snapshot, me);
+    draft.players[me].queued = (inHand ? myView.queued : myView.queued.slice(0, qi)).map(c => ({ ...c }));
+    const prefix = previewQueueResolution(draft, me).state;
+    return predictReactions(prefix, me, inHand ? inHand.cardId : myView.queued[qi]!.cardId);
+  })();
 
   const targetWardUids = new Set((activeTargetPreview?.kind === 'wards' ? activeTargetPreview.uids : []));
   const targetAsideUids = new Set((activeTargetPreview?.kind === 'aside' ? activeTargetPreview.uids : []));
@@ -866,7 +881,7 @@ export function Match({
             <PlayerHudBlock
               view={foeView}
               side="foe"
-              forecast={forecast ? { hpAfter: forecast.foeHpAfter, ...forecast.foeStatus } : null}
+              forecast={shownForecast ? { hpAfter: shownForecast.foeHpAfter, ...shownForecast.foeStatus } : null}
               register={{
                 hud: setRef<'foeHud'>('foeHud'),
                 hpTrack: setRef<'foeHpTrack'>('foeHpTrack'),
@@ -1249,8 +1264,8 @@ export function Match({
                 forecast={
                   overspendPreview
                     ? { hpAfter: myView.hp - 2, strength: myView.strength, vuln: myView.vuln, weak: myView.weak }
-                    : forecast
-                      ? { hpAfter: forecast.selfHpAfter, ...forecast.selfStatus }
+                    : shownForecast
+                      ? { hpAfter: shownForecast.selfHpAfter, ...shownForecast.selfStatus }
                       : null
                 }
                 procBudget={
@@ -1388,6 +1403,17 @@ export function Match({
           {activeTargetPreview && (
             <div className={`target-banner target-banner--${activeTargetPreview.kind}`} role="status">
               {activeTargetPreview.text}
+            </div>
+          )}
+
+          {activeCombos.length > 0 && (
+            <div className="combo-banner" role="status">
+              <span className="combo-banner__label">Combo</span>
+              {activeCombos.map((combo, i) => (
+                <span key={`${combo.reactionId}-${i}`} className="combo-chip">
+                  {combo.name}
+                </span>
+              ))}
             </div>
           )}
 

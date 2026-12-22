@@ -39,6 +39,7 @@ import {
 import {
   avatarUrlFor,
   GAME_MODES,
+  getActiveClass,
   getAvatar,
   getLeaderboard,
   getUserClassStats,
@@ -51,8 +52,10 @@ import {
   isLeaderboardMetric,
   recordMatch,
   saveAvatar,
+  setActiveClass,
 } from './stats';
 import { getSurveyStatus, parseSurveyAnswers, skipSurvey, submitSurvey } from './survey';
+import { isClassId } from '../shared/classes';
 import { RULESETS } from '../shared/types';
 
 export interface AppServerOptions extends RoomManagerOptions {
@@ -769,6 +772,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         modeStats: modeStats.modes,
         rulesetStats: getUserRulesetStats(db, session.user.id),
         classStats: getUserClassStats(db, session.user.id),
+        activeClass: getActiveClass(db, session.user.id),
         avatarUrl: avatarUrlFor(db, session.user.id),
         isAdmin: isAdmin(db, session.user.id),
       });
@@ -1111,6 +1115,38 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         return true;
       }
       sendJson(res, 200, { ok: true });
+      return true;
+    }
+
+    if (pathname === '/api/profile/class') {
+      if (req.method !== 'PUT') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session?.user) {
+        sendJson(res, 401, { error: 'Not signed in' });
+        return true;
+      }
+      if (!sameOrigin(req, publicBaseURL)) {
+        sendJson(res, 403, { error: 'Cross-origin request rejected' });
+        return true;
+      }
+      let raw: unknown;
+      try {
+        const body = await readBody(req, 4096);
+        raw = JSON.parse(body.toString('utf8'));
+      } catch {
+        sendJson(res, 400, { error: 'Invalid JSON body' });
+        return true;
+      }
+      const classId = (raw as { classId?: unknown } | null)?.classId;
+      if (!isClassId(classId)) {
+        sendJson(res, 400, { error: 'Unknown class' });
+        return true;
+      }
+      setActiveClass(db, session.user.id, classId);
+      sendJson(res, 200, { classId });
       return true;
     }
 

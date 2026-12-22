@@ -1,14 +1,15 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 
-import { CARDS, CARD_IDS, DECK_SIZE, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
+import { CARDS, CARD_IDS, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ChangelogEntry } from '../shared/changelog';
-import { CLASSES, CLASS_IDS } from '../shared/classes';
+import { CLASS_CARDS, CLASSES, CLASS_IDS } from '../shared/classes';
 import { GAME_MODES, MODE_INFO } from '../shared/modes';
 import type { BotDifficulty, QueueCounts } from '../shared/protocol';
-import { RULESETS, type CardType, type ClassId, type GameMode } from '../shared/types';
+import { RULESETS, type CardId, type CardType, type ClassId, type GameMode } from '../shared/types';
 import { AdminPanel } from './AdminPanel';
 import { authClient } from './auth';
 import { CardView } from './cards';
+import { CLASS_ICON_SVG } from './classIcons';
 import { IdeasTab } from './IdeasTab';
 import { ChangelogModal } from './ChangelogModal';
 import type { LegalPageId } from './Legal';
@@ -516,54 +517,42 @@ function PlayTab({
           Duels rules with the full 83-card deck. Create a room and share the 5-character code, or join a friend’s room.
         </p>
 
-        {!user && (
-          <div className="lobby__field">
-            <label className="lobby__label" htmlFor="playerName">
-              Your name
-            </label>
-            <input
-              id="playerName"
-              className="lobby__input"
-              type="text"
-              value={name}
-              maxLength={MAX_NAME_LENGTH}
-              placeholder="Enter your name"
-              autoComplete="nickname"
-              onChange={e => onNameChange(e.target.value)}
-            />
-          </div>
+        {user ? (
+          <>
+            <form onSubmit={submitCreate}>
+              <button className="gold-btn gold-btn--block" type="submit" disabled={!connected || !nameValid}>
+                Create duel
+              </button>
+            </form>
+
+            <div className="lobby__divider">or join</div>
+
+            <form onSubmit={submitJoin}>
+              <div className="lobby__field">
+                <label className="lobby__label" htmlFor="roomCode">
+                  Room code
+                </label>
+                <input
+                  id="roomCode"
+                  className="lobby__input lobby__input--code"
+                  type="text"
+                  value={code}
+                  maxLength={ROOM_CODE_LENGTH}
+                  placeholder="ABCDE"
+                  autoComplete="off"
+                  onChange={e => onCodeChange(e.target.value.toUpperCase())}
+                />
+              </div>
+              <button className="gold-btn gold-btn--block" type="submit" disabled={!connected || !nameValid || !codeValid}>
+                Join duel
+              </button>
+            </form>
+
+            {error && <div className="lobby__error" role="alert">{error}</div>}
+          </>
+        ) : (
+          <p className="home-panel__sub">Sign in to create a room or join a friend’s code.</p>
         )}
-
-        <form onSubmit={submitCreate}>
-          <button className="gold-btn gold-btn--block" type="submit" disabled={!connected || !nameValid}>
-            Create duel
-          </button>
-        </form>
-
-        <div className="lobby__divider">or join</div>
-
-        <form onSubmit={submitJoin}>
-          <div className="lobby__field">
-            <label className="lobby__label" htmlFor="roomCode">
-              Room code
-            </label>
-            <input
-              id="roomCode"
-              className="lobby__input lobby__input--code"
-              type="text"
-              value={code}
-              maxLength={ROOM_CODE_LENGTH}
-              placeholder="ABCDE"
-              autoComplete="off"
-              onChange={e => onCodeChange(e.target.value.toUpperCase())}
-            />
-          </div>
-          <button className="gold-btn gold-btn--block" type="submit" disabled={!connected || !nameValid || !codeValid}>
-            Join duel
-          </button>
-        </form>
-
-        {error && <div className="lobby__error" role="alert">{error}</div>}
       </section>
 
       {botModal && (
@@ -755,14 +744,25 @@ function AuthPanel({ onAuthChanged }: { onAuthChanged: () => void }) {
 /* ================= CARDS ================= */
 
 function CardsTab() {
+  const cardItem = (id: CardId) => {
+    const def = CARDS[id];
+    return (
+      <div key={id} className="cards-lib__item">
+        <CardView cardId={id} label={`${def.name} (${def.cost} energy): ${def.text}`} />
+        <div className="cards-lib__meta">
+          <span className="cards-lib__cost">{def.cost} energy</span>
+          <span>{def.text}</span>
+        </div>
+      </div>
+    );
+  };
   return (
     <div className="cards-lib">
       <section className="home-panel">
         <h2 className="home-panel__title">Card library</h2>
         <p className="home-panel__sub">
-          Every duel uses the same {DECK_SIZE}-card deck: one copy of each of the {CARD_IDS.length} unique cards below,
-          plus extra copies of Strike, Sunder, Cleave, Flurry, Defend, Bulwark, Barricade and Hearthfire. Attacks and
-          wards therefore show up more often than asides and powers.
+          Cards are grouped by type, then by class. Classic duels use the frozen 83-card starter deck;
+          experimental modes build from the 150-card global pool plus class cards.
         </p>
         <div className="cards-lib__rules">
           <span><b>Energy</b> refills to 4 each turn; bonus energy stacks above the cap.</span>
@@ -780,23 +780,30 @@ function CardsTab() {
             <h3 className="cards-lib__heading">
               {TYPE_LABELS[type]} <span>{ids.length}</span>
             </h3>
-            <div className="cards-lib__grid">
-              {ids.map(id => {
-                const def = CARDS[id];
-                return (
-                  <div key={id} className="cards-lib__item">
-                    <CardView cardId={id} label={`${def.name} (${def.cost} energy): ${def.text}`} />
-                    <div className="cards-lib__meta">
-                      <span className="cards-lib__cost">{def.cost} energy</span>
-                      <span>{def.text}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <div className="cards-lib__grid">{ids.map(cardItem)}</div>
           </section>
         );
       })}
+      <section className="cards-lib__section cards-lib__classes" aria-label="Class cards">
+        <h3 className="cards-lib__heading">
+          Class cards <span>{CLASS_IDS.reduce((count, id) => count + CLASS_CARDS[id].length, 0)}</span>
+        </h3>
+        {CLASS_IDS.map(classId => (
+          <div key={classId} className="cards-lib__class">
+            <h4 className="cards-lib__class-heading">
+              <span
+                className="cards-lib__class-icon"
+                aria-hidden="true"
+                dangerouslySetInnerHTML={{ __html: CLASS_ICON_SVG[classId] }}
+              />
+              {CLASSES[classId].name}
+              <span className="cards-lib__class-count">{CLASS_CARDS[classId].length}</span>
+            </h4>
+            <p className="cards-lib__class-passive">{CLASSES[classId].passive}</p>
+            <div className="cards-lib__grid">{CLASS_CARDS[classId].map(cardItem)}</div>
+          </div>
+        ))}
+      </section>
     </div>
   );
 }

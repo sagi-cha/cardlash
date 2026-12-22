@@ -272,6 +272,21 @@ export function avatarUrlFor(db: DatabaseSync, userId: string): string | null {
   return version == null ? null : `/api/avatar/${encodeURIComponent(userId)}?v=${version}`;
 }
 
+/** The class this account last chose, or null before it ever picked one. */
+export function getActiveClass(db: DatabaseSync, userId: string): ClassId | null {
+  const row = db.prepare('SELECT class_id FROM user_active_class WHERE user_id = ?').get(userId) as
+    | { class_id: string }
+    | undefined;
+  return row && isClassId(row.class_id) ? row.class_id : null;
+}
+
+export function setActiveClass(db: DatabaseSync, userId: string, classId: ClassId): void {
+  db.prepare(
+    `INSERT INTO user_active_class (user_id, class_id) VALUES (?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET class_id = excluded.class_id`,
+  ).run(userId, classId);
+}
+
 export function getAvatar(db: DatabaseSync, userId: string): { data: Uint8Array; version: number } | null {
   const row = db.prepare('SELECT data, version FROM user_avatar WHERE user_id = ?').get(userId) as
     | { data: Uint8Array; version: number }

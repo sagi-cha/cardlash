@@ -30,6 +30,7 @@ export type ErrorCode =
   | 'ILLEGAL_ACTION'
   | 'NOT_IN_ROOM'
   | 'NOT_AUTHENTICATED'
+  | 'SIGN_IN_REQUIRED'
   | 'RATE_LIMITED'
   | 'SERVER_ERROR';
 

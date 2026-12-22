@@ -23,8 +23,9 @@ against exactly one HP + ward pool.
 - **Target preview:** cards that steal/duplicate/shatter wards or copy an aside highlight the exact target on hover/focus/drag.
 - Private rooms are invite-only by 5-character code; disconnects get a 60s reconnect grace
   period (in draft or match), then a forfeit.
-- **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Guests can still
-  play private room-code duels; accounts unlock matchmaking, stats and avatars.
+- **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Every match,
+  including private room-code duels, needs an account; it also carries matchmaking, stats, your
+  saved class and avatars.
 - **Lobby hub** with a full card library (every card and its effects), the three mode cards,
   a class picker, leaderboards per ruleset and settings.
 - **Matchmaking queue** pairs authenticated players FIFO within the same mode.
@@ -78,7 +79,7 @@ docker build -t cardlash .
 docker run -p 8080:8080 -v cardlash-data:/app/data cardlash
 ```
 
-Open http://localhost:8080 — sign in (or play a private room as a guest), join the quick-match
+Open http://localhost:8080 — sign in, join the quick-match
 queue, browse the card library, check leaderboards and upload a profile picture.
 
 ### Configuration

@@ -273,6 +273,18 @@ const MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    version: 7,
+    name: 'active class per account',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS user_active_class (
+          user_id TEXT PRIMARY KEY,
+          class_id TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 function runMigrations(db: DatabaseSync): void {

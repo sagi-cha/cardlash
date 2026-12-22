@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ROOM_CODE_LENGTH } from '../shared/cards';
 import type { LegalConfig } from '../shared/legal';
 import type { BotDifficulty, ClientMessage, DraftView, QueueCounts, ServerMessage } from '../shared/protocol';
+import { isClassId } from '../shared/classes';
 import type { ClassId, GameEvent, GameMode, GameSnapshot } from '../shared/types';
 import { createArenaDom, type ArenaDom } from './arenaDom';
 import { authClient } from './auth';
@@ -97,6 +98,23 @@ export function App() {
 
   userRef.current = user;
   classRef.current = classId;
+
+  // The account's saved class wins over this browser's stored one on sign-in.
+  useEffect(() => {
+    if (!authUserId) return;
+    let cancelled = false;
+    void fetch('/api/me')
+      .then(res => (res.ok ? res.json() : null))
+      .then((data: { activeClass?: unknown } | null) => {
+        if (cancelled || !isClassId(data?.activeClass)) return;
+        setClassId(data.activeClass);
+        saveClass(data.activeClass);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [authUserId]);
 
   const setBusyBoth = (value: boolean) => {
     busyRef.current = value;
@@ -289,6 +307,13 @@ export function App() {
   const handleClassChange = (value: ClassId) => {
     setClassId(value);
     saveClass(value);
+    if (userRef.current) {
+      void fetch('/api/profile/class', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ classId: value }),
+      }).catch(() => undefined);
+    }
   };
 
   const handleCreate = () => {

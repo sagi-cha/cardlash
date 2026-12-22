@@ -495,10 +495,10 @@ export class RoomManager {
     }
     switch (msg.type) {
       case 'createRoom':
-        this.onCreateRoom(conn, msg.name, msg.classId);
+        this.onCreateRoom(conn, msg.classId);
         return;
       case 'joinRoom':
-        this.onJoinRoom(conn, msg.code, msg.name, msg.token, msg.classId);
+        this.onJoinRoom(conn, msg.code, msg.token, msg.classId);
         return;
       case 'placeCard':
         this.onPlaceCard(conn, msg.cardUid);
@@ -568,7 +568,11 @@ export class RoomManager {
     this.sendError(conn, code, message);
   }
 
-  private onCreateRoom(conn: Conn, rawName: string, rawClass?: unknown): void {
+  private onCreateRoom(conn: Conn, rawClass?: unknown): void {
+    if (!conn.userId) {
+      this.sendError(conn, 'SIGN_IN_REQUIRED', 'Sign in to start a duel.');
+      return;
+    }
     if (conn.roomCode) {
       this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
       return;
@@ -578,11 +582,7 @@ export class RoomManager {
       return;
     }
     if (this.removeFromQueue(conn)) this.broadcastQueueState();
-    const name = conn.userId ? conn.userName || 'Player' : cleanName(rawName);
-    if (!name) {
-      this.sendError(conn, 'INVALID_NAME', 'Enter a name before creating a duel.');
-      return;
-    }
+    const name = conn.userName || 'Player';
     const code = this.makeCode();
     const seat0: Seat = {
       token: randomUUID(),
@@ -601,7 +601,11 @@ export class RoomManager {
     this.send(conn, { type: 'waiting', code, you: 0 });
   }
 
-  private onJoinRoom(conn: Conn, rawCode: string, rawName: string, token?: string, rawClass?: unknown): void {
+  private onJoinRoom(conn: Conn, rawCode: string, token?: string, rawClass?: unknown): void {
+    if (!conn.userId) {
+      this.sendError(conn, 'SIGN_IN_REQUIRED', 'Sign in to join a duel.');
+      return;
+    }
     if (conn.roomCode) {
       this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
       return;
@@ -656,7 +660,7 @@ export class RoomManager {
       this.failedJoin(conn, 'ROOM_FULL', 'That room already has two duelists.');
       return;
     }
-    const name = conn.userId ? conn.userName || 'Player' : cleanName(rawName);
+    const name = conn.userName || 'Player';
     if (!name) {
       this.sendError(conn, 'INVALID_NAME', 'Enter a name before joining.');
       return;

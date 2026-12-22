@@ -112,13 +112,12 @@ function statusOf(p: GameState['players'][number]): ForecastStatus {
   return { strength: p.strength, vuln: p.vuln, weak: p.weak };
 }
 
-/** Forecast my End Turn (from my snapshot). */
-export function forecastQueue(snapshot: GameSnapshot): Forecast {
+function emptyForecast(snapshot: GameSnapshot): Forecast {
   const me = snapshot.you;
   const foe: PlayerIndex = me === 0 ? 1 : 0;
   const mine = snapshot.players[me];
   const theirs = snapshot.players[foe];
-  const zero: Forecast = {
+  return {
     hpLoss: 0,
     foeHpAfter: theirs.hp,
     selfLoss: 0,
@@ -130,9 +129,13 @@ export function forecastQueue(snapshot: GameSnapshot): Forecast {
     selfStatus: { strength: mine.strength, vuln: mine.vuln, weak: mine.weak },
     foeStatus: { strength: theirs.strength, vuln: theirs.vuln, weak: theirs.weak },
   };
-  if (snapshot.status !== 'playing' || snapshot.planning || mine.queued.length === 0) return zero;
+}
 
-  const draft = forecastStateFromSnapshot(snapshot, me);
+function runForecast(snapshot: GameSnapshot, draft: GameState): Forecast {
+  const me = snapshot.you;
+  const foe: PlayerIndex = me === 0 ? 1 : 0;
+  const mine = snapshot.players[me];
+  const theirs = snapshot.players[foe];
   const { state, events } = previewEndTurnResolution(draft, me);
   const foePlayer = state.players[foe];
   const selfPlayer = state.players[me];
@@ -149,4 +152,23 @@ export function forecastQueue(snapshot: GameSnapshot): Forecast {
     selfStatus: statusOf(selfPlayer),
     foeStatus: statusOf(foePlayer),
   };
+}
+
+/** Forecast my End Turn (from my snapshot). */
+export function forecastQueue(snapshot: GameSnapshot): Forecast {
+  const me = snapshot.you;
+  if (snapshot.status !== 'playing' || snapshot.planning || snapshot.players[me].queued.length === 0) {
+    return emptyForecast(snapshot);
+  }
+  return runForecast(snapshot, forecastStateFromSnapshot(snapshot, me));
+}
+
+/** Forecast my End Turn as if the hand card `cardUid` were queued last. */
+export function forecastWithCard(snapshot: GameSnapshot, cardUid: string): Forecast | null {
+  const me = snapshot.you;
+  const card = snapshot.players[me].hand.find(c => c.uid === cardUid);
+  if (!card || snapshot.status !== 'playing' || snapshot.planning) return null;
+  const draft = forecastStateFromSnapshot(snapshot, me);
+  draft.players[me].queued.push({ ...card });
+  return runForecast(snapshot, draft);
 }

@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { RulesetId } from '../shared/types';
 import { listUserBugReports, type BugReportView } from './reports';
 import {
+  getActiveClass,
   getAvatar,
   getUserClassStats,
   getUserModeStats,
@@ -60,6 +61,7 @@ export interface AccountExport {
   stats: PlayerStats;
   rulesetStats: Record<RulesetId, PlayerStats>;
   classStats: ClassStats[];
+  activeClass: string | null;
   survey: SurveyExport | null;
   avatar: string | null;
   cardIdeas: CardIdeaExport[];
@@ -126,6 +128,7 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     modeStats: getUserModeStats(db, userId).modes,
     rulesetStats: getUserRulesetStats(db, userId),
     classStats: getUserClassStats(db, userId),
+    activeClass: getActiveClass(db, userId),
     survey: survey ? { ...survey, skipped: survey.skipped === 1 } : null,
     avatar: avatar ? `data:image/webp;base64,${Buffer.from(avatar.data).toString('base64')}` : null,
     cardIdeas,
@@ -146,6 +149,7 @@ export function deleteAccount(db: DatabaseSync, userId: string): boolean {
     db.prepare('DELETE FROM user_mode_stats WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_class_stats WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_avatar WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_active_class WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_survey WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM card_idea_votes WHERE voter_key = ?').run(`user:${userId}`);
     db.prepare('DELETE FROM card_idea_votes WHERE idea_id IN (SELECT id FROM card_ideas WHERE user_id = ?)').run(userId);

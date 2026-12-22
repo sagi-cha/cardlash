@@ -768,6 +768,22 @@ describe('account data rights', () => {
     });
     expect(bugRes.status).toBe(200);
     const { id: bugReportId } = (await bugRes.json()) as { id: number };
+    const classRes = await fetch(`${h.httpUrl}/api/profile/class`, {
+      method: 'PUT',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ classId: 'oracle' }),
+    });
+    expect(classRes.status).toBe(200);
+    const badClass = await fetch(`${h.httpUrl}/api/profile/class`, {
+      method: 'PUT',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ classId: 'wizard' }),
+    });
+    expect(badClass.status).toBe(400);
+    const meWithClass = (await (await fetch(`${h.httpUrl}/api/me`, { headers: { cookie: account.cookie } })).json()) as {
+      activeClass: string | null;
+    };
+    expect(meWithClass.activeClass).toBe('oracle');
 
     const exported = await fetch(`${h.httpUrl}/api/account/export`, { headers: { cookie: account.cookie } });
     expect(exported.status).toBe(200);
@@ -776,6 +792,7 @@ describe('account data rights', () => {
       account: { email: string; name: string };
       stats: { gamesPlayed: number; wins: number; damageDealt: number; damageBlocked: number };
       survey: { q1: number; q7: number; q3: string } | null;
+      activeClass: string | null;
       avatar: string | null;
       cardIdeas: Array<{ id: number; name: string; functionality: string }>;
       cardIdeaVotes: Array<{ ideaId: number; value: number }>;
@@ -784,6 +801,7 @@ describe('account data rights', () => {
     expect(data.account).toMatchObject({ email: 'gdpr@example.com', name: 'GDPR User' });
     expect(data.stats).toEqual({ gamesPlayed: 2, wins: 1, damageDealt: 12, damageBlocked: 4 });
     expect(data.survey).toMatchObject({ q1: 9, q7: 8, q3: 'Nice idea' });
+    expect(data.activeClass).toBe('oracle');
     expect(data.avatar).toMatch(/^data:image\/webp;base64,/);
     expect(data.cardIdeas).toHaveLength(1);
     expect(data.cardIdeas[0]).toMatchObject({ name: 'GDPR Strike', functionality: 'Deal 6 damage.' });
@@ -816,7 +834,7 @@ describe('account data rights', () => {
     expect(remainingVotes.n).toBe(0);
     const remainingReports = h.app.db.prepare('SELECT COUNT(*) AS n FROM bug_reports WHERE id = ?').get(bugReportId) as { n: number };
     expect(remainingReports.n).toBe(0);
-    for (const table of ['user', 'session', 'account', 'user_mode_stats', 'user_avatar', 'user_survey', 'bug_reports']) {
+    for (const table of ['user', 'session', 'account', 'user_mode_stats', 'user_avatar', 'user_survey', 'user_active_class', 'bug_reports']) {
       const column = table === 'user' ? 'id' : table === 'session' || table === 'account' ? 'userId' : 'user_id';
       const row = h.app.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).get(account.user.id) as { n: number };
       expect(row.n).toBe(0);

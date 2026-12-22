@@ -1728,6 +1728,29 @@ export function previewQueueResolution(state: GameState, side: PlayerIndex): { s
   return { state: draft, events };
 }
 
+export interface ReactionForecast {
+  readonly reactionId: string;
+  readonly name: string;
+  readonly amount: number;
+  readonly depth: number;
+}
+
+/**
+ * Reactions a card would trigger right now, in resolution order. Runs the real
+ * reaction chain on a clone (input never mutated): used by the client to show
+ * the combos a selected card would set off.
+ */
+export function predictReactions(state: GameState, side: PlayerIndex, cardId: CardId): ReactionForecast[] {
+  const draft = cloneState(state);
+  const events: GameEvent[] = [];
+  triggerReactions(draft, side, cardId, events);
+  return events.flatMap(ev =>
+    ev.type === 'reaction'
+      ? [{ reactionId: ev.reactionId, name: ev.name, amount: ev.amount, depth: ev.depth }]
+      : [],
+  );
+}
+
 /**
  * Resolve the simultaneous first round: both players have locked in their
  * queues, so reveal and resolve one card at a time, alternating seats starting
