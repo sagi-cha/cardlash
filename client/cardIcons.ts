@@ -1,6 +1,7 @@
 import { CARDS, CARD_IDS } from '../shared/cards';
 import type { CardTag } from '../shared/procs';
 import type { CardId, CardType } from '../shared/types';
+import { CARD_ICON_ART } from './cardIconArt';
 
 /**
  * Generated card art for cards without a hand-drawn entry. Each icon is a
@@ -188,9 +189,14 @@ function compose(id: CardId, salt: number): string {
 }
 
 function buildArt(): Record<CardId, string> {
-  const used = new Set<string>();
+  const used = new Set<string>(Object.values(CARD_ICON_ART).filter((art): art is string => art != null));
   const out = {} as Record<CardId, string>;
   for (const id of CARD_IDS) {
+    const hand = CARD_ICON_ART[id];
+    if (hand) {
+      out[id] = hand;
+      continue;
+    }
     let salt = hash(id);
     let art = compose(id, salt);
     while (used.has(art)) {
