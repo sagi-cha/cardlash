@@ -1655,6 +1655,22 @@ describe('procs', () => {
     expect(out.state.players[0]!.hp).toBe(91);
   });
 
+  it('mark asides feed reactions', () => {
+    const s = craft({ p0: ['ignite', 'firearrow'], ruleset: 'experimental' });
+    let cur = place(s, 0, s.players[0]!.hand.find(c => c.cardId === 'ignite')!).state;
+    cur = place(cur, 0, cur.players[0]!.hand.find(c => c.cardId === 'firearrow')!).state;
+    expect(reactionIds(endTurn(cur, 0).events)).toEqual(['combust']);
+  });
+
+  it('listener asides fire while they last', () => {
+    const s = craft({ p0: ['bloodlust', 'strike'], p0Hp: 90, ruleset: 'experimental' });
+    let cur = place(s, 0, s.players[0]!.hand.find(c => c.cardId === 'bloodlust')!).state;
+    cur = place(cur, 0, cur.players[0]!.hand.find(c => c.cardId === 'strike')!).state;
+    const out = endTurn(cur, 0);
+    expect(out.events.some(e => e.type === 'listenerTriggered')).toBe(true);
+    expect(out.state.players[0]!.hp).toBe(91);
+  });
+
   it('turn-start and card-played listeners fire under the experimental ruleset', () => {
     let s = craft({ p0: ['packleader', 'strike'], p0Hp: 90, ruleset: 'experimental' });
     for (const id of ['packleader', 'strike'] as const) {

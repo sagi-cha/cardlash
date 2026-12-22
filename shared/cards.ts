@@ -33,6 +33,7 @@ export interface CardContext {
   readonly targetMaxHp: number;
   readonly targetWardCount: number;
   readonly targetBleed: number;
+  readonly selfBleed: number;
   /** Total poison damage waiting on the enemy's turn start. */
   readonly targetPoison: number;
   /** Total curse damage waiting on the enemy's turn start. */
@@ -54,6 +55,7 @@ export interface CardContext {
   applyWeak(amount: number): void;
   applyBleed(amount: number): void;
   applyVulnerableToSelf(amount: number): void;
+  applyWeakToSelf(amount: number): void;
   removeVulnerable(): void;
   removeWeak(): void;
   gainStrength(amount: number): void;
@@ -73,6 +75,10 @@ export interface CardContext {
   reinforceOldestWard(amount: number): number;
   /** Shatter the target's oldest ward (it goes to the target's discard). Returns its Block HP, 0 if none. */
   shatterOldestWard(): number;
+  /** Shatter your own oldest ward. Returns its Block HP, 0 if none. */
+  shatterSelfOldestWard(): number;
+  /** Remove up to `amount` Bleed stacks from yourself. */
+  removeBleed(amount: number): void;
   /** Shatter the target's newest ward. Returns its Block HP, 0 if none. */
   shatterNewestWard(): number;
   /** Steal the target's oldest ward as your own ward. Returns its Block HP, 0 if none. */
@@ -454,6 +460,191 @@ export const CARDS: Record<CardId, CardDef> = {
     listener: { on: 'damageTaken', text: 'Apply 1 Vulnerable when you lose HP.', effect: ctx => { ctx.applyVulnerable(1); } },
     play: () => {},
   },
+
+  // ---- Skill batch ----
+  brace: {
+    id: 'brace', name: 'Brace', cost: 1, type: 'skill',
+    text: 'Leave a 4 Block ward. +2 Block if you already have a ward.',
+    tags: ['ward'],
+    play: ctx => { ctx.leaveWard(4 + (ctx.selfWardCount > 0 ? 2 : 0)); },
+  },
+  wardtoss: {
+    id: 'wardtoss', name: 'Ward Toss', cost: 1, type: 'skill',
+    text: 'Shatter your oldest ward. Deal its Block as damage.',
+    tags: ['physical'],
+    play: ctx => { const block = ctx.shatterSelfOldestWard(); if (block > 0) ctx.dealDamage(block); },
+  },
+  aegis: {
+    id: 'aegis', name: 'Aegis', cost: 2, type: 'skill',
+    text: 'Leave an 8 Block ward with Spike 2.',
+    tags: ['ward'],
+    play: ctx => { ctx.leaveWard(8, { spike: 2 }); },
+  },
+  bloodward: {
+    id: 'bloodward', name: 'Blood Ward', cost: 1, type: 'skill',
+    text: 'Lose 3 HP. Leave a 7 Block ward.',
+    tags: ['ward'],
+    play: ctx => { ctx.loseHpSelf(3); ctx.leaveWard(7); },
+  },
+  perfectguard: {
+    id: 'perfectguard', name: 'Perfect Guard', cost: 2, type: 'skill',
+    text: 'Leave a 5 Block ward. +7 if your hand is empty.',
+    tags: ['ward'],
+    play: ctx => { ctx.leaveWard(5 + (ctx.handCount === 0 ? 7 : 0)); },
+  },
+  rallyingcry: {
+    id: 'rallyingcry', name: 'Rallying Cry', cost: 1, type: 'skill',
+    text: 'Gain 1 Strength per ward you have.',
+    play: ctx => { if (ctx.selfWardCount > 0) ctx.gainStrength(ctx.selfWardCount); },
+  },
+  wardingflow: {
+    id: 'wardingflow', name: 'Warding Flow', cost: 1, type: 'skill',
+    text: 'Leave a 3 Block ward. Draw a card if you already have a ward.',
+    tags: ['ward', 'draw'],
+    play: ctx => { const had = ctx.selfWardCount > 0; ctx.leaveWard(3); if (had) ctx.drawCards(1); },
+  },
+  mend: {
+    id: 'mend', name: 'Mend', cost: 1, type: 'skill',
+    text: 'Heal 4 HP.',
+    tags: ['heal'],
+    play: ctx => { ctx.healSelf(4); },
+  },
+  fielddressing: {
+    id: 'fielddressing', name: 'Field Dressing', cost: 0, type: 'skill',
+    text: 'Heal 2 HP, or 4 if you are below half HP.',
+    tags: ['heal'],
+    play: ctx => { ctx.healSelf(ctx.selfHp * 2 < ctx.selfMaxHp ? 4 : 2); },
+  },
+  bloodbath: {
+    id: 'bloodbath', name: 'Bloodbath', cost: 1, type: 'skill',
+    text: 'Heal 3 HP. If you are Bleeding, heal 6 instead and remove 1 Bleed.',
+    tags: ['heal'],
+    play: ctx => {
+      if (ctx.selfBleed > 0) { ctx.removeBleed(1); ctx.healSelf(6); } else ctx.healSelf(3);
+    },
+  },
+  tacticalread: {
+    id: 'tacticalread', name: 'Tactical Read', cost: 1, type: 'skill',
+    text: 'Draw 2 cards.',
+    tags: ['draw'],
+    play: ctx => { ctx.drawCards(2); },
+  },
+  quickstudy: {
+    id: 'quickstudy', name: 'Quick Study', cost: 0, type: 'skill',
+    text: 'Draw a card. Draw another if you played another card this turn.',
+    tags: ['draw'],
+    play: ctx => { ctx.drawCards(1); if (ctx.cardsPlayedThisTurn > 1) ctx.drawCards(1); },
+  },
+  overclock: {
+    id: 'overclock', name: 'Overclock', cost: 1, type: 'skill',
+    text: 'Gain 1 Energy. Draw 2 cards. Apply 1 Weak to yourself.',
+    tags: ['energy', 'draw'],
+    play: ctx => { ctx.gainEnergy(1); ctx.drawCards(2); ctx.applyWeakToSelf(1); },
+  },
+  disarm: {
+    id: 'disarm', name: 'Disarm', cost: 1, type: 'skill',
+    text: 'Apply 2 Weak.',
+    play: ctx => { ctx.applyWeak(2); },
+  },
+  expose: {
+    id: 'expose', name: 'Expose', cost: 1, type: 'skill',
+    text: 'Apply 2 Vulnerable.',
+    play: ctx => { ctx.applyVulnerable(2); },
+  },
+  purge: {
+    id: 'purge', name: 'Purge', cost: 2, type: 'skill',
+    text: 'Remove your Weak, Vulnerable and Bleed. Heal 2 HP.',
+    tags: ['heal'],
+    play: ctx => { ctx.removeWeak(); ctx.removeVulnerable(); ctx.removeBleed(ctx.selfBleed); ctx.healSelf(2); },
+  },
+  shieldwall: {
+    id: 'shieldwall', name: 'Shield Wall', cost: 2, type: 'skill',
+    text: 'Leave a 3 Block ward. +1 Block per card in hand.',
+    tags: ['ward'],
+    play: ctx => { ctx.leaveWard(3 + ctx.handCount); },
+  },
+
+  // ---- Aside batch: tag marks ----
+  ignite: {
+    id: 'ignite', name: 'Ignite', cost: 1, type: 'aside',
+    text: 'Deal 1 damage. Leave a Fire mark for 2 rounds.',
+    tags: ['fire'],
+    play: ctx => { ctx.dealDamage(1); ctx.leaveAsideOnTarget(0, 2, 'mark'); },
+  },
+  frostvial: {
+    id: 'frostvial', name: 'Frost Vial', cost: 1, type: 'aside',
+    text: 'Apply 1 Weak. Leave a Frost mark for 2 rounds.',
+    tags: ['frost'],
+    play: ctx => { ctx.applyWeak(1); ctx.leaveAsideOnTarget(0, 2, 'mark'); },
+  },
+  hexmark: {
+    id: 'hexmark', name: 'Hex Mark', cost: 1, type: 'aside',
+    text: 'Apply 1 Vulnerable. Leave an Arcane mark for 2 rounds.',
+    tags: ['arcane'],
+    play: ctx => { ctx.applyVulnerable(1); ctx.leaveAsideOnTarget(0, 2, 'mark'); },
+  },
+  bloodmark: {
+    id: 'bloodmark', name: 'Blood Mark', cost: 1, type: 'aside',
+    text: 'Apply 1 Bleed. Leave a Bleed mark for 2 rounds.',
+    tags: ['bleed'],
+    play: ctx => { ctx.applyBleed(1); ctx.leaveAsideOnTarget(0, 2, 'mark'); },
+  },
+  ironmark: {
+    id: 'ironmark', name: 'Iron Mark', cost: 1, type: 'aside',
+    text: 'Deal 2 damage. Leave a Physical mark on the enemy for 2 rounds.',
+    tags: ['physical'],
+    play: ctx => { ctx.dealDamage(2); ctx.leaveAsideOnTarget(0, 2, 'mark'); },
+  },
+
+  // ---- Aside batch: temporary listeners ----
+  bloodlust: {
+    id: 'bloodlust', name: 'Bloodlust', cost: 1, type: 'aside',
+    text: '2 rounds: whenever you deal damage, heal 1 HP.',
+    listener: { on: 'damageDealt', text: 'Heal 1 when you deal damage.', effect: ctx => { ctx.healSelf(1); } },
+    play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
+  },
+  guardianangel: {
+    id: 'guardianangel', name: 'Guardian Angel', cost: 2, type: 'aside',
+    text: '3 rounds: whenever you create a ward, heal 1 HP.',
+    listener: { on: 'wardCreated', text: 'Heal 1 when you create a ward.', effect: ctx => { ctx.healSelf(1); } },
+    play: ctx => { ctx.leaveAside(0, 3, 'mark'); },
+  },
+  vengeance: {
+    id: 'vengeance', name: 'Vengeance', cost: 1, type: 'aside',
+    text: '2 rounds: whenever you lose HP, deal 2 damage to the enemy.',
+    listener: { on: 'damageTaken', text: 'Deal 2 when you lose HP.', effect: ctx => { ctx.dealDamage(2); } },
+    play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
+  },
+  study: {
+    id: 'study', name: 'Study', cost: 1, type: 'aside',
+    text: '3 rounds: whenever you play an Instant, draw a card.',
+    listener: {
+      on: 'cardPlayed',
+      text: 'Draw 1 when you play an Instant.',
+      effect: ctx => { if (ctx.cardType === 'instant') ctx.drawCards(1); },
+    },
+    play: ctx => { ctx.leaveAside(0, 3, 'mark'); },
+  },
+  battlerhythm: {
+    id: 'battlerhythm', name: 'Battle Rhythm', cost: 1, type: 'aside',
+    text: '2 rounds: whenever you play an Attack, leave a 1 Block ward.',
+    listener: {
+      on: 'cardPlayed',
+      text: 'Leave a 1 Block ward when you play an Attack.',
+      effect: ctx => { if (ctx.cardType === 'attack') ctx.leaveWard(1); },
+    },
+    play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
+  },
+  arcanecho: {
+    id: 'arcanecho', name: 'Arcane Echo', cost: 2, type: 'aside',
+    text: '3 rounds: whenever you play a Power, gain 1 Energy.',
+    listener: {
+      on: 'cardPlayed',
+      text: 'Gain 1 Energy when you play a Power.',
+      effect: ctx => { if (ctx.cardType === 'power') ctx.gainEnergy(1); },
+    },
+    play: ctx => { ctx.leaveAside(0, 3, 'mark'); },
+  },
   hamstring: {
     id: 'hamstring', name: 'Hamstring', cost: 1, type: 'attack',
     text: 'Deal 4 damage. Apply 1 Weak.',
@@ -716,5 +907,6 @@ export function asideCardIdForKind(kind: AsideKind): CardId {
     case 'wardSelf': return 'rampartrite';
     case 'pyreBoth': return 'sharedpyre';
     case 'bombTarget': return 'timebomb';
+    case 'mark': return 'ignite';
   }
 }

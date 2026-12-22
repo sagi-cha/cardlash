@@ -237,5 +237,6 @@ export function asideKindLabel(kind: AsideKind): string {
     case 'wardSelf': return 'Rampart Rite';
     case 'pyreBoth': return 'Shared Pyre';
     case 'bombTarget': return 'Time Bomb';
+    case 'mark': return 'Mark';
   }
 }

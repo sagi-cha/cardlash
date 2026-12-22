@@ -1177,6 +1177,7 @@ function resolveCard(
     get targetMaxHp() { return state.players[target].maxHp; },
     get targetWardCount() { return state.players[target].wards.length; },
     get targetBleed() { return state.players[target].bleed; },
+    get selfBleed() { return state.players[side].bleed; },
     get targetPoison() {
       return state.players[target].asides.filter(a => a.kind === 'poisonTarget').reduce((sum, a) => sum + a.amount, 0);
     },
@@ -1263,6 +1264,13 @@ function resolveCard(
       s.vuln += amount;
       s.vulnRound = state.turn;
       events.push({ type: 'vulnApplied', source: side, target: side, amount, vulnAfter: s.vuln, absorbed: 0 });
+    },
+
+    applyWeakToSelf(amount: number): void {
+      const s = state.players[side];
+      s.weak += amount;
+      s.weakRound = state.turn;
+      events.push({ type: 'weakApplied', source: side, target: side, amount, weakAfter: s.weak });
     },
 
     removeVulnerable(): void {
@@ -1361,6 +1369,17 @@ function resolveCard(
       const hp = shatterWardAt(state, target, 0, side, events);
       outcome.shattered += hp;
       return hp;
+    },
+
+    shatterSelfOldestWard(): number {
+      const hp = shatterWardAt(state, side, 0, side, events);
+      outcome.shattered += hp;
+      return hp;
+    },
+
+    removeBleed(amount: number): void {
+      const s = state.players[side];
+      s.bleed = Math.max(0, s.bleed - amount);
     },
 
     shatterNewestWard(): number {
