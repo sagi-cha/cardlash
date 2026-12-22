@@ -2,10 +2,24 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { RulesetId } from '../shared/types';
 
 export interface OpenedDb {
   db: DatabaseSync;
   secret: string;
+}
+
+/**
+ * Active ruleset for new games, kept in app_meta so the admin toggle applies
+ * without a restart. Live rooms pin their ruleset when they start.
+ */
+export function getRuleset(db: DatabaseSync): RulesetId {
+  const row = db.prepare("SELECT value FROM app_meta WHERE key = 'ruleset'").get() as { value: string } | undefined;
+  return row?.value === 'experimental' ? 'experimental' : 'classic';
+}
+
+export function setRuleset(db: DatabaseSync, ruleset: RulesetId): void {
+  db.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('ruleset', ?)").run(ruleset);
 }
 
 interface Migration {

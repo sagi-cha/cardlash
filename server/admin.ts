@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import type { RulesetId } from '../shared/types';
 import { BOT_EASY_USER_ID, BOT_USER_ID } from './bot';
+import { getRuleset } from './db';
 import { getUserCount } from './stats';
 
 type SurveyQuestionId = 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'q9';
@@ -60,6 +62,8 @@ export interface AdminOverview {
     answers: AdminSurveyAnswer[];
   }>;
   users: AdminUserRow[];
+  /** Ruleset new games start under. */
+  ruleset: RulesetId;
 }
 
 /** If no admin exists, promote the earliest registered non-bot account. */
@@ -198,5 +202,6 @@ export function getAdminOverview(db: DatabaseSync): AdminOverview {
     },
     questions,
     users,
+    ruleset: getRuleset(db),
   };
 }

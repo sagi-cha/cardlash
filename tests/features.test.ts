@@ -1328,6 +1328,46 @@ describe('admin panel', () => {
     expect(after.users).toHaveLength(1);
     expect(after.stats.registeredUsers).toBe(1);
   });
+
+  it('toggles the ruleset live and pins it to games already in progress', async () => {
+    const h = await startServer(12345, 0);
+    const admin = await signUp(h, 'admin@example.com', 'Admin');
+    const player = await signUp(h, 'player@example.com', 'Player');
+
+    expect((await fetch(`${h.httpUrl}/api/admin/ruleset`)).status).toBe(401);
+    expect((await fetch(`${h.httpUrl}/api/admin/ruleset`, { headers: { cookie: player.cookie } })).status).toBe(403);
+    const read = async () =>
+      (await (await fetch(`${h.httpUrl}/api/admin/ruleset`, { headers: { cookie: admin.cookie } })).json()) as { ruleset: string };
+    expect((await read()).ruleset).toBe('classic');
+
+    const post = (ruleset: unknown) =>
+      fetch(`${h.httpUrl}/api/admin/ruleset`, {
+        method: 'POST',
+        headers: { cookie: admin.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+        body: JSON.stringify({ ruleset }),
+      });
+    expect((await post('nope')).status).toBe(400);
+    expect((await post('experimental')).status).toBe(200);
+    expect((await read()).ruleset).toBe('experimental');
+
+    // A game started now pins experimental...
+    const client = await WsClient.connect(h.wsUrl, player.cookie);
+    client.send({ type: 'playBot', classId: 'warden' });
+    await client.waitFor(isSession);
+    const initial = await client.waitFor(isUpdate);
+    expect(initial.snapshot.ruleset).toBe('experimental');
+
+    // ...and flipping back does not touch it.
+    expect((await post('classic')).status).toBe(200);
+    const card = initial.snapshot.players[initial.snapshot.you].hand[0]!;
+    client.send({ type: 'mulliganHand', cardUids: [card.uid] });
+    const afterFlip = await client.waitFor(
+      m => m.type === 'matchUpdate' && m.events.some(e => e.type === 'handMulliganed'),
+    );
+    expect(afterFlip.type === 'matchUpdate' && afterFlip.snapshot.ruleset).toBe('experimental');
+    client.send({ type: 'surrender' });
+    await client.waitFor(isUpdateWhere(s => s.status === 'over'));
+  });
 });
 
 describe('security headers', () => {

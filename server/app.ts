@@ -12,7 +12,7 @@ import { createAuth, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
 import { clearAvatar, ensureAdmin, getAdminOverview, isAdmin } from './admin';
 import { ensureBotUser, isBotUserId } from './bot';
-import { openDatabase } from './db';
+import { getRuleset, openDatabase, setRuleset } from './db';
 import { deleteCardIdea, isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
 import { getLegalConfig } from './legal';
 import {
@@ -331,6 +331,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
 
   const rooms = new RoomManager({
     ...options,
+    activeRuleset: () => getRuleset(db),
     recordMatch: records => recordMatch(db, records),
     recordAnalytics: record => {
       try {
@@ -462,6 +463,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
 
     if (
       pathname === '/api/admin/overview' ||
+      pathname === '/api/admin/ruleset' ||
       pathname.startsWith('/api/admin/analytics') ||
       pathname === '/api/admin/bug-reports' ||
       pathname.startsWith('/api/admin/bug-reports/') ||
@@ -483,6 +485,32 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           return true;
         }
         sendJson(res, 200, getAdminOverview(db));
+        return true;
+      }
+      if (pathname === '/api/admin/ruleset') {
+        if (req.method === 'GET') {
+          sendJson(res, 200, { ruleset: getRuleset(db) });
+          return true;
+        }
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        const body = await readBody(req, 4096);
+        let raw: unknown;
+        try {
+          raw = JSON.parse(body.toString('utf8'));
+        } catch {
+          sendJson(res, 400, { error: 'Invalid JSON' });
+          return true;
+        }
+        const value = (raw as { ruleset?: unknown } | null)?.ruleset;
+        if (value !== 'classic' && value !== 'experimental') {
+          sendJson(res, 400, { error: 'ruleset must be classic or experimental' });
+          return true;
+        }
+        setRuleset(db, value);
+        sendJson(res, 200, { ruleset: value });
         return true;
       }
       if (pathname === '/api/admin/analytics/export') {

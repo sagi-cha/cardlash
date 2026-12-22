@@ -39,6 +39,7 @@ interface AdminOverview {
   };
   questions: AdminQuestion[];
   users: AdminUserRow[];
+  ruleset: 'classic' | 'experimental';
 }
 
 interface Respondent {
@@ -139,6 +140,7 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
   const [reports, setReports] = useState<AdminBugReport[] | null>(null);
   const [reportsError, setReportsError] = useState<string | null>(null);
   const [reportBusyId, setReportBusyId] = useState<number | null>(null);
+  const [rulesetBusy, setRulesetBusy] = useState(false);
 
   const load = () => {
     void fetch('/api/admin/overview')
@@ -167,6 +169,25 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
     load();
     loadReports();
   }, []);
+
+  const changeRuleset = async (ruleset: 'classic' | 'experimental') => {
+    if (rulesetBusy) return;
+    setRulesetBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/ruleset', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ruleset }),
+      });
+      if (!res.ok) throw new Error('Could not change ruleset.');
+      setData(prev => (prev ? { ...prev, ruleset } : prev));
+    } catch {
+      setError('Could not change ruleset.');
+    } finally {
+      setRulesetBusy(false);
+    }
+  };
 
   const updateReportStatus = async (reportId: number, status: BugReportStatus) => {
     if (reportBusyId !== null) return;
@@ -322,6 +343,20 @@ export function AdminPanel({ currentUserId }: { currentUserId: string }) {
             >
               {label}
               {id === 'reports' && reports ? ` (${reports.length})` : ''}
+            </button>
+          ))}
+        </div>
+        <div className="admin-segmented" role="group" aria-label="Ruleset for new games">
+          {(['classic', 'experimental'] as const).map(id => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={data.ruleset === id}
+              className={`admin-seg-btn${data.ruleset === id ? ' active' : ''}`}
+              disabled={rulesetBusy}
+              onClick={() => void changeRuleset(id)}
+            >
+              {id === 'classic' ? 'Classic rules' : 'Experimental rules'}
             </button>
           ))}
         </div>
