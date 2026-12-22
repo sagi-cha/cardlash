@@ -1,9 +1,12 @@
 /**
  * Bot-vs-bot match simulator for pacing analysis.
  *
- * Usage: npx tsx scripts/simulate-matches.ts [matchesPerMode] [avgTurnSeconds]
+ * Usage: npx tsx scripts/simulate-matches.ts [matchesPerMode] [avgTurnSeconds] [policy] [mode] [shardIndex] [shardCount]
  *
- * Runs three policies in every mode:
+ * By default each policy plays itself. Set SIM_PAIRS=1 to run every ordered
+ * pairing (seat 0 policy vs seat 1 policy).
+ *
+ * Runs these policies in every mode:
  * - aggro: plays for face damage and Strength first, like an aggressive human
  * - hard: the server's greedy scoring bot
  * - easy: the server's random-order bot
@@ -28,6 +31,7 @@ const MODES = (['quicks', 'duels', 'drafts'] as const).filter(m => !process.argv
 const SHARD_INDEX = Number(process.argv[6] ?? 0);
 const SHARD_COUNT = Math.max(1, Number(process.argv[7] ?? 1));
 const JSON_OUTPUT = process.env.SIM_JSON === '1';
+const ALL_PAIRS = process.env.SIM_PAIRS === '1';
 type Policy = 'aggro' | 'hard' | 'easy' | 'random';
 
 function roundSeed(baseSeed: number, round: number): number {
@@ -132,7 +136,7 @@ function planFor(policy: Policy, state: GameState, side: PlayerIndex) {
   return botPlan(state, side, policy satisfies BotDifficulty);
 }
 
-function runMatch(mode: GameMode, seed: number, policy: Policy): Result {
+function runMatch(mode: GameMode, seed: number, policies: readonly [Policy, Policy]): Result {
   let state: GameState;
   if (mode === 'drafts') {
     state = createDraftMatch({
@@ -156,7 +160,7 @@ function runMatch(mode: GameMode, seed: number, policy: Policy): Result {
     let progressed = false;
     for (const side of sides) {
       if (state.status !== 'playing') break;
-      const planned = planFor(policy, state, side);
+      const planned = planFor(policies[side] ?? policies[0], state, side);
       state = planned.state;
       plays += planned.events.filter(e => e.type === 'cardPlayed').length;
       progressed = true;
@@ -199,6 +203,7 @@ const TARGET_MINUTES: Record<GameMode, [number, number]> = {
 interface RawReport {
   mode: GameMode;
   policy: Policy;
+  policyB: Policy;
   rounds: number[];
   turns: number[];
   plays: number[];
@@ -208,7 +213,7 @@ interface RawReport {
 }
 const JSON_REPORTS: RawReport[] = [];
 
-function report(mode: GameMode, policy: Policy): void {
+function report(mode: GameMode, policy: Policy, policyB: Policy): void {
   const rounds: number[] = [];
   const turnsList: number[] = [];
   const plays: number[] = [];
@@ -217,7 +222,7 @@ function report(mode: GameMode, policy: Policy): void {
   let seat0Games = 0;
   for (let i = SHARD_INDEX; i < N; i += SHARD_COUNT) {
     const seed = (Math.imul(i + 1, 2654435761) + 12345) >>> 0;
-    const r = runMatch(mode, seed, policy);
+    const r = runMatch(mode, seed, [policy, policyB]);
     rounds.push(r.rounds);
     turnsList.push(r.turns);
     plays.push(r.plays);
@@ -227,7 +232,7 @@ function report(mode: GameMode, policy: Policy): void {
       if (r.winner === 0) seat0Wins += 1;
     }
   }
-  JSON_REPORTS.push({ mode, policy, rounds, turns: turnsList, plays, damage: damages, seat0Wins, seat0Games });
+  JSON_REPORTS.push({ mode, policy, policyB, rounds, turns: turnsList, plays, damage: damages, seat0Wins, seat0Games });
   if (JSON_OUTPUT) return;
   const n = turnsList.length;
   const [minMin, maxMin] = TARGET_MINUTES[mode];
@@ -237,7 +242,7 @@ function report(mode: GameMode, policy: Policy): void {
   const inRange = turnsList.filter(t => t >= loT && t <= hiT).length;
   const short = turnsList.filter(t => t < loT).length;
   const long = turnsList.filter(t => t > hiT).length;
-  console.log(`\n=== ${mode} / ${policy} (n=${n}, ${AVG_TURN_SECONDS}s per turn) ===`);
+  console.log(`\n=== ${mode} / ${policy} vs ${policyB} (n=${n}, ${AVG_TURN_SECONDS}s per turn) ===`);
   console.log(`Target ${minMin}-${maxMin} min = ${loT}-${hiT} turns: in range ${((inRange / n) * 100).toFixed(1)}% | too short ${((short / n) * 100).toFixed(1)}% | too long ${((long / n) * 100).toFixed(1)}%`);
   console.log(`Damage dealt per match: ${summarize(damages)} | per turn: ${(damages.reduce((a, b) => a + b, 0) / turnsList.reduce((a, b) => a + b, 0)).toFixed(1)}`);
   console.log(`Rounds:   ${summarize(rounds)}`);
@@ -246,9 +251,11 @@ function report(mode: GameMode, policy: Policy): void {
   console.log(`Card plays per match: ${summarize(plays)} | seat0 win rate ${seat0Games > 0 ? ((seat0Wins / seat0Games) * 100).toFixed(1) : 'n/a'}%`);
 }
 
-for (const policy of POLICIES) {
-  for (const mode of MODES) {
-    report(mode, policy);
+for (const mode of MODES) {
+  for (const policy of POLICIES) {
+    for (const policyB of ALL_PAIRS ? POLICIES : [policy]) {
+      report(mode, policy, policyB);
+    }
   }
 }
 if (JSON_OUTPUT) console.log(JSON.stringify(JSON_REPORTS));
