@@ -23,7 +23,7 @@ import { GameSocket, type ConnectionStatus } from './net';
 import { clearSession, loadClass, loadSession, saveClass, saveSession, type StoredSession } from './storage';
 import { SurveyModal } from './SurveyModal';
 
-const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0 };
+const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0, timed: 0, ranked: 0 };
 
 interface QueueState {
   inQueue: boolean;

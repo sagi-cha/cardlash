@@ -3,7 +3,6 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { MAX_NAME_LENGTH } from '../shared/cards';
 import { CLASSES } from '../shared/classes';
 import { GAME_MODES, MODE_INFO } from '../shared/modes';
-import { RULESETS } from '../shared/types';
 import { AuthPanel } from './Auth';
 import { authClient } from './auth';
 import type { MeResponse, SessionUser } from './me';
@@ -255,7 +254,7 @@ export function SettingsTab({
   const career = (
     <section className="settings-section" aria-labelledby="settingsCareer">
       <h3 className="settings-section__title" id="settingsCareer">Career</h3>
-      <p className="settings-section__sub">Your record across all modes and rulesets.</p>
+      <p className="settings-section__sub">Your record across all modes.</p>
       <div className="profile-stats">
         <div className="stat-card"><span>Games played</span><b>{stats.gamesPlayed}</b></div>
         <div className="stat-card"><span>Wins</span><b>{stats.wins}</b></div>
@@ -265,18 +264,6 @@ export function SettingsTab({
       </div>
       {me && (
         <>
-          <div className="profile-modes">
-            {RULESETS.map(ruleset => {
-              const s = me.rulesetStats[ruleset];
-              return (
-                <div key={ruleset} className="stat-card stat-card--mode">
-                  <span>{ruleset === 'classic' ? 'Classic rules' : 'Experimental rules'}</span>
-                  <b>{s.wins} wins</b>
-                  <small>{s.gamesPlayed} games · {rate(s)}% win rate</small>
-                </div>
-              );
-            })}
-          </div>
           <div className="profile-modes">
             {GAME_MODES.map(mode => {
               const m = me.modeStats[mode];

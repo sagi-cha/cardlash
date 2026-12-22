@@ -5,7 +5,7 @@ import type { ChangelogEntry } from '../shared/changelog';
 import { CLASS_CARDS, CLASSES, CLASS_IDS } from '../shared/classes';
 import { GAME_MODES, MODE_INFO } from '../shared/modes';
 import type { BotDifficulty, QueueCounts } from '../shared/protocol';
-import { RULESETS, type CardId, type CardType, type ClassId, type GameMode, type RulesetId } from '../shared/types';
+import type { CardId, CardType, ClassId, GameMode } from '../shared/types';
 import { AdminPanel } from './AdminPanel';
 import { authClient } from './auth';
 import { CardView } from './cards';
@@ -33,7 +33,7 @@ interface LeaderboardEntry {
 
 type Tab = 'play' | 'cards' | 'ideas' | 'leaderboard' | 'settings' | 'admin';
 
-const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0 };
+const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0, timed: 0, ranked: 0 };
 
 const TYPE_LABELS: Record<CardType, string> = {
   attack: 'Attacks',
@@ -631,21 +631,20 @@ function CardsTab() {
 
 function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
   const [mode, setMode] = useState<GameMode>('duels');
-  const [boards, setBoards] = useState<Record<RulesetId, LeaderboardEntry[]> | null>(null);
+  const [entries, setEntries] = useState<LeaderboardEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setBoards(null);
+    setEntries(null);
     setError(null);
-    const load = async (ruleset: RulesetId) => {
-      const res = await fetch(`/api/leaderboard?metric=wins&mode=${mode}&ruleset=${ruleset}`);
-      if (!res.ok) throw new Error('Could not load leaderboard.');
-      return ((await res.json()) as { entries: LeaderboardEntry[] }).entries;
-    };
-    void Promise.all([load('classic'), load('experimental')])
-      .then(([classic, experimental]) => {
-        if (!cancelled) setBoards({ classic, experimental });
+    void fetch(`/api/leaderboard?metric=wins&mode=${mode}`)
+      .then(async res => {
+        if (!res.ok) throw new Error('Could not load leaderboard.');
+        return ((await res.json()) as { entries: LeaderboardEntry[] }).entries;
+      })
+      .then(rows => {
+        if (!cancelled) setEntries(rows);
       })
       .catch(() => {
         if (!cancelled) setError('Could not load leaderboard.');
@@ -655,14 +654,10 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
     };
   }, [mode]);
 
-  const renderBoard = (ruleset: 'classic' | 'experimental', entries: LeaderboardEntry[]) => (
-    <section className="lb-section" key={ruleset} aria-label={`${ruleset} leaderboard`}>
-      <h3 className="lb-section__title">
-        {ruleset === 'classic' ? 'Classic' : 'Experimental'}
-        {ruleset === 'experimental' && <span className="lb-badge">New</span>}
-      </h3>
-      {entries.length === 0 ? (
-        <div className="home-panel__sub">No completed {MODE_INFO[mode].name} games in this ruleset yet.</div>
+  const renderBoard = (rows: LeaderboardEntry[]) => (
+    <section className="lb-section" aria-label="leaderboard">
+      {rows.length === 0 ? (
+        <div className="home-panel__sub">No completed {MODE_INFO[mode].name} games yet.</div>
       ) : (
         <div className="lb-table-wrap">
           <table className="lb-table">
@@ -675,7 +670,7 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
               </tr>
             </thead>
             <tbody>
-              {entries.map(entry => (
+              {rows.map(entry => (
                 <tr key={entry.userId} className={entry.userId === currentUserId ? 'lb-row--me' : undefined}>
                   <td className="lb-rank">{entry.rank}</td>
                   <td>
@@ -700,7 +695,7 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
   return (
     <section className="home-panel">
       <h2 className="home-panel__title">Leaderboard</h2>
-      <p className="home-panel__sub">Wins only, one board per game mode and ruleset. Classic is the original game; Experimental is the new card set.</p>
+      <p className="home-panel__sub">Wins only, one board per game mode.</p>
       <div className="lb-metrics" role="tablist" aria-label="Leaderboard game mode">
         {GAME_MODES.map(m => (
           <button
@@ -714,8 +709,8 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
         ))}
       </div>
       {error && <div className="lobby__error" role="alert">{error}</div>}
-      {!boards && !error && <div className="home-panel__sub">Loading…</div>}
-      {boards && RULESETS.map(ruleset => renderBoard(ruleset, boards[ruleset]))}
+      {!entries && !error && <div className="home-panel__sub">Loading…</div>}
+      {entries && renderBoard(entries)}
     </section>
   );
 }

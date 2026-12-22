@@ -132,7 +132,7 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li><b>Account data:</b> display name, email address and a hashed password.</li>
         <li><b>Session data:</b> session token, expiry time, IP address and browser user agent.</li>
         <li><b>Rate-limit data:</b> your IP address and recent request counts, used to keep the service available and prevent abuse. These entries are short-lived and stale ones are pruned at server startup.</li>
-        <li><b>Game data:</b> games played, wins, damage dealt and damage blocked, recorded per game mode, ruleset and class; your saved class; the opening-seat record for each account pairing you played; and admin status where applicable.</li>
+        <li><b>Game data:</b> games played, wins, damage dealt and damage blocked, recorded per game mode and class; your saved class; the opening-seat record for each account pairing you played; and admin status where applicable.</li>
         <li><b>Anonymous gameplay analytics:</b> information about each match — game mode, ruleset, app version, start and end time, duration, rounds, how the match ended, the winner's seat, each seat's type (human or bot), class and deck list, cards played, energy spent, damage, wards, status effects, draft offers and picks, a per-match event timeline, and a random match identifier. This data contains no account ID, display name, email address or IP address, and Cardlash does not link it to you.</li>
         <li><b>Profile picture:</b> the image you upload, stored as a compressed WebP file.</li>
         <li><b>Survey data:</b> optional 0–10 ratings and freehand answers you choose to submit.</li>
@@ -177,7 +177,7 @@ function Privacy({ config }: { config: LegalConfig }) {
         delete your account. Session records expire after 7 days, verification records expire with their one-time
         links, and rate-limit entries are pruned at server startup once they are older than 24 hours; stale rate-limit
         and verification rows are not deleted continuously. When you delete your account, we remove your account,
-        sign-in credentials, sessions, stats per mode, ruleset and class, per-class stats, saved class, opening-seat
+        sign-in credentials, sessions, stats per mode and class, per-class stats, saved class, opening-seat
         history, admin flag, profile picture, survey response, card ideas, votes and bug reports from the live database.
       </p>
       <p>
@@ -199,7 +199,7 @@ function Privacy({ config }: { config: LegalConfig }) {
       <p>
         Cardlash does not link anonymous gameplay analytics to you, so they are not included in your data export and
         are not erased when you delete your account. Your account-based game data (games played, wins, damage dealt and
-        blocked per mode, ruleset and class), per-class stats, saved class and an opening-seat summary (pairings count
+        blocked per mode and class), per-class stats, saved class and an opening-seat summary (pairings count
         and how often you opened) are included in the export and deleted with your account, together with your sign-in
         credentials and admin flag.
       </p>

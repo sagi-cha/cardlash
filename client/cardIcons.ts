@@ -77,8 +77,8 @@ const TYPE_GLYPH: Record<CardType, string> = {
 /** Name cues first: they carry the card's flavour, the text only its mechanics. */
 const NAME_RULES: Array<[RegExp, string]> = [
   [/knife|dagger|stab|assassin|cutthroat|exsanguinate/i, 'dagger'],
-  [/cleave|crushing|hammer|colossus|juggernaut|shatter/i, 'hammer'],
-  [/frenzy|flurry|thousand|whirl|chain/i, 'claw'],
+  [/cleave|crushing|hammer|colossus|shatter/i, 'hammer'],
+  [/flurry|thousand|whirl|chain/i, 'claw'],
   [/frost|glacier|\bice\b|chill/i, 'droplet'],
   [/fire|pyre|flame|ember|ignite|cauter/i, 'flame'],
   [/bolt|lance|arrow|shot|volley/i, 'arrow'],

@@ -5,18 +5,16 @@ import { CLASS_IDS, isClassId } from '../shared/classes';
 import { applyAction, createDraftMatch, createMatch } from '../shared/engine';
 import { draftConfig, draftOfferFor, draftPicksFor, type RoomDraft } from './draft';
 import {
+  DRAFT_CLASS_ROUND,
   DRAFT_ROUNDS,
-  EXPERIMENTAL_DRAFT_CLASS_ROUND,
-  EXPERIMENTAL_DRAFT_ROUNDS,
-  GAME_MODES,
   MODE_INFO,
   isGameMode,
 } from '../shared/modes';
-import { EXPERIMENTAL_POOL } from '../shared/pools';
+import { STANDARD_POOL } from '../shared/pools';
 import { shuffleWithRng } from '../shared/rng';
 import { redactEventsFor, toSnapshot } from '../shared/view';
 import type { BotDifficulty, ClientMessage, DraftView, ErrorCode, QueueCounts, ServerMessage } from '../shared/protocol';
-import type { CardId, ClassId, GameEvent, GameMode, GameState, PlayerIndex, RulesetId } from '../shared/types';
+import type { CardId, ClassId, GameEvent, GameMode, GameState, PlayerIndex } from '../shared/types';
 import { accumulateEvents, type MatchRecord, type MatchStats } from './stats';
 import { MatchAnalytics, type AnalyticsMatchInit, type AnalyticsMatchRecord, type StoredDraftPick } from './analytics';
 import type { AnalyticsSeatType } from '../shared/analytics';
@@ -38,7 +36,7 @@ export interface RoomManagerOptions {
   /** Resolve a user's avatar URL for match snapshots. */
   avatarUrl?: (userId: string) => string | null;
   /** Resolve a user's wins total and wins-leaderboard placement for match snapshots. */
-  playerRank?: (userId: string, mode: GameMode, ruleset: RulesetId) => { rank: number; wins: number } | null;
+  playerRank?: (userId: string, mode: GameMode) => { rank: number; wins: number } | null;
   /** Remember the opening seat per account pair so repeat pairings can alternate it. */
   seatHistory?: {
     lastFirst(userA: string, userB: string): string | null;
@@ -46,8 +44,6 @@ export interface RoomManagerOptions {
   };
   /** Delay before the bot acts (default 500ms). */
   botDelayMs?: number;
-  /** Ruleset new rooms start under (default classic). Read live so an admin toggle applies without a restart. */
-  activeRuleset?: () => RulesetId;
 }
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -142,8 +138,6 @@ interface Room {
   analytics: MatchAnalytics | null;
   /** Anonymous id shared by a draft's picks and the match that follows it. */
   analyticsDraftId: string | null;
-  /** Ruleset pinned when the room was created; never changes mid-game. */
-  ruleset: RulesetId;
 }
 
 /* ================= validation helpers ================= */
@@ -270,8 +264,11 @@ function rawToString(data: RawData): string {
 export class RoomManager {
   private readonly rooms = new Map<string, Room>();
   private readonly conns = new Map<number, Conn>();
-  /** One FIFO queue per game mode — modes never match each other. */
-  private readonly queues: Record<GameMode, QueueEntry[]> = { quicks: [], duels: [], drafts: [] };
+  /**
+   * One FIFO queue per game mode. `timed` and `ranked` are reserved entries:
+   * TODO(rooms-runtime, Phase 1 S2): fill them with the clock and ranked matchmaking.
+   */
+  private readonly queues: Record<GameMode, QueueEntry[]> = { quicks: [], duels: [], drafts: [], timed: [], ranked: [] };
   private connSeq = 0;
   private readonly turnTimeForMode: Record<GameMode, number>;
   private readonly graceMs: number;
@@ -280,15 +277,20 @@ export class RoomManager {
   private readonly recordAnalytics: ((record: AnalyticsMatchRecord) => void) | undefined;
   private readonly recordDraftPick: ((pick: StoredDraftPick) => void) | undefined;
   private readonly avatarUrl: ((userId: string) => string | null) | undefined;
-  private readonly playerRank: ((userId: string, mode: GameMode, ruleset: RulesetId) => { rank: number; wins: number } | null) | undefined;
+  private readonly playerRank: ((userId: string, mode: GameMode) => { rank: number; wins: number } | null) | undefined;
   private readonly seatHistory: RoomManagerOptions['seatHistory'] | undefined;
   private readonly botDelayMs: number;
-  private readonly activeRuleset: () => RulesetId;
 
   constructor(options: RoomManagerOptions = {}) {
     this.turnTimeForMode = options.turnTimeMs != null
-      ? { quicks: options.turnTimeMs, duels: options.turnTimeMs, drafts: options.turnTimeMs }
-      : { quicks: MODE_INFO.quicks.turnTimeMs, duels: MODE_INFO.duels.turnTimeMs, drafts: MODE_INFO.drafts.turnTimeMs };
+      ? { quicks: options.turnTimeMs, duels: options.turnTimeMs, drafts: options.turnTimeMs, timed: options.turnTimeMs, ranked: options.turnTimeMs }
+      : {
+          quicks: MODE_INFO.quicks.turnTimeMs,
+          duels: MODE_INFO.duels.turnTimeMs,
+          drafts: MODE_INFO.drafts.turnTimeMs,
+          timed: MODE_INFO.timed.turnTimeMs,
+          ranked: MODE_INFO.ranked.turnTimeMs,
+        };
     this.graceMs = options.graceMs ?? RECONNECT_GRACE_MS;
     this.seed = options.seed ?? (() => randomBytes(4).readUInt32LE(0));
     this.recordMatch = options.recordMatch;
@@ -298,7 +300,6 @@ export class RoomManager {
     this.playerRank = options.playerRank;
     this.seatHistory = options.seatHistory;
     this.botDelayMs = options.botDelayMs ?? 500;
-    this.activeRuleset = options.activeRuleset ?? (() => 'classic');
   }
 
   /** Turn timer for a mode: an explicit override wins; otherwise the mode's own timer. */
@@ -337,7 +338,6 @@ export class RoomManager {
       statsRecorded: false,
       analytics: null,
       analyticsDraftId: null,
-      ruleset: this.activeRuleset(),
     };
   }
 
@@ -386,7 +386,7 @@ export class RoomManager {
       this.clearTimers(room);
     }
     this.rooms.clear();
-    for (const mode of GAME_MODES) this.queues[mode].length = 0;
+    for (const queue of Object.values(this.queues)) queue.length = 0;
     for (const conn of this.conns.values()) {
       conn.roomCode = null;
       conn.seat = null;
@@ -412,7 +412,7 @@ export class RoomManager {
 
   /** Total number of players currently waiting across all matchmaking queues. */
   queueCount(): number {
-    return this.queues.quicks.length + this.queues.duels.length + this.queues.drafts.length;
+    return Object.values(this.queues).reduce((sum, queue) => sum + queue.length, 0);
   }
 
   /** Waiting players per game mode (plus the total). */
@@ -422,6 +422,8 @@ export class RoomManager {
       quicks: this.queues.quicks.length,
       duels: this.queues.duels.length,
       drafts: this.queues.drafts.length,
+      timed: this.queues.timed.length,
+      ranked: this.queues.ranked.length,
     };
   }
 
@@ -647,10 +649,10 @@ export class RoomManager {
       return;
     }
     // One queue entry per account: a newer connection (or a different mode) replaces an older entry.
-    for (const m of GAME_MODES) {
-      const existingIdx = this.queues[m].findIndex(e => e.userId === conn.userId);
+    for (const [m, queue] of Object.entries(this.queues) as Array<[GameMode, QueueEntry[]]>) {
+      const existingIdx = queue.findIndex(e => e.userId === conn.userId);
       if (existingIdx < 0) continue;
-      const [existing] = this.queues[m].splice(existingIdx, 1);
+      const [existing] = queue.splice(existingIdx, 1);
       if (existing.conn !== conn) {
         this.send(existing.conn, this.queueStateFor(m, false, 0));
       }
@@ -668,8 +670,7 @@ export class RoomManager {
 
   /** Remove the connection from whichever queue it is in; returns that mode (or null). */
   private removeFromQueue(conn: Conn): GameMode | null {
-    for (const mode of GAME_MODES) {
-      const queue = this.queues[mode];
+    for (const [mode, queue] of Object.entries(this.queues) as Array<[GameMode, QueueEntry[]]>) {
       const idx = queue.findIndex(e => e.conn === conn);
       if (idx >= 0) {
         queue.splice(idx, 1);
@@ -732,8 +733,7 @@ export class RoomManager {
   }
 
   private broadcastQueueState(): void {
-    for (const mode of GAME_MODES) {
-      const queue = this.queues[mode];
+    for (const [mode, queue] of Object.entries(this.queues) as Array<[GameMode, QueueEntry[]]>) {
       for (const entry of queue) {
         this.send(entry.conn, this.queueStateFor(mode, true, queue.length));
       }
@@ -1092,23 +1092,19 @@ export class RoomManager {
   }
 
   private newDraft(room: Room): RoomDraft {
-    const ruleset = room.ruleset;
-    const total = ruleset === 'experimental' ? EXPERIMENTAL_DRAFT_ROUNDS : DRAFT_ROUNDS;
     const seeds: number[] = [];
-    for (let round = 1; round <= total; round++) {
+    for (let round = 1; round <= DRAFT_ROUNDS; round++) {
       seeds.push(round === 1 ? this.seed() >>> 0 : (this.seed() >>> 0) ^ Math.imul(round, 0x9e3779b1));
     }
     const classes = this.matchClasses(room, seeds[0] ?? 0);
-    // Experimental draft deals the whole 150-card pool once across its 10 global rounds.
-    const globalOrder =
-      ruleset === 'experimental' ? shuffleWithRng(EXPERIMENTAL_POOL, (seeds[0] ?? 0) >>> 0).items : [];
+    // The draft deals the whole standard pool once across its 10 global rounds.
+    const globalOrder = shuffleWithRng(STANDARD_POOL, (seeds[0] ?? 0) >>> 0).items;
     return {
       seeds,
       rounds: [1, 1],
       decks: [[], []],
       finished: [false, false],
       botTimer: null,
-      ruleset,
       classes,
       globalOrder,
     };
@@ -1197,7 +1193,7 @@ export class RoomManager {
       }
     }
     draft.rounds[seat] = round + 1;
-    if (draft.rounds[seat] > draftConfig(draft).rounds) draft.finished[seat] = true;
+    if (draft.rounds[seat] > draftConfig().rounds) draft.finished[seat] = true;
     return true;
   }
 
@@ -1233,7 +1229,6 @@ export class RoomManager {
       decks: [draft.decks[0], draft.decks[1]],
       firstRound: true,
       classes: draft.classes,
-      ruleset: room.ruleset,
     });
     this.alternateFirstSeat(room);
     room.analyticsDraftId = room.analyticsDraftId ?? randomUUID();
@@ -1245,7 +1240,7 @@ export class RoomManager {
     const draft = room.draft;
     if (!draft) return null;
     const foe: PlayerIndex = seat === 0 ? 1 : 0;
-    const cfg = draftConfig(draft);
+    const cfg = draftConfig();
     const round = Math.min(draft.rounds[seat], cfg.rounds);
     return {
       mode: 'drafts',
@@ -1257,7 +1252,7 @@ export class RoomManager {
       deckSize: cfg.deckSize,
       waiting: draft.finished[seat],
       foePicked: draft.finished[foe],
-      classRound: draft.ruleset === 'experimental' && round === EXPERIMENTAL_DRAFT_CLASS_ROUND,
+      classRound: round === DRAFT_CLASS_ROUND,
     };
   }
 
@@ -1269,12 +1264,10 @@ export class RoomManager {
   }
 
   /**
-   * Classes for a match. Classic always plays classless so its frozen rules are
-   * untouched; experimental gives every seat one (a missing choice falls back
+   * Classes for a match: every seat gets one (a missing choice falls back
    * deterministically from the seed).
    */
   private matchClasses(room: Room, seed: number): [ClassId | null, ClassId | null] {
-    if (room.ruleset !== 'experimental') return [null, null];
     const pick = (seat: Seat | null, index: PlayerIndex): ClassId | null => {
       if (!seat) return null;
       return seat.classId ?? CLASS_IDS[(seed + index) % CLASS_IDS.length]!;
@@ -1295,7 +1288,6 @@ export class RoomManager {
       firstRound: true,
       mode: room.mode,
       classes: this.matchClasses(room, seed),
-      ruleset: room.ruleset,
     });
     this.alternateFirstSeat(room);
     room.analyticsDraftId = null;
@@ -1517,7 +1509,6 @@ export class RoomManager {
       records.push({
         userId: seat.userId,
         mode,
-        ruleset: room.ruleset,
         classId: room.state?.players[i].classId ?? seat.classId,
         won: winSeat === i,
         damageDealt: room.stats[i].damageDealt,
@@ -1549,7 +1540,7 @@ export class RoomManager {
       {
         id,
         mode: room.mode,
-        ruleset: state.ruleset,
+        ruleset: 'standard',
         seats: [seatFor(0), seatFor(1)],
         draft,
         firstRound: state.planning,
@@ -1603,7 +1594,7 @@ export class RoomManager {
     const state = room.state;
     if (!seat || !seat.conn || !state) return;
     const rankInfo = [room.seats[0]?.userId, room.seats[1]?.userId].map(userId =>
-      userId ? this.playerRank?.(userId, room.mode, room.ruleset) ?? null : null,
+      userId ? this.playerRank?.(userId, room.mode) ?? null : null,
     );
     const snapshot = toSnapshot(state, seatIndex, {
       seq: room.seq,

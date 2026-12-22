@@ -9,18 +9,11 @@ export type PlayerIndex = 0 | 1;
 /** Playable arena classes. The rules for each live in shared/classes.ts. */
 export type ClassId = 'warden' | 'assassin' | 'berserker' | 'arcanist' | 'oracle' | 'duelist';
 
-/** Rules version a match was created under. Classic is the original game, frozen. */
-export type RulesetId = 'classic' | 'experimental';
-
-export const RULESETS: readonly RulesetId[] = ['classic', 'experimental'];
-
-export function isRulesetId(value: unknown): value is RulesetId {
-  return typeof value === 'string' && (RULESETS as readonly string[]).includes(value);
-}
 export type CardType = 'attack' | 'skill' | 'power' | 'aside' | 'instant';
-export type GameMode = 'quicks' | 'duels' | 'drafts';
+/** Every match mode. `timed` and `ranked` play custom decks on a match clock. */
+export type GameMode = 'quicks' | 'duels' | 'drafts' | 'timed' | 'ranked';
 type GameStatus = 'playing' | 'over';
-export type MatchEndReason = 'hp' | 'surrender' | 'forfeit';
+export type MatchEndReason = 'hp' | 'surrender' | 'forfeit' | 'timeout';
 
 export interface CardInstance {
   uid: string;
@@ -162,9 +155,7 @@ export interface GameState {
   rngState: number;
   /** Game mode this match belongs to (affects deck rules only). */
   mode: GameMode;
-  /** Rules version pinned when the match was created; never changes mid-match. */
-  ruleset: RulesetId;
-  /** Seat that moves first this match. Classic always gives it to seat 0; experimental rolls it from the seed. */
+  /** Seat that moves first this match, rolled from the seed. */
   firstSeat: PlayerIndex;
   nextUid: number;
   /** Duel round: 1 on the first player's turn, increments when that player's turn comes around again. */
@@ -302,6 +293,8 @@ export interface PlayerView {
   weakRound: number;
   /** Bonus damage queued for this player's next attack this turn (Focus). */
   nextAttackBonus: number;
+  /** Bonus Vulnerable applied by this player's next attack this turn (own seat only). */
+  nextAttackVuln: number;
   /** Persistent powers active for this seat. */
   bloodPact: number;
   bulwark: number;
@@ -353,8 +346,6 @@ export interface GameSnapshot {
   you: PlayerIndex;
   /** Game mode of this match. */
   mode: GameMode;
-  /** Rules version pinned when the match was created. */
-  ruleset: RulesetId;
   /** Seat that moved first this match. */
   firstSeat: PlayerIndex;
   turn: number;

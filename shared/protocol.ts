@@ -38,6 +38,8 @@ export interface QueueCounts {
   quicks: number;
   duels: number;
   drafts: number;
+  timed: number;
+  ranked: number;
 }
 
 /** Public live draft view for the viewer: the current offer plus their picks so far. */

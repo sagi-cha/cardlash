@@ -1,7 +1,7 @@
-import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext } from './cards';
+import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, asideCardIdForKind, type CardContext } from './cards';
 import { CLASSES, canAffordByOverspend, classDiscount, type ClassDef } from './classes';
-import { ARENA_COLLAPSE_ROUND, buildQuickDeck, EXPERIMENTAL_HP_OFFSET, MODE_INFO } from './modes';
-import { buildExperimentalDuelDeck, buildExperimentalQuickDeck } from './pools';
+import { ARENA_COLLAPSE_ROUND, MODE_INFO } from './modes';
+import { buildDuelDeck, buildQuickDeck } from './pools';
 import {
   MAX_CHAIN_DEPTH,
   MAX_LISTENER_TRIGGERS_PER_TURN,
@@ -34,7 +34,6 @@ import type {
   PlayerIndex,
   PlayerState,
   RuleErrorCode,
-  RulesetId,
   Ward,
 } from './types';
 
@@ -177,20 +176,15 @@ export interface CreateMatchConfig {
   seed: number;
   names: readonly [string, string];
   firstRound?: boolean;
-  /** Defaults to 'duels' (the full 83-card CLASSIC_STARTER_DECK). */
+  /** Defaults to 'duels' (the full standard pool deck). */
   mode?: GameMode;
-  /** Shared deck used by both seats (Quick play passes the balanced 32-card deck here). */
-  deck?: readonly CardId[];
   /** Per-seat classes; omit for a classless baseline match. */
   classes?: readonly [ClassId | null, ClassId | null];
-  /** Rules version to pin. Defaults to classic. */
-  ruleset?: RulesetId;
 }
 
-/** Mode HP (with the experimental offset) plus the seat's class modifier, never below 1. */
-function maxHpFor(mode: GameMode, classId: ClassId | null, ruleset: RulesetId): number {
-  const base = MODE_INFO[mode].maxHp + (ruleset === 'experimental' ? EXPERIMENTAL_HP_OFFSET : 0);
-  return Math.max(1, base + (classId ? CLASSES[classId].hpMod : 0));
+/** Mode HP plus the seat's class modifier, never below 1. */
+function maxHpFor(mode: GameMode, classId: ClassId | null): number {
+  return Math.max(1, MODE_INFO[mode].maxHp + (classId ? CLASSES[classId].hpMod : 0));
 }
 
 function seatClasses(classes?: readonly [ClassId | null, ClassId | null]): [ClassId | null, ClassId | null] {
@@ -198,12 +192,10 @@ function seatClasses(classes?: readonly [ClassId | null, ClassId | null]): [Clas
 }
 
 /**
- * Who moves first. Classic always gives it to seat 0 (frozen rules). The
- * experimental ruleset rolls it from the seed, so neither player is favoured
- * by seat and the long-run first-seat advantage is split 50/50.
+ * Who moves first, rolled from the seed so neither player is favoured by seat
+ * and the long-run first-seat advantage is split 50/50.
  */
-function firstSeatFor(seed: number, ruleset: RulesetId): PlayerIndex {
-  if (ruleset === 'classic') return 0;
+function firstSeatFor(seed: number): PlayerIndex {
   return nextRandom((seed ^ 0x9e3779b9) >>> 0).value < 0.5 ? 0 : 1;
 }
 
@@ -219,7 +211,6 @@ function applyClassSetup(state: GameState, events: GameEvent[]): void {
 function initMatch(
   mode: GameMode,
   seed: number,
-  ruleset: RulesetId,
   names: readonly [string, string],
   classes: [ClassId | null, ClassId | null],
   planning: boolean,
@@ -229,8 +220,7 @@ function initMatch(
     seed,
     rngState: seed,
     mode,
-    ruleset,
-    firstSeat: firstSeatFor(seed, ruleset),
+    firstSeat: firstSeatFor(seed),
     nextUid: 1,
     turn: 1,
     active: 0,
@@ -240,8 +230,8 @@ function initMatch(
     winner: null,
     reason: null,
     players: [
-      newPlayer(names[0], classes[0], maxHpFor(mode, classes[0], ruleset)),
-      newPlayer(names[1], classes[1], maxHpFor(mode, classes[1], ruleset)),
+      newPlayer(names[0], classes[0], maxHpFor(mode, classes[0])),
+      newPlayer(names[1], classes[1], maxHpFor(mode, classes[1])),
     ],
     log: [{ kind: 'system', code: 'start' }],
     procCounts: {},
@@ -260,23 +250,16 @@ function initMatch(
 /**
  * Create a fresh match. Both players draw their opening hand (6 cards, 7 for the Duelist);
  * the first seat takes the first turn. Pure: the same config always produces the same state.
- * In `quicks`, a balanced random 32-card deck is generated from the seed unless one is passed.
+ * In `quicks`, a balanced random 32-card deck is generated from the seed.
  * In `drafts`, pass the deck each player drafted via `createDraftMatch`.
  */
 export function createMatch(config: CreateMatchConfig): GameState {
   const seed = config.seed >>> 0;
   const mode: GameMode = config.mode ?? 'duels';
   const classes = seatClasses(config.classes);
-  const ruleset: RulesetId = config.ruleset ?? 'classic';
-  const classicQuick = mode === 'quicks' && ruleset === 'classic' ? (config.deck ?? buildQuickDeck(seed)) : undefined;
-  const seatDeck = (seat: PlayerIndex): readonly CardId[] => {
-    if (config.deck) return config.deck;
-    if (mode === 'quicks') {
-      return ruleset === 'experimental' ? buildExperimentalQuickDeck(seed, classes[seat]) : classicQuick!;
-    }
-    return ruleset === 'experimental' ? buildExperimentalDuelDeck(seed, classes[seat]) : CLASSIC_STARTER_DECK;
-  };
-  return initMatch(mode, seed, ruleset, config.names, classes, config.firstRound ?? false, seatDeck);
+  const seatDeck = (seat: PlayerIndex): readonly CardId[] =>
+    mode === 'quicks' ? buildQuickDeck(seed, classes[seat]) : buildDuelDeck(seed, classes[seat]);
+  return initMatch(mode, seed, config.names, classes, config.firstRound ?? false, seatDeck);
 }
 
 export interface DraftMatchConfig {
@@ -287,8 +270,6 @@ export interface DraftMatchConfig {
   firstRound?: boolean;
   /** Per-seat classes; omit for a classless baseline match. */
   classes?: readonly [ClassId | null, ClassId | null];
-  /** Rules version to pin. Defaults to classic. */
-  ruleset?: RulesetId;
 }
 
 /** Create a Drafts match from each seat's drafted deck. */
@@ -297,7 +278,6 @@ export function createDraftMatch(config: DraftMatchConfig): GameState {
   return initMatch(
     'drafts',
     seed,
-    config.ruleset ?? 'classic',
     config.names,
     seatClasses(config.classes),
     config.firstRound ?? false,
@@ -687,7 +667,7 @@ function fireListeners(
   events: GameEvent[],
   cardType?: CardType,
 ): void {
-  if (state.ruleset !== 'experimental' || state.status !== 'playing') return;
+  if (state.status !== 'playing') return;
   const p = state.players[owner];
   const instances = [
     ...p.listeners.map(l => ({ uid: l.uid, cardId: l.cardId })),
@@ -890,7 +870,7 @@ function triggerReactions(
   events: GameEvent[],
   ownAsides: ReadonlySet<string> = new Set(),
 ): void {
-  if (state.ruleset !== 'experimental' || state.status !== 'playing') return;
+  if (state.status !== 'playing') return;
   const tags = CARDS[cardId].tags ?? [];
   if (tags.length === 0) return;
   const target = otherPlayer(side);
@@ -950,9 +930,9 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   if (player === state.firstSeat) state.turn += 1;
   state.active = player;
   events.push({ type: 'turnStart', player, turn: state.turn });
-  // Arena Collapse (experimental): after round 15 the arena bites both seats
-  // harder every round, so a defensive stalemate cannot run forever.
-  if (state.ruleset === 'experimental' && player === state.firstSeat && state.turn > ARENA_COLLAPSE_ROUND) {
+  // Arena Collapse: after round 15 the arena bites both seats harder every
+  // round, so a defensive stalemate cannot run forever.
+  if (player === state.firstSeat && state.turn > ARENA_COLLAPSE_ROUND) {
     const damage = 2 * (state.turn - ARENA_COLLAPSE_ROUND);
     for (const seat of [0, 1] as const) {
       const victim = state.players[seat];

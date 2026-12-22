@@ -1272,11 +1272,7 @@ export function Match({
                       ? { hpAfter: shownForecast.selfHpAfter, ...shownForecast.selfStatus }
                       : null
                 }
-                procBudget={
-                  snapshot.ruleset === 'experimental'
-                    ? { used: snapshot.listenerTriggers, cap: snapshot.listenerTriggerCap }
-                    : null
-                }
+                procBudget={{ used: snapshot.listenerTriggers, cap: snapshot.listenerTriggerCap }}
                 register={{
                   hud: setRef<'selfHud'>('selfHud'),
                   hpTrack: setRef<'selfHpTrack'>('selfHpTrack'),

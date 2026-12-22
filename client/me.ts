@@ -1,4 +1,4 @@
-import type { ClassId, GameMode, RulesetId } from '../shared/types';
+import type { ClassId, GameMode } from '../shared/types';
 
 export interface SessionUser {
   id: string;
@@ -26,7 +26,6 @@ export interface MeResponse {
   user: SessionUser;
   stats: PlayerStats;
   modeStats: Record<GameMode, PlayerStats>;
-  rulesetStats: Record<RulesetId, PlayerStats>;
   classStats: ClassStats[];
   avatarUrl: string | null;
   isAdmin: boolean;

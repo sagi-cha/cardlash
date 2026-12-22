@@ -1,13 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import type { RulesetId } from '../shared/types';
 import { listUserBugReports, type BugReportView } from './reports';
 import {
   getActiveClass,
   getAvatar,
   getUserClassStats,
   getUserModeStats,
-  getUserRulesetStats,
   getUserStats,
   type ClassStats,
   type ModeStats,
@@ -59,7 +57,6 @@ export interface AccountExport {
     updatedAt: string;
   };
   stats: PlayerStats;
-  rulesetStats: Record<RulesetId, PlayerStats>;
   classStats: ClassStats[];
   activeClass: string | null;
   seatHistory: { pairings: number; opened: number };
@@ -134,7 +131,6 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     },
     stats: getUserStats(db, userId),
     modeStats: getUserModeStats(db, userId).modes,
-    rulesetStats: getUserRulesetStats(db, userId),
     classStats: getUserClassStats(db, userId),
     activeClass: getActiveClass(db, userId),
     seatHistory,

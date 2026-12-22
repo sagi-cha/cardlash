@@ -7,7 +7,7 @@ export const CARD_ID_LIST = [
   'strike', 'sunder', 'defend', 'sharpen', 'venom', 'regrowth',
   'cleave', 'executioner', 'flurry', 'lunge', 'bloodletting', 'venomstrike', 'doomstrike', 'sabotage', 'ruin',
   'bulwark', 'barricade', 'tonic', 'hearthfire', 'pilfer', 'mirrorward', 'rally', 'sap',
-  'juggernaut', 'whetstone', 'frenzy',
+  'whetstone',
   'embercurse', 'thornbond', 'warbanner', 'echo',
   'ricochet', 'hamstring', 'opportunist', 'finisher', 'shieldbash', 'barrage',
   'lifedrinker', 'gambit', 'plaguedart', 'wreckingball', 'riposte', 'hemorrhage',
@@ -29,7 +29,7 @@ export const CARD_ID_LIST = [
   'ignite', 'frostvial', 'hexmark', 'bloodmark', 'ironmark',
   'bloodlust', 'guardianangel', 'vengeance', 'study', 'battlerhythm', 'arcanecho',
   'readtheroom', 'hexsnap', 'smokestep', 'arcanespark', 'invigorate', 'cleansepulse', 'battlefocus',
-  'dash', 'venomsnap', 'frostsnap', 'embersnap', 'frostward', 'soulspark', 'duelistsgambit', 'channel',
+  'dash', 'frostsnap', 'embersnap', 'frostward', 'soulspark', 'duelistsgambit', 'channel',
   // Class cards
   'shieldline', 'ironretort', 'stoneborn', 'wardensresolve', 'wardensoath', 'crushingwall', 'reprieve', 'unyielding',
   'cutthroat', 'exsanguinate', 'thousandcuts', 'shadowstep', 'markedfordeath', 'assassinspoise', 'deathmark', 'lethaltempo',

@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { CARDS, DECK_SIZE, CLASSIC_STARTER_DECK } from '../shared/cards';
+import { CARDS } from '../shared/cards';
 import { CLASS_CARDS } from '../shared/classes';
 import { applyAction, createDraftMatch, createMatch } from '../shared/engine';
 import {
-  EXPERIMENTAL_EXCLUDED,
-  EXPERIMENTAL_POOL,
-  buildExperimentalDuelDeck,
-  buildExperimentalQuickDeck,
+  POOL_EXCLUDED,
+  STANDARD_POOL,
+  buildDuelDeck,
+  buildQuickDeck,
   classCardsFor,
 } from '../shared/pools';
 import {
+  DRAFT_CLASS_PICKS,
+  DRAFT_CLASS_ROUND,
   DRAFT_DECK_SIZE,
   DRAFT_OFFER_SIZE,
   DRAFT_PICKS_PER_ROUND,
@@ -18,21 +20,19 @@ import {
   GAME_MODES,
   MODE_INFO,
   QUICK_DECK_SIZE,
-  buildQuickDeck,
-  dealDraftOffer,
   quickTypeQuotas,
 } from '../shared/modes';
 import { toSnapshot } from '../shared/view';
-import type { CardType, GameMode } from '../shared/types';
+import type { CardId, CardType, GameMode } from '../shared/types';
 
-function typeCounts(deck: readonly string[]): Record<CardType, number> {
+function typeCounts(deck: readonly CardId[]): Record<CardType, number> {
   const counts: Record<CardType, number> = { attack: 0, skill: 0, power: 0, aside: 0, instant: 0 };
-  for (const id of deck) counts[CARDS[id as keyof typeof CARDS].type] += 1;
+  for (const id of deck) counts[CARDS[id].type] += 1;
   return counts;
 }
 
 describe('game modes', () => {
-  it('defines three modes with names, short descriptions and timers', () => {
+  it('defines the lobby modes with names, short descriptions and timers', () => {
     expect(GAME_MODES).toEqual(['quicks', 'duels', 'drafts']);
     expect(MODE_INFO.quicks.name).toBe('Quick play');
     expect(MODE_INFO.duels.name).toBe('Duels');
@@ -44,6 +44,9 @@ describe('game modes', () => {
     }
     expect(MODE_INFO.quicks.turnTimeMs).toBe(90_000);
     expect(MODE_INFO.duels.turnTimeMs).toBe(120_000);
+    // Clocked modes are configured but not exposed in the lobby yet.
+    expect(MODE_INFO.timed.name).toBe('Timed');
+    expect(MODE_INFO.ranked.name).toBe('Ranked');
   });
 
   it('gives quick-play an attack-heavy 32-card mix', () => {
@@ -59,78 +62,49 @@ describe('game modes', () => {
     }
   });
 
-  it('builds an attack-heavy random 32-card quick deck from the full deck copies', () => {
+  it('builds an attack-heavy random 32-card quick deck from the standard pool', () => {
     const quotas = quickTypeQuotas();
     const seen = new Set<string>();
     for (const seed of [1, 2, 3, 42, 999, 123456]) {
-      const deck = buildQuickDeck(seed);
+      const deck = buildQuickDeck(seed, null);
       seen.add(deck.join(','));
       expect(deck).toHaveLength(QUICK_DECK_SIZE);
       expect(typeCounts(deck)).toEqual(quotas);
-      // No card may appear more often than it does in the full deck.
-      for (const id of new Set(deck)) {
-        const inQuick = deck.filter(c => c === id).length;
-        const inFull = CLASSIC_STARTER_DECK.filter(c => c === id).length;
-        expect(inQuick).toBeLessThanOrEqual(inFull);
-      }
+      for (const id of deck) expect(STANDARD_POOL).toContain(id);
     }
     expect(seen.size).toBeGreaterThan(1);
     // Deterministic for the same seed.
-    expect(buildQuickDeck(42)).toEqual(buildQuickDeck(42));
+    expect(buildQuickDeck(42, null)).toEqual(buildQuickDeck(42, null));
   });
 
-  it('deals draft offers of 9 unique cards and avoids repeating a previous offer', () => {
-    const offer = dealDraftOffer([], 7);
-    expect(offer).toHaveLength(DRAFT_OFFER_SIZE);
-    expect(new Set(offer).size).toBe(DRAFT_OFFER_SIZE);
-    const previous = 7;
-    const next = dealDraftOffer([previous], 8);
-    expect(next).toHaveLength(DRAFT_OFFER_SIZE);
-    expect([...next].sort()).not.toEqual([...dealDraftOffer([], previous)].sort());
-    expect([...dealDraftOffer([previous], 8)].sort()).toEqual([...next].sort());
+  it('uses the standard draft: 10 rounds of 15 offers, 3 picks, then a class round', () => {
+    expect(DRAFT_ROUNDS).toBe(10);
+    expect(DRAFT_OFFER_SIZE).toBe(15);
+    expect(DRAFT_PICKS_PER_ROUND).toBe(3);
+    expect(DRAFT_CLASS_PICKS).toBe(4);
+    expect(DRAFT_CLASS_ROUND).toBe(11);
+    expect(DRAFT_DECK_SIZE).toBe(34);
   });
 
-  it('never offers a card more often than it appears in the full deck', () => {
-    const seeds = Array.from({ length: DRAFT_ROUNDS }, (_, i) => 1000 + i);
-    const offered = new Map<string, number>();
-    for (let round = 0; round < DRAFT_ROUNDS; round++) {
-      const offer = dealDraftOffer(seeds.slice(0, round), seeds[round]!);
-      expect(offer).toHaveLength(DRAFT_OFFER_SIZE);
-      expect(new Set(offer).size).toBe(DRAFT_OFFER_SIZE);
-      for (const id of offer) offered.set(id, (offered.get(id) ?? 0) + 1);
-    }
-    const deckCounts = new Map<string, number>();
-    for (const id of CLASSIC_STARTER_DECK) deckCounts.set(id, (deckCounts.get(id) ?? 0) + 1);
-    for (const [id, count] of offered) {
-      expect(count).toBeLessThanOrEqual(deckCounts.get(id) ?? 0);
-    }
-  });
-
-  it('creates a 32-card draft match from the drafted decks', () => {
-    const deck: string[] = [];
-    for (let round = 0; round < DRAFT_ROUNDS; round++) {
-      deck.push(...dealDraftOffer([], 100 + round).slice(0, DRAFT_PICKS_PER_ROUND));
-    }
+  it('creates a 34-card draft match from the drafted decks', () => {
+    const deck = STANDARD_POOL.slice(0, DRAFT_DECK_SIZE);
     expect(deck).toHaveLength(DRAFT_DECK_SIZE);
-    expect(DRAFT_DECK_SIZE).toBe(32);
-    expect(DRAFT_PICKS_PER_ROUND).toBe(4);
-    expect(DRAFT_ROUNDS).toBe(8);
     const state = createDraftMatch({
       seed: 5,
       names: ['A', 'B'],
-      decks: [deck as never, [...deck].reverse() as never],
+      decks: [deck, [...deck].reverse()],
       firstRound: true,
     });
     expect(state.mode).toBe('drafts');
     expect(state.planning).toBe(true);
     const totalPerSeat = state.players.map(p => p.hand.length + p.draw.length + p.discard.length);
-    expect(totalPerSeat).toEqual([32, 32]);
+    expect(totalPerSeat).toEqual([DRAFT_DECK_SIZE, DRAFT_DECK_SIZE]);
   });
 
-  it('defaults createMatch to Duels with the 83-card starter deck and labels mode in snapshots', () => {
+  it('defaults createMatch to Duels with the standard pool deck and labels mode in snapshots', () => {
     const duel = createMatch({ seed: 11, names: ['A', 'B'] });
     expect(duel.mode).toBe('duels');
-    expect(duel.players[0].hand.length + duel.players[0].draw.length).toBe(DECK_SIZE);
+    expect(duel.players[0].hand.length + duel.players[0].draw.length).toBe(buildDuelDeck(11, null).length);
     expect(toSnapshot(duel, 0, { seq: 1, deadline: null, serverNow: 0, turnTimeMs: 120_000 }).mode).toBe('duels');
 
     const quick = createMatch({ seed: 11, names: ['A', 'B'], mode: 'quicks' });
@@ -157,15 +131,15 @@ describe('game modes', () => {
   });
 });
 
-describe('experimental pool', () => {
+describe('standard pool', () => {
   it('is exactly 150 unique global cards, without class cards or excluded variants', () => {
-    expect(EXPERIMENTAL_POOL).toHaveLength(150);
-    expect(new Set(EXPERIMENTAL_POOL).size).toBe(150);
+    expect(STANDARD_POOL).toHaveLength(150);
+    expect(new Set(STANDARD_POOL).size).toBe(150);
     const classCards = new Set(Object.values(CLASS_CARDS).flat());
-    for (const id of EXPERIMENTAL_POOL) {
+    for (const id of STANDARD_POOL) {
       expect(CARDS[id]).toBeDefined();
       expect(classCards.has(id)).toBe(false);
-      expect(EXPERIMENTAL_EXCLUDED).not.toContain(id);
+      expect(POOL_EXCLUDED).not.toContain(id);
     }
   });
 
@@ -178,40 +152,29 @@ describe('experimental pool', () => {
     expect(classCardsFor('assassin', 42)).not.toEqual(warden);
   });
 
-  it('builds a 32-card experimental quick deck with the class cards and the mode quotas', () => {
+  it('builds a 32-card quick deck with the class cards and the mode quotas', () => {
     const quotas = quickTypeQuotas();
     for (const seed of [1, 42, 999]) {
-      const deck = buildExperimentalQuickDeck(seed, 'warden');
+      const deck = buildQuickDeck(seed, 'warden');
       expect(deck).toHaveLength(QUICK_DECK_SIZE);
       expect(typeCounts(deck)).toEqual(quotas);
       for (const id of classCardsFor('warden', seed)) expect(deck).toContain(id);
     }
-    expect(buildExperimentalQuickDeck(42, 'warden')).toEqual(buildExperimentalQuickDeck(42, 'warden'));
+    expect(buildQuickDeck(42, 'warden')).toEqual(buildQuickDeck(42, 'warden'));
   });
 
   it('builds a Duels deck from the whole pool plus the class cards', () => {
-    const deck = buildExperimentalDuelDeck(42, 'assassin');
-    for (const id of EXPERIMENTAL_POOL) expect(deck).toContain(id);
+    const deck = buildDuelDeck(42, 'assassin');
+    for (const id of STANDARD_POOL) expect(deck).toContain(id);
     for (const id of classCardsFor('assassin', 42)) expect(deck).toContain(id);
-    expect(buildExperimentalDuelDeck(42, 'assassin')).toEqual(buildExperimentalDuelDeck(42, 'assassin'));
+    expect(buildDuelDeck(42, 'assassin')).toEqual(buildDuelDeck(42, 'assassin'));
   });
 
-  it('wires the experimental ruleset into createMatch while classic stays frozen', () => {
-    const experimental = createMatch({
-      seed: 9,
-      names: ['A', 'B'],
-      ruleset: 'experimental',
-      classes: ['warden', 'assassin'],
-    });
-    expect(experimental.ruleset).toBe('experimental');
-    const all = [...experimental.players[0].hand, ...experimental.players[0].draw].map(c => c.cardId);
+  it('wires the standard pool into createMatch', () => {
+    const state = createMatch({ seed: 9, names: ['A', 'B'], classes: ['warden', 'assassin'] });
+    const all = [...state.players[0].hand, ...state.players[0].draw].map(c => c.cardId);
     for (const id of classCardsFor('warden', 9)) expect(all).toContain(id);
-
-    const classic = createMatch({ seed: 9, names: ['A', 'B'] });
-    expect(classic.ruleset).toBe('classic');
-    expect(classic.players[0].hand.length + classic.players[0].draw.length).toBe(DECK_SIZE);
-    const classicAll = [...classic.players[0].hand, ...classic.players[0].draw].map(c => c.cardId);
-    for (const id of classicAll) expect(CLASSIC_STARTER_DECK).toContain(id);
+    for (const id of STANDARD_POOL) expect(all).toContain(id);
   });
 });
 
