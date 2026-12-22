@@ -1,4 +1,4 @@
-import type { CardType, PlayerIndex } from './types';
+import type { CardType, DamageResult, PlayerIndex } from './types';
 
 /**
  * Labels carried by cards and marks. Tags are descriptors only: they never
@@ -26,12 +26,26 @@ export type ProcEventKind =
   | 'turnStarted';
 
 /**
+ * Effects shared by card resolution and proc effects. Implemented once by the
+ * engine so the two contexts cannot drift apart.
+ */
+export interface EffectContext {
+  readonly self: PlayerIndex;
+  readonly target: PlayerIndex;
+  applyVulnerable(amount: number): void;
+  applyWeak(amount: number): void;
+  applyBleed(amount: number): void;
+  gainStrength(amount: number): void;
+  healSelf(amount: number): number;
+  loseHpSelf(amount: number): DamageResult;
+  gainEnergy(amount: number): void;
+}
+
+/**
  * The small effect surface shared by listener cards and tag reactions.
  * Implemented by the engine; effects never touch state directly.
  */
-export interface ProcContext {
-  readonly self: PlayerIndex;
-  readonly target: PlayerIndex;
+export interface ProcContext extends EffectContext {
   /** Magnitude of the triggering event or of the consumed mark. */
   readonly amount: number;
   /** Type of the card that triggered a cardPlayed listener. */
@@ -39,16 +53,9 @@ export interface ProcContext {
   readonly selfHp: number;
   readonly selfMaxHp: number;
   dealDamage(amount: number, opts?: { doubleVsWards?: boolean }): void;
-  healSelf(amount: number): number;
   leaveWard(amount: number): void;
-  applyBleed(amount: number): void;
-  applyWeak(amount: number): void;
-  applyVulnerable(amount: number): void;
-  gainStrength(amount: number): void;
   drawCards(amount: number): number;
-  gainEnergy(amount: number): void;
   reinforceOldestWard(amount: number): number;
-  loseHpSelf(amount: number): void;
 }
 
 /** Longest chain of reactions one card may start (A -> B -> C is depth 2). */

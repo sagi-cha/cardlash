@@ -1,4 +1,4 @@
-import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
+import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext } from './cards';
 import { CLASSES, canAffordByOverspend, classDiscount, type ClassDef } from './classes';
 import { ARENA_COLLAPSE_ROUND, buildQuickDeck, EXPERIMENTAL_HP_OFFSET, MODE_INFO } from './modes';
 import { buildExperimentalDuelDeck, buildExperimentalQuickDeck } from './pools';
@@ -9,6 +9,7 @@ import {
   MAX_TRIGGERS_PER_LISTENER,
   REACTIONS,
   type CardTag,
+  type EffectContext,
   type ProcContext,
   type ProcEventKind,
   type ReactionDef,
@@ -23,6 +24,7 @@ import type {
   CardInstance,
   CardType,
   ClassId,
+  DamageResult,
   GameAction,
   GameEvent,
   GameMode,
@@ -706,6 +708,87 @@ function fireListeners(
   }
 }
 
+interface CoreEffectOptions {
+  /** Card resolution reports its totals here; procs pass none. */
+  outcome?: CardOutcome;
+  /** Listener effects pass 1 so their effects never re-trigger listeners. */
+  listenerDepth: number;
+  /** Queued card resolution banks energy for the next turn. */
+  deferEnergy: boolean;
+}
+
+/** Effects shared by card resolution and procs, implemented once. */
+function coreEffects(
+  state: GameState,
+  side: PlayerIndex,
+  target: PlayerIndex,
+  events: GameEvent[],
+  opts: CoreEffectOptions,
+): EffectContext {
+  const { outcome, listenerDepth, deferEnergy } = opts;
+  return {
+    self: side,
+    target,
+    applyVulnerable(stacks) {
+      const t = state.players[target];
+      t.vuln += stacks;
+      t.vulnRound = state.turn;
+      if (outcome) outcome.vulnAmount = stacks;
+      events.push({
+        type: 'vulnApplied',
+        source: side,
+        target,
+        amount: stacks,
+        vulnAfter: t.vuln,
+        absorbed: outcome?.damage ? outcome.damage.absorbed : 0,
+      });
+    },
+    applyWeak(stacks) {
+      const t = state.players[target];
+      t.weak += stacks;
+      t.weakRound = state.turn;
+      if (outcome) outcome.weakAmount = stacks;
+      events.push({ type: 'weakApplied', source: side, target, amount: stacks, weakAfter: t.weak });
+    },
+    applyBleed(stacks) {
+      applyBleed(state, side, target, stacks, events);
+    },
+    gainStrength(stacks) {
+      const p = state.players[side];
+      p.strength += stacks;
+      p.strengthRound = state.turn;
+      if (outcome) outcome.strengthAmount = stacks;
+      events.push({ type: 'strengthGained', player: side, amount: stacks, strengthAfter: p.strength });
+    },
+    healSelf(amount) {
+      const p = state.players[side];
+      const healed = Math.min(amount, p.maxHp - p.hp);
+      p.hp += healed;
+      if (outcome) outcome.healed += healed;
+      events.push({ type: 'healed', player: side, amount: healed, hpAfter: p.hp });
+      if (healed > 0 && listenerDepth === 0) fireListeners(state, 'hpHealed', side, healed, events);
+      return healed;
+    },
+    loseHpSelf(amount) {
+      const p = state.players[side];
+      const loss = Math.min(amount, p.hp);
+      p.hp -= loss;
+      const lethal = p.hp <= 0;
+      events.push({ type: 'selfDamaged', player: side, amount: loss, hpAfter: p.hp, lethal });
+      return { amount: loss, absorbed: 0, hpLoss: loss, lethal };
+    },
+    gainEnergy(amount) {
+      const p = state.players[side];
+      if (deferEnergy) {
+        p.bonusEnergy += amount;
+      } else {
+        p.energy += amount;
+        events.push({ type: 'energyGained', player: side, amount, energyAfter: p.energy });
+      }
+    },
+  };
+}
+
 /** Effect surface handed to listener and reaction effects. */
 function makeProcContext(
   state: GameState,
@@ -717,8 +800,7 @@ function makeProcContext(
   cardType?: CardType,
 ): ProcContext {
   return {
-    self,
-    target,
+    ...coreEffects(state, self, target, events, { listenerDepth, deferEnergy: false }),
     amount,
     cardType,
     selfHp: state.players[self].hp,
@@ -726,55 +808,14 @@ function makeProcContext(
     dealDamage(dmg, opts) {
       dealDamage(state, self, target, dmg, events, { ...opts, listenerDepth });
     },
-    healSelf(heal) {
-      const p = state.players[self];
-      const healed = Math.min(heal, p.maxHp - p.hp);
-      if (healed > 0) {
-        p.hp += healed;
-        events.push({ type: 'healed', player: self, amount: healed, hpAfter: p.hp });
-      }
-      return healed;
-    },
     leaveWard(block) {
       addWard(state, self, 'defend', block, `c${state.nextUid++}`, events, undefined, true, listenerDepth);
-    },
-    applyBleed(stacks) {
-      applyBleed(state, self, target, stacks, events);
-    },
-    applyWeak(stacks) {
-      const t = state.players[target];
-      t.weak += stacks;
-      t.weakRound = state.turn;
-      events.push({ type: 'weakApplied', source: self, target, amount: stacks, weakAfter: t.weak });
-    },
-    applyVulnerable(stacks) {
-      const t = state.players[target];
-      t.vuln += stacks;
-      t.vulnRound = state.turn;
-      events.push({ type: 'vulnApplied', source: self, target, amount: stacks, vulnAfter: t.vuln, absorbed: 0 });
-    },
-    gainStrength(stacks) {
-      const p = state.players[self];
-      p.strength += stacks;
-      p.strengthRound = state.turn;
-      events.push({ type: 'strengthGained', player: self, amount: stacks, strengthAfter: p.strength });
     },
     drawCards(count) {
       return drawCards(state, self, count, events).length;
     },
-    gainEnergy(energy) {
-      const p = state.players[self];
-      p.energy += energy;
-      events.push({ type: 'energyGained', player: self, amount: energy, energyAfter: p.energy });
-    },
     reinforceOldestWard(block) {
       return reinforceWard(state, self, block, events);
-    },
-    loseHpSelf(loss) {
-      const p = state.players[self];
-      const amount = Math.min(loss, p.hp);
-      p.hp -= amount;
-      events.push({ type: 'selfDamaged', player: self, amount, hpAfter: p.hp, lethal: p.hp <= 0 });
     },
   };
 }
@@ -1122,6 +1163,24 @@ function placeAside(
   return aside;
 }
 
+/** Totals a resolved card reports back for the log and the effects panel. */
+interface CardOutcome {
+  damage: DamageResult | null;
+  vulnAmount: number;
+  weakAmount: number;
+  ward: Ward | null;
+  wardAmount: number;
+  strengthAmount: number;
+  healed: number;
+  drawn: number;
+  stolen: number;
+  shattered: number;
+  reinforced: number;
+  powerApplied: boolean;
+  aside: { amount: number; rounds: number; onTarget: boolean } | null;
+  playedCardStays: boolean;
+}
+
 function resolveCard(
   state: GameState,
   side: PlayerIndex,
@@ -1142,22 +1201,7 @@ function resolveCard(
   });
 
   const target = otherPlayer(side);
-  const outcome: {
-    damage: DamageResult | null;
-    vulnAmount: number;
-    weakAmount: number;
-    ward: Ward | null;
-    wardAmount: number;
-    strengthAmount: number;
-    healed: number;
-    drawn: number;
-    stolen: number;
-    shattered: number;
-    reinforced: number;
-    powerApplied: boolean;
-    aside: { amount: number; rounds: number; onTarget: boolean } | null;
-    playedCardStays: boolean;
-  } = {
+  const outcome: CardOutcome = {
     damage: null,
     vulnAmount: 0,
     weakAmount: 0,
@@ -1183,8 +1227,7 @@ function resolveCard(
   let wardCalls = 0;
 
   const ctx: CardContext = {
-    self: side,
-    target,
+    ...coreEffects(state, side, target, events, { outcome, listenerDepth: 0, deferEnergy }),
     get selfHp() { return state.players[side].hp; },
     get targetHp() { return state.players[target].hp; },
     get targetVuln() { return state.players[target].vuln; },
@@ -1257,33 +1300,6 @@ function resolveCard(
       outcome.wardAmount += ward.hp;
     },
 
-    applyVulnerable(amount: number): void {
-      const t = state.players[target];
-      t.vuln += amount;
-      t.vulnRound = state.turn;
-      outcome.vulnAmount = amount;
-      events.push({
-        type: 'vulnApplied',
-        source: side,
-        target,
-        amount,
-        vulnAfter: t.vuln,
-        absorbed: outcome.damage ? outcome.damage.absorbed : 0,
-      });
-    },
-
-    applyWeak(amount: number): void {
-      const t = state.players[target];
-      t.weak += amount;
-      t.weakRound = state.turn;
-      outcome.weakAmount = amount;
-      events.push({ type: 'weakApplied', source: side, target, amount, weakAfter: t.weak });
-    },
-
-    applyBleed(amount: number): void {
-      applyBleed(state, side, target, amount, events);
-    },
-
     applyVulnerableToSelf(amount: number): void {
       const s = state.players[side];
       s.vuln += amount;
@@ -1314,14 +1330,6 @@ function resolveCard(
       if (removed > 0) events.push({ type: 'weakRemoved', player: side, amount: removed });
     },
 
-    gainStrength(amount: number): void {
-      const s = state.players[side];
-      s.strength += amount;
-      s.strengthRound = state.turn;
-      outcome.strengthAmount = amount;
-      events.push({ type: 'strengthGained', player: side, amount, strengthAfter: s.strength });
-    },
-
     gainMaxHp(amount: number): void {
       const s = state.players[side];
       s.maxHp += amount;
@@ -1342,40 +1350,10 @@ function resolveCard(
       state.players[side].handSize += amount;
     },
 
-    healSelf(amount: number): number {
-      const s = state.players[side];
-      const healed = Math.min(amount, s.maxHp - s.hp);
-      s.hp += healed;
-      outcome.healed += healed;
-      events.push({ type: 'healed', player: side, amount: healed, hpAfter: s.hp });
-      if (healed > 0) fireListeners(state, 'hpHealed', side, healed, events);
-      return healed;
-    },
-
-    loseHpSelf(amount: number): DamageResult {
-      const s = state.players[side];
-      const loss = Math.min(amount, s.hp);
-      s.hp -= loss;
-      const lethal = s.hp <= 0;
-      events.push({ type: 'selfDamaged', player: side, amount: loss, hpAfter: s.hp, lethal });
-      return { amount: loss, absorbed: 0, hpLoss: loss, lethal };
-    },
-
     drawCards(amount: number): number {
       const drawn = drawCards(state, side, amount, events);
       outcome.drawn += drawn.length;
       return drawn.length;
-    },
-
-    gainEnergy(amount: number): void {
-      const s = state.players[side];
-      if (deferEnergy) {
-        // Queued cards resolve at end of turn; bank the energy for next turn's start.
-        s.bonusEnergy += amount;
-      } else {
-        s.energy += amount;
-        events.push({ type: 'energyGained', player: side, amount, energyAfter: s.energy });
-      }
     },
 
     empowerNextAttack(amount: number): void {

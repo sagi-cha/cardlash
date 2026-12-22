@@ -1,5 +1,5 @@
-import type { CardTag, ListenerDef } from './procs';
-import type { AsideKind, CardId, CardType } from './types';
+import type { CardTag, EffectContext, ListenerDef } from './procs';
+import type { AsideKind, CardId, CardType, DamageResult } from './types';
 
 export const MAX_HP = 100;
 export const MAX_ENERGY = 4;
@@ -11,15 +11,8 @@ export const MAX_NAME_LENGTH = 16;
 export const ROOM_CODE_LENGTH = 5;
 /** Experimental only: from this round on, the arena itself damages both seats each round. */
 
-export interface DamageResult {
-  amount: number;
-  absorbed: number;
-  hpLoss: number;
-  lethal: boolean;
-}
-
 /** What a card's effect function can do while it resolves. Implemented by the engine. */
-export interface CardContext {
+export interface CardContext extends EffectContext {
   readonly self: 0 | 1;
   readonly target: 0 | 1;
   readonly selfHp: number;
@@ -61,24 +54,17 @@ export interface CardContext {
   dealDamage(amount: number, opts?: { doubleVsWards?: boolean }): DamageResult;
   /** Leave a ward on your table; Bulwark Doctrine adds its bonus. */
   leaveWard(amount: number, opts?: { spike?: number }): void;
-  applyVulnerable(amount: number): void;
-  applyWeak(amount: number): void;
-  applyBleed(amount: number): void;
   applyVulnerableToSelf(amount: number): void;
   applyWeakToSelf(amount: number): void;
   removeVulnerable(): void;
   removeWeak(): void;
-  gainStrength(amount: number): void;
   /** Permanently raise this player's max HP and heal the same amount. */
   gainMaxHp(amount: number): void;
   /** Permanently raise this player's max Energy. */
   gainMaxEnergy(amount: number): void;
   /** Permanently raise the number of cards this player's hand tops up to. */
   gainHandSize(amount: number): void;
-  healSelf(amount: number): number;
-  loseHpSelf(amount: number): DamageResult;
   drawCards(amount: number): number;
-  gainEnergy(amount: number): void;
   /** Bonus damage for the next attack card this turn. */
   empowerNextAttack(amount: number): void;
   /** Vulnerable applied by the next attack card this turn. */

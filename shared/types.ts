@@ -27,6 +27,14 @@ export interface CardInstance {
   cardId: CardId;
 }
 
+/** Result of applying damage or HP loss. */
+export interface DamageResult {
+  amount: number;
+  absorbed: number;
+  hpLoss: number;
+  lethal: boolean;
+}
+
 /**
  * A defense card living on the table. Its uid is the uid of the card instance it
  * came from, so it can be returned to its owner's discard pile when it leaves play.
