@@ -813,7 +813,7 @@ describe('personalized views and redaction', () => {
     const forFoe = redactEventsFor(queuedEv, 1)[0];
     const forOwner = redactEventsFor(queuedEv, 0)[0];
     expect(forFoe).toMatchObject({ type: 'cardQueued', hidden: true });
-    expect(forFoe?.type === 'cardQueued' && forFoe.card).toEqual({ uid: venom.uid, cardId: 'strike' });
+    expect(forFoe?.type === 'cardQueued' && forFoe.card).toEqual({ uid: venom.uid });
     expect(forOwner).toEqual(queuedEv[0]);
   });
 

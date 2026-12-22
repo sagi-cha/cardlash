@@ -45,6 +45,14 @@ const SEAT_INDEXES: readonly PlayerIndex[] = [0, 1];
 const WS_RATE_CAPACITY = 100;
 const WS_RATE_REFILL_PER_MS = 20 / 1000;
 const MAX_FAILED_JOINS = 10;
+/** Ping interval for dead-connection detection (half-open sockets never fire 'close'). */
+const HEARTBEAT_MS = 30_000;
+/** Parser bounds: one 16 kB frame is not a validation strategy. */
+const MAX_NAME_INPUT = 200;
+const MAX_CODE_INPUT = 32;
+const MAX_TOKEN_INPUT = 200;
+const MAX_CARD_UID_INPUT = 100;
+const MAX_CARD_LIST_INPUT = 64;
 
 interface Seat {
   token: string;
@@ -73,7 +81,6 @@ interface QueueEntry {
   conn: Conn;
   userId: string;
   name: string;
-  mode: GameMode;
 }
 
 function parseModeField(value: unknown): GameMode | undefined | null {
@@ -122,7 +129,6 @@ interface Room {
   pausedRemainingMs: number | null;
   /** Difficulty for a bot match, null for human-only rooms. */
   botDifficulty: BotDifficulty | null;
-  createdAt: number;
   /** Per-seat damage totals for the current match. */
   stats: [MatchStats, MatchStats];
   statsRecorded: boolean;
@@ -135,11 +141,12 @@ interface Room {
 /* ================= validation helpers ================= */
 
 export function cleanName(raw: string): string {
-  return raw
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_NAME_LENGTH);
+  const stripped = raw
+    .replace(/\p{C}/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  // Truncate by code point so surrogate pairs (emoji) are never split.
+  return Array.from(stripped).slice(0, MAX_NAME_LENGTH).join('').trim();
 }
 
 export function normalizeCode(raw: string): string {
@@ -148,6 +155,14 @@ export function normalizeCode(raw: string): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isBoundedString(value: unknown, max: number): value is string {
+  return typeof value === 'string' && value.length <= max;
+}
+
+function isBoundedStringList(value: unknown, maxItems: number, maxLength: number): value is string[] {
+  return Array.isArray(value) && value.length <= maxItems && value.every(item => isBoundedString(item, maxLength));
 }
 
 export function parseClientMessage(raw: string): ClientMessage | null {
@@ -160,23 +175,23 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   if (!isRecord(parsed) || typeof parsed.type !== 'string') return null;
   switch (parsed.type) {
     case 'createRoom':
-      return typeof parsed.name === 'string' ? { type: 'createRoom', name: parsed.name } : null;
+      return isBoundedString(parsed.name, MAX_NAME_INPUT) ? { type: 'createRoom', name: parsed.name } : null;
     case 'joinRoom': {
-      if (typeof parsed.code !== 'string' || typeof parsed.name !== 'string') return null;
+      if (!isBoundedString(parsed.code, MAX_CODE_INPUT) || !isBoundedString(parsed.name, MAX_NAME_INPUT)) return null;
       const msg: ClientMessage = { type: 'joinRoom', code: parsed.code, name: parsed.name };
-      if (typeof parsed.token === 'string' && parsed.token.length > 0) msg.token = parsed.token;
+      if (isBoundedString(parsed.token, MAX_TOKEN_INPUT) && parsed.token.length > 0) msg.token = parsed.token;
       return msg;
     }
     case 'placeCard':
-      return typeof parsed.cardUid === 'string' ? { type: 'placeCard', cardUid: parsed.cardUid } : null;
+      return isBoundedString(parsed.cardUid, MAX_CARD_UID_INPUT) ? { type: 'placeCard', cardUid: parsed.cardUid } : null;
     case 'unplaceCard':
-      return typeof parsed.cardUid === 'string' ? { type: 'unplaceCard', cardUid: parsed.cardUid } : null;
+      return isBoundedString(parsed.cardUid, MAX_CARD_UID_INPUT) ? { type: 'unplaceCard', cardUid: parsed.cardUid } : null;
     case 'moveQueued':
-      return typeof parsed.cardUid === 'string' && typeof parsed.toIndex === 'number' && Number.isInteger(parsed.toIndex)
+      return isBoundedString(parsed.cardUid, MAX_CARD_UID_INPUT) && typeof parsed.toIndex === 'number' && Number.isInteger(parsed.toIndex)
         ? { type: 'moveQueued', cardUid: parsed.cardUid, toIndex: parsed.toIndex }
         : null;
     case 'mulliganHand':
-      return Array.isArray(parsed.cardUids) && parsed.cardUids.every((uid): uid is string => typeof uid === 'string')
+      return isBoundedStringList(parsed.cardUids, MAX_CARD_LIST_INPUT, MAX_CARD_UID_INPUT)
         ? { type: 'mulliganHand', cardUids: parsed.cardUids }
         : null;
     case 'endTurn':
@@ -212,7 +227,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'resumeBot':
       return { type: 'resumeBot' };
     case 'draftPick':
-      return Array.isArray(parsed.cardIds) && parsed.cardIds.every((id): id is string => typeof id === 'string')
+      return isBoundedStringList(parsed.cardIds, MAX_CARD_LIST_INPUT, MAX_CARD_UID_INPUT)
         ? { type: 'draftPick', cardIds: parsed.cardIds }
         : null;
     default:
@@ -264,6 +279,40 @@ export class RoomManager {
     return this.turnTimeForMode[mode];
   }
 
+  /** A fresh room with every lifecycle field at its default. */
+  private emptyRoom(
+    code: string,
+    mode: GameMode,
+    status: RoomStatus,
+    seats: [Seat, Seat | null],
+    botDifficulty: BotDifficulty | null = null,
+  ): Room {
+    return {
+      code,
+      mode,
+      status,
+      seats,
+      rematch: [false, false],
+      state: null,
+      draft: null,
+      seq: 0,
+      turnTimer: null,
+      deadline: null,
+      cleanupTimer: null,
+      botTimer: null,
+      paused: false,
+      pausedRemainingMs: null,
+      botDifficulty,
+      stats: [
+        { damageDealt: 0, damageBlocked: 0 },
+        { damageDealt: 0, damageBlocked: 0 },
+      ],
+      statsRecorded: false,
+      analytics: null,
+      analyticsDraftId: null,
+    };
+  }
+
   /** Attach a freshly accepted WebSocket connection. */
   connect(ws: WebSocket, user?: { id: string; name: string } | null): void {
     const userName = user ? cleanName(user.name) || 'Player' : null;
@@ -279,8 +328,25 @@ export class RoomManager {
       failedJoins: 0,
     };
     this.conns.set(conn.id, conn);
+    let alive = true;
+    const heartbeat = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      if (!alive) {
+        ws.terminate();
+        return;
+      }
+      alive = false;
+      ws.ping();
+    }, HEARTBEAT_MS);
+    heartbeat.unref();
+    ws.on('pong', () => {
+      alive = true;
+    });
     ws.on('message', data => this.onRaw(conn, data));
-    ws.on('close', () => this.onClose(conn));
+    ws.on('close', () => {
+      clearInterval(heartbeat);
+      this.onClose(conn);
+    });
     ws.on('error', () => {
       // 'close' follows; nothing else to do.
     });
@@ -423,6 +489,10 @@ export class RoomManager {
       this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
       return;
     }
+    if (conn.userId && this.userInActiveRoom(conn.userId)) {
+      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a match.');
+      return;
+    }
     if (this.removeFromQueue(conn)) this.broadcastQueueState();
     const name = conn.userId ? conn.userName || 'Player' : cleanName(rawName);
     if (!name) {
@@ -439,31 +509,7 @@ export class RoomManager {
       disconnectTimer: null,
       graceDeadline: null,
     };
-    const room: Room = {
-      code,
-      mode: 'duels',
-      status: 'waiting',
-      seats: [seat0, null],
-      rematch: [false, false],
-      state: null,
-      draft: null,
-      seq: 0,
-      turnTimer: null,
-      deadline: null,
-      cleanupTimer: null,
-      botTimer: null,
-      paused: false,
-      pausedRemainingMs: null,
-      botDifficulty: null,
-      createdAt: Date.now(),
-      stats: [
-        { damageDealt: 0, damageBlocked: 0 },
-        { damageDealt: 0, damageBlocked: 0 },
-      ],
-      statsRecorded: false,
-      analytics: null,
-      analyticsDraftId: null,
-    };
+    const room = this.emptyRoom(code, 'duels', 'waiting', [seat0, null]);
     this.rooms.set(code, room);
     this.bindSeat(room, 0, conn);
     this.send(conn, { type: 'session', code, you: 0, token: seat0.token, name: seat0.name });
@@ -506,8 +552,18 @@ export class RoomManager {
           this.sendUpdate(room, seatIndex, [], true);
           this.broadcastPresence(room);
         }
+        // The bot may have been idle while this seat was in reconnect grace.
+        if (room.draft) this.scheduleDraftBot(room);
+        else this.maybeScheduleBot(room);
         return;
       }
+    }
+
+    // One account, one seat: never let a second tab take the other seat (or
+    // another room) while this account is already in one.
+    if (conn.userId && this.userInActiveRoom(conn.userId)) {
+      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a match.');
+      return;
     }
 
     // Otherwise join as the second seat of a room that is still waiting.
@@ -555,6 +611,11 @@ export class RoomManager {
       this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a match.');
       return;
     }
+    // Rejoining the same queue from the same connection keeps its position.
+    if (this.queues[mode].some(e => e.conn === conn)) {
+      this.send(conn, this.queueStateFor(mode, true, this.queues[mode].length));
+      return;
+    }
     // One queue entry per account: a newer connection (or a different mode) replaces an older entry.
     for (const m of GAME_MODES) {
       const existingIdx = this.queues[m].findIndex(e => e.userId === conn.userId);
@@ -564,7 +625,7 @@ export class RoomManager {
         this.send(existing.conn, this.queueStateFor(m, false, 0));
       }
     }
-    this.queues[mode].push({ conn, userId: conn.userId, name: conn.userName || 'Player', mode });
+    this.queues[mode].push({ conn, userId: conn.userId, name: conn.userName || 'Player' });
     this.tryMatchQueue(mode);
     this.broadcastQueueState();
   }
@@ -628,31 +689,7 @@ export class RoomManager {
     });
     const seat0 = makeSeat(a);
     const seat1 = makeSeat(b);
-    const room: Room = {
-      code,
-      mode,
-      status: 'playing',
-      seats: [seat0, seat1],
-      rematch: [false, false],
-      state: null,
-      draft: null,
-      seq: 0,
-      turnTimer: null,
-      deadline: null,
-      cleanupTimer: null,
-      botTimer: null,
-      paused: false,
-      pausedRemainingMs: null,
-      botDifficulty: null,
-      createdAt: Date.now(),
-      stats: [
-        { damageDealt: 0, damageBlocked: 0 },
-        { damageDealt: 0, damageBlocked: 0 },
-      ],
-      statsRecorded: false,
-      analytics: null,
-      analyticsDraftId: null,
-    };
+    const room = this.emptyRoom(code, mode, 'playing', [seat0, seat1]);
     this.rooms.set(code, room);
     this.bindSeat(room, 0, a.conn);
     this.bindSeat(room, 1, b.conn);
@@ -710,31 +747,7 @@ export class RoomManager {
       graceDeadline: null,
       isBot: true,
     };
-    const room: Room = {
-      code,
-      mode,
-      status: 'waiting',
-      seats: [humanSeat, botSeat],
-      rematch: [false, false],
-      state: null,
-      draft: null,
-      seq: 0,
-      turnTimer: null,
-      deadline: null,
-      cleanupTimer: null,
-      botTimer: null,
-      paused: false,
-      pausedRemainingMs: null,
-      botDifficulty: difficulty,
-      createdAt: Date.now(),
-      stats: [
-        { damageDealt: 0, damageBlocked: 0 },
-        { damageDealt: 0, damageBlocked: 0 },
-      ],
-      statsRecorded: false,
-      analytics: null,
-      analyticsDraftId: null,
-    };
+    const room = this.emptyRoom(code, mode, 'waiting', [humanSeat, botSeat], difficulty);
     this.rooms.set(code, room);
     this.bindSeat(room, 0, conn);
     this.send(conn, { type: 'session', code, you: 0, token: humanSeat.token, name: humanSeat.name });
@@ -750,12 +763,7 @@ export class RoomManager {
       return;
     }
     if (room.draft) {
-      // Drafts have no clock; pausing only stops the bot from picking.
-      const draft = room.draft;
-      if (draft.botTimer) {
-        clearTimeout(draft.botTimer);
-        draft.botTimer = null;
-      }
+      this.reject(conn, 'Pausing is only available in a live match.');
       return;
     }
     if (!room.state) return;
@@ -779,8 +787,7 @@ export class RoomManager {
       return;
     }
     if (room.draft) {
-      // Drafts have no clock; resuming just re-arms the bot's pick.
-      this.scheduleDraftBot(room);
+      this.reject(conn, 'Pausing is only available in a live match.');
       return;
     }
     if (!room.state) return;
@@ -966,36 +973,34 @@ export class RoomManager {
   /** Award a draft-phase win to the opponent of a seat that dropped out. */
   private forfeitDraft(room: Room, seatIndex: PlayerIndex): void {
     if (!room.draft || room.state) return;
+    const draft = room.draft;
+    const seat0 = room.seats[0];
+    const seat1 = room.seats[1];
+    if (!seat0 || !seat1) return;
     this.clearDraftTimer(room);
-    const winner: PlayerIndex = seatIndex === 0 ? 1 : 0;
     const loser = room.seats[seatIndex];
     if (loser) {
       loser.conn = null;
       loser.graceDeadline = null;
     }
-    // Build an over-state match shell so the remaining player sees the normal end screen.
-    const seat0 = room.seats[0];
-    const seat1 = room.seats[1];
-    if (!seat0 || !seat1) return;
+    // Build the real draft match, then forfeit through the engine so stats,
+    // analytics and the end screen all follow the normal path.
+    room.draft = null;
+    room.analyticsDraftId ??= randomUUID();
     room.state = createDraftMatch({
       seed: this.seed() >>> 0,
       names: [seat0.name, seat1.name],
-      decks: [room.draft.decks[0], room.draft.decks[1]],
+      decks: [draft.decks[0], draft.decks[1]],
       firstRound: true,
     });
-    room.state.status = 'over';
-    room.state.winner = winner;
-    room.state.reason = 'forfeit';
-    room.state.log.push({ kind: 'system', code: 'forfeit', actor: seatIndex });
-    room.state.log.push({ kind: 'result', winner, reason: 'forfeit' });
-    room.draft = null;
-    room.analytics = null;
-    room.status = 'over';
-    room.seq += 1;
-    this.recordMatchStats(room, room.mode, winner);
-    this.sendUpdate(room, winner, [], true);
-    this.broadcastPresence(room);
-    this.maybeCleanup(room);
+    room.status = 'playing';
+    this.startAnalytics(room, room.state, room.analyticsDraftId, true);
+    const result = applyAction(room.state, { type: 'forfeit', side: seatIndex });
+    if (result.ok) {
+      this.commit(room, result.state, result.events);
+    } else {
+      this.deleteRoom(room);
+    }
   }
 
   /* ---------- rematch ---------- */
@@ -1041,7 +1046,7 @@ export class RoomManager {
   /* ---------- draft phase (Drafts mode) ---------- */
 
   private startDraft(room: Room): void {
-    const fresh = this.newDraft(room);
+    const fresh = this.newDraft();
     room.draft = fresh;
     room.state = null;
     room.analytics = null;
@@ -1066,8 +1071,7 @@ export class RoomManager {
     this.broadcastPresence(room);
   }
 
-  private newDraft(room: Room): RoomDraft {
-    void room;
+  private newDraft(): RoomDraft {
     const seeds: number[] = [];
     for (let round = 1; round <= DRAFT_ROUNDS; round++) {
       seeds.push(round === 1 ? this.seed() >>> 0 : (this.seed() >>> 0) ^ Math.imul(round, 0x9e3779b1));
@@ -1095,6 +1099,7 @@ export class RoomManager {
     if (!draft) return;
     const botSeat = this.botSeatIndex(room);
     if (botSeat === null || draft.finished[botSeat]) return;
+    if (this.humanOpponentInGrace(room, botSeat)) return;
     if (draft.botTimer) return; // already armed for this round
     draft.botTimer = setTimeout(() => {
       draft.botTimer = null;
@@ -1107,6 +1112,7 @@ export class RoomManager {
   private botDraftPick(room: Room, seat: PlayerIndex): void {
     const draft = room.draft;
     if (!draft || draft.finished[seat]) return;
+    if (this.humanOpponentInGrace(room, seat)) return;
     const offer = draftOfferFor(draft, draft.rounds[seat]);
     if (this.pickDraftCards(room, seat, offer.slice(0, DRAFT_PICKS_PER_ROUND))) {
       this.advanceDraft(room);
@@ -1196,13 +1202,6 @@ export class RoomManager {
       decks: [draft.decks[0], draft.decks[1]],
       firstRound: true,
     });
-    room.state.draft = {
-      round: DRAFT_ROUNDS,
-      totalRounds: DRAFT_ROUNDS,
-      offer: [],
-      seeds: draft.seeds.slice(),
-      deckSize: DRAFT_ROUNDS * DRAFT_PICKS_PER_ROUND,
-    };
     room.analyticsDraftId = room.analyticsDraftId ?? randomUUID();
     this.startAnalytics(room, room.state, room.analyticsDraftId, true);
     room.status = 'playing';
@@ -1236,7 +1235,6 @@ export class RoomManager {
       round,
       totalRounds: DRAFT_ROUNDS,
       offer: draft.finished[seat] ? [] : draftOfferFor(draft, round),
-      picked: [],
       picksPerRound: DRAFT_PICKS_PER_ROUND,
       deck: draft.decks[seat].slice(),
       deckSize: DRAFT_ROUNDS * DRAFT_PICKS_PER_ROUND,
@@ -1296,6 +1294,12 @@ export class RoomManager {
     return null;
   }
 
+  /** True when the bot's human opponent is disconnected but still inside reconnect grace. */
+  private humanOpponentInGrace(room: Room, botSeat: PlayerIndex): boolean {
+    const foe = room.seats[botSeat === 0 ? 1 : 0];
+    return foe != null && !foe.isBot && foe.conn === null && foe.graceDeadline !== null;
+  }
+
   private clearBotTimer(room: Room): void {
     if (room.botTimer) {
       clearTimeout(room.botTimer);
@@ -1307,7 +1311,7 @@ export class RoomManager {
     this.clearBotTimer(room);
     if (room.paused) return;
     const botSeat = this.botSeatIndex(room);
-    if (botSeat === null) return;
+    if (botSeat === null || this.humanOpponentInGrace(room, botSeat)) return;
     room.botTimer = setTimeout(() => {
       room.botTimer = null;
       this.runBot(room.code, botSeat);
@@ -1326,6 +1330,7 @@ export class RoomManager {
   private runBot(code: string, seatIndex: PlayerIndex): void {
     const room = this.rooms.get(code);
     if (!room || room.status !== 'playing' || !room.state || room.paused) return;
+    if (this.humanOpponentInGrace(room, seatIndex)) return;
     const state = room.state;
     if (state.status !== 'playing') return;
 
@@ -1471,7 +1476,7 @@ export class RoomManager {
       return { type, deck };
     };
     room.analytics = new MatchAnalytics(
-      { id, mode: room.mode, seats: [seatFor(0), seatFor(1)], draft, startedAt: Date.now() },
+      { id, mode: room.mode, seats: [seatFor(0), seatFor(1)], draft, firstRound: state.planning, startedAt: Date.now() },
       state,
     );
   }
@@ -1643,27 +1648,44 @@ export class RoomManager {
     throw new Error('Unable to allocate a room code.');
   }
 
+  private connectedSeats(room: Room): number {
+    return room.seats.filter(seat => seat != null && seat.conn != null).length;
+  }
+
   private maybeCleanup(room: Room): void {
-    const hasConn = room.seats.some(seat => seat != null && seat.conn != null);
-    if (hasConn) return;
-    // Finished rooms with nobody connected are dropped at once. Waiting and live rooms get a
-    // cleanup window so a disconnected player can resume with their token first.
+    const connected = this.connectedSeats(room);
+    // Finished rooms are dropped at once with nobody connected, and after the
+    // cleanup window when only one player is still sitting on the result.
     if (room.status === 'over') {
-      this.deleteRoom(room);
+      if (connected === 0) {
+        this.deleteRoom(room);
+        return;
+      }
+      if (connected >= 2) {
+        if (room.cleanupTimer) {
+          clearTimeout(room.cleanupTimer);
+          room.cleanupTimer = null;
+        }
+        return;
+      }
+    } else if (connected > 0) {
       return;
     }
     if (room.cleanupTimer) return;
+    // Waiting, live and finished rooms get a cleanup window so a disconnected
+    // player can resume with their token first.
     room.cleanupTimer = setTimeout(() => {
       room.cleanupTimer = null;
       const current = this.rooms.get(room.code);
-      if (current && !current.seats.some(seat => seat != null && seat.conn != null)) {
-        this.deleteRoom(current);
-      }
+      if (!current) return;
+      const now = this.connectedSeats(current);
+      if (current.status === 'over' ? now < 2 : now === 0) this.deleteRoom(current);
     }, this.graceMs + CLEANUP_EXTRA_MS);
   }
 
   private clearTimers(room: Room): void {
     this.clearTurnTimer(room);
+    this.clearDraftTimer(room);
     if (room.cleanupTimer) {
       clearTimeout(room.cleanupTimer);
       room.cleanupTimer = null;

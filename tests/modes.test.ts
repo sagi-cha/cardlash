@@ -127,7 +127,6 @@ describe('game modes', () => {
 
     const quick = createMatch({ seed: 11, names: ['A', 'B'], mode: 'quicks' });
     expect(quick.mode).toBe('quicks');
-    expect(quick.quickDeck).toHaveLength(QUICK_DECK_SIZE);
     expect(quick.players[1].hand.length + quick.players[1].draw.length).toBe(QUICK_DECK_SIZE);
     expect(toSnapshot(quick, 1, { seq: 1, deadline: null, serverNow: 0, turnTimeMs: 90_000 })).toMatchObject({
       mode: 'quicks',

@@ -43,11 +43,15 @@ interface MatchProps {
   onResumeBot?: () => void;
 }
 
+const MAX_MANA_PIPS = 12;
+
 function ManaRow({ view, side, register }: { view: PlayerView; side: 'self' | 'foe'; register: RefCallback<HTMLDivElement> }) {
+  const pips = Math.min(Math.max(view.maxEnergy, view.energy), MAX_MANA_PIPS);
+  const litPips = Math.min(view.energy, MAX_MANA_PIPS);
   return (
     <div className="mana-row" ref={register}>
-      {Array.from({ length: Math.max(view.maxEnergy, view.energy) }, (_, i) => {
-        const lit = i < view.energy;
+      {Array.from({ length: pips }, (_, i) => {
+        const lit = i < litPips;
         const gem = lit ? (side === 'foe' ? 'purple' : 'blue') : 'empty';
         return (
           <svg
@@ -441,7 +445,7 @@ export function Match({
           kind: 'wards',
           uids: ward ? [ward.uid] : [],
           text: ward
-            ? `Will deal damage equal to your oldest ward: ${CARDS[ward.cardId].name} (${ward.hp} Block, capped at 8).`
+            ? `Will deal damage equal to your oldest ward: ${CARDS[ward.cardId].name} (${ward.hp} Block, capped at 6).`
             : `No ward: Shield Bash deals 0 damage.`,
         };
       }

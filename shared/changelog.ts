@@ -6,6 +6,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.8.2',
+    date: '2026-12-22',
+    changes: [
+      'Codebase audit fixes across the rules engine: simultaneous death, Wrecking Ball ward absorption, Spiked Ward chains and cleanup of generated wards and asides.',
+      'Security: state-changing requests require a matching Origin, browser WebSocket upgrades are origin-checked, forwarded IPs are trusted only through TRUSTED_PROXIES, and rate limits are bounded per account.',
+      'Card idea authors are no longer exposed in the gallery, icon uploads are validated as real PNGs, and a completed survey cannot be resubmitted.',
+      'Rooms: one account per room across tabs, draft reconnects resume cleanly, draft forfeits count as normal matches, the bot waits while its opponent reconnects, and finished rooms are cleaned up.',
+      'Admin analytics: real event timestamps, draft-only win baselines, bot matches excluded from seat advantage, capped exports, and corrupt rows no longer break the page.',
+      'Leaderboard ranks are consistent for ties, and the leaderboard opens on Duels to match the API default.',
+      'README, AGENTS.md and legal text updated for the current modes, deck sizes, analytics, rate-limit retention and trusted proxies.',
+    ],
+  },
+  {
     version: '0.8.1',
     date: '2026-12-21',
     changes: [

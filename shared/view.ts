@@ -1,5 +1,7 @@
-import { CARDS } from './cards';
+import { CARDS, asideCardIdForKind } from './cards';
 import type { AsideKind, CardId, GameEvent, GameSnapshot, GameState, PlayerIndex, PlayerState, PlayerView } from './types';
+
+export { asideCardIdForKind } from './cards';
 
 export interface SnapshotMeta {
   seq: number;
@@ -61,7 +63,7 @@ function toPlayerView(
     queued: own ? p.queued.map(c => ({ uid: c.uid, cardId: c.cardId })) : [],
     queuedCount: p.queued.length,
     queuedAsides: own ? p.queued.filter(c => CARDS[c.cardId].type === 'aside').map(c => ({ uid: c.uid, cardId: c.cardId })) : [],
-    lastAside: p.lastAside ? { ...p.lastAside } : null,
+    lastAside: own && p.lastAside ? { ...p.lastAside } : null,
     asides: p.asides.map(a => ({ ...a })),
     drawCount: p.draw.length,
     discardCount: p.discard.length,
@@ -112,9 +114,14 @@ export function redactEventsFor(events: readonly GameEvent[], viewer: PlayerInde
     }
 
     if ((ev.type === 'cardQueued' || ev.type === 'cardUnqueued') && ev.player !== viewer) {
-      // The opponent sees a card back fly to/from the mat, never which card it is. The uid is
-      // retained (it carries no identity) so the back can be keyed during the animation.
-      return { ...ev, hidden: true, card: { uid: ev.card.uid, cardId: 'strike' as const } };
+      // The opponent sees a card back fly to/from the mat, never which card it
+      // is. The uid is retained (it carries no identity) so the back can be keyed.
+      return ev.type === 'cardQueued'
+        ? { type: 'cardQueued', player: ev.player, hidden: true, card: { uid: ev.card.uid } }
+        : { type: 'cardUnqueued', player: ev.player, hidden: true, card: { uid: ev.card.uid } };
+    }
+    if (ev.type === 'queueReordered' && ev.player !== viewer) {
+      return { type: 'queueReordered', player: ev.player, order: [] };
     }
     return ev;
   });
@@ -122,27 +129,11 @@ export function redactEventsFor(events: readonly GameEvent[], viewer: PlayerInde
 
 /** Which seat's side column a resolved aside is shown on (poison/curseTarget -> foe, else owner). Owner-only while queued. */
 export function asideHolderSeat(cardId: CardId, owner: PlayerIndex): PlayerIndex {
-  const foeKinds = new Set(['venom', 'venomstrike', 'doomstrike', 'lingeringfog']);
+  const foeKinds = new Set<CardId>([
+    'venom', 'venomstrike', 'doomstrike', 'plaguedart', 'hemorrhage', 'lingeringfog',
+  ]);
   return foeKinds.has(cardId) ? (owner === 0 ? 1 : 0) : owner;
 }
-
-/** Default (amount, rounds) for a queued aside card, for side-column pills before resolution. */
-export const ASIDE_DEFAULTS: Record<string, { amount: number; rounds: number }> = {
-  venom: { amount: 2, rounds: 2 },
-  regrowth: { amount: 2, rounds: 3 },
-  venomstrike: { amount: 3, rounds: 2 },
-  doomstrike: { amount: 3, rounds: 2 },
-  embercurse: { amount: 2, rounds: 3 },
-  thornbond: { amount: 1, rounds: 3 },
-  warbanner: { amount: 1, rounds: 2 },
-  wellspring: { amount: 1, rounds: 2 },
-  lingeringfog: { amount: 1, rounds: 3 },
-  huntersmark: { amount: 1, rounds: 2 },
-  rampartrite: { amount: 3, rounds: 2 },
-  sharedpyre: { amount: 2, rounds: 3 },
-  timebomb: { amount: 15, rounds: 3 },
-  echo: { amount: 0, rounds: 0 },
-};
 
 export type EffectiveLastAside = PlayerState['lastAside'];
 
@@ -157,8 +148,10 @@ function asideEffectForCard(cardId: CardId): AsideEffect | null {
   switch (cardId) {
     case 'venom': return { kind: 'poisonTarget', amount: 2, rounds: 2, onTarget: true };
     case 'regrowth': return { kind: 'healSelf', amount: 2, rounds: 3, onTarget: false };
-    case 'venomstrike': return { kind: 'poisonTarget', amount: 3, rounds: 2, onTarget: true };
-    case 'doomstrike': return { kind: 'curseTarget', amount: 3, rounds: 2, onTarget: true };
+    case 'venomstrike': return { kind: 'poisonTarget', amount: 2, rounds: 2, onTarget: true };
+    case 'plaguedart': return { kind: 'poisonTarget', amount: 2, rounds: 2, onTarget: true };
+    case 'doomstrike': return { kind: 'curseTarget', amount: 2, rounds: 2, onTarget: true };
+    case 'hemorrhage': return { kind: 'curseTarget', amount: 2, rounds: 3, onTarget: true };
     case 'embercurse': return { kind: 'curseSelf', amount: 2, rounds: 3, onTarget: false };
     case 'thornbond': return { kind: 'thornsSelf', amount: 1, rounds: 3, onTarget: false };
     case 'warbanner': return { kind: 'strengthSelf', amount: 1, rounds: 2, onTarget: false };
@@ -169,24 +162,6 @@ function asideEffectForCard(cardId: CardId): AsideEffect | null {
     case 'sharedpyre': return { kind: 'pyreBoth', amount: 2, rounds: 3, onTarget: false };
     case 'timebomb': return { kind: 'bombTarget', amount: 15, rounds: 3, onTarget: false };
     default: return null;
-  }
-}
-
-/** Map an aside effect kind back to the card that creates it (for hover previews / fallbacks). */
-export function asideCardIdForKind(kind: AsideKind): CardId {
-  switch (kind) {
-    case 'poisonTarget': return 'venom';
-    case 'healSelf': return 'regrowth';
-    case 'curseTarget': return 'doomstrike';
-    case 'curseSelf': return 'embercurse';
-    case 'thornsSelf': return 'thornbond';
-    case 'strengthSelf': return 'warbanner';
-    case 'energySelf': return 'wellspring';
-    case 'weakHolder': return 'lingeringfog';
-    case 'vulnTarget': return 'huntersmark';
-    case 'wardSelf': return 'rampartrite';
-    case 'pyreBoth': return 'sharedpyre';
-    case 'bombTarget': return 'timebomb';
   }
 }
 

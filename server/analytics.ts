@@ -31,6 +31,8 @@ export interface AnalyticsMatchInit {
   mode: GameMode;
   seats: [AnalyticsSeatInit, AnalyticsSeatInit];
   draft: boolean;
+  /** True when the match used the simultaneous first-round planning phase. */
+  firstRound: boolean;
   startedAt: number;
 }
 
@@ -135,9 +137,16 @@ export interface AnalyticsMatchRecord {
   summary: { statuses: Record<string, number> };
   plays: StoredPlay[];
   timeline: TimelineEntry[];
+  timelineTruncated: boolean;
 }
 
 const MAX_TIMELINE = 6000;
+/** Schema version for the stored seat summaries and timeline event payloads. */
+export const ANALYTICS_SCHEMA_VERSION = 2;
+const MAX_EXPORT_MATCHES = 2000;
+const MAX_EXPORT_PLAYS = 50_000;
+const MAX_EXPORT_DRAFT_PICKS = 20_000;
+const MAX_EXPORT_TIMELINE = 100_000;
 
 /**
  * Anonymous in-memory collector for one live match. Fed authoritative engine
@@ -164,6 +173,8 @@ export class MatchAnalytics {
   private current: PlayAccum | null = null;
   private turns = 0;
   private finished = false;
+  private timelineTruncated = false;
+  private atMs: number;
 
   constructor(
     private readonly init: AnalyticsMatchInit,
@@ -172,6 +183,7 @@ export class MatchAnalytics {
     this.maxHp = [state.players[0].maxHp, state.players[1].maxHp];
     this.hp = [state.players[0].hp, state.players[1].hp];
     this.round = state.turn;
+    this.atMs = init.startedAt;
     this.push(0, 'start', null, {
       mode: init.mode,
       draft: init.draft,
@@ -190,10 +202,11 @@ export class MatchAnalytics {
       seat,
       kind,
       cardId,
-      atMs: Date.now(),
+      atMs: this.atMs,
       data,
     };
     if (this.timeline.length < MAX_TIMELINE) this.timeline.push(entry);
+    else this.timelineTruncated = true;
     return entry;
   }
 
@@ -258,7 +271,7 @@ export class MatchAnalytics {
 
   ingest(events: readonly GameEvent[], atMs: number): void {
     if (this.finished) return;
-    void atMs;
+    this.atMs = atMs;
     for (const ev of events) {
       this.syncHp(ev);
 
@@ -371,22 +384,22 @@ export class MatchAnalytics {
         }
         case 'wardPlaced': {
           this.accum[ev.player].wardsPlaced += 1;
-          if (cur && cur.seat === ev.player) cur.ward = Math.max(cur.ward, ev.ward.hp);
+          if (cur && cur.seat === ev.player) cur.ward += ev.ward.hp;
           this.push(ev.player, 'ward', ev.ward.cardId, { hp: ev.ward.hp, maxHp: ev.ward.maxHp });
           break;
         }
         case 'wardShattered': {
-          if (cur && cur.seat !== ev.target) cur.shattered += 1;
+          if (cur && cur.seat !== ev.target) cur.shattered += ev.ward.hp;
           this.push(ev.target, 'wardShattered', ev.ward.cardId, { hp: ev.ward.hp });
           break;
         }
         case 'wardStolen': {
-          if (cur && cur.seat === ev.to) cur.stolen += 1;
+          if (cur && cur.seat === ev.to) cur.stolen += ev.ward.hp;
           this.push(ev.to, 'wardStolen', ev.ward.cardId, { from: ev.from, hp: ev.ward.hp });
           break;
         }
         case 'wardReinforced': {
-          if (cur && cur.seat === ev.player) cur.reinforced += 1;
+          if (cur && cur.seat === ev.player) cur.reinforced += ev.amount;
           this.push(ev.player, 'wardReinforced', ev.cardId, { amount: ev.amount, hpAfter: ev.hpAfter });
           break;
         }
@@ -507,6 +520,7 @@ export class MatchAnalytics {
     this.finished = true;
     this.finalizePlay();
     this.hp = [opts.state.players[0].hp, opts.state.players[1].hp];
+    this.atMs = opts.endedAt;
     this.push(opts.state.active, 'end', null, {
       winner: opts.winnerSeat,
       reason: opts.endReason,
@@ -542,13 +556,14 @@ export class MatchAnalytics {
       turns: this.turns,
       endReason: opts.endReason,
       winnerSeat: opts.winnerSeat,
-      firstRound: true,
+      firstRound: this.init.firstRound,
       draft: this.init.draft,
       seatTypes: [this.init.seats[0].type, this.init.seats[1].type],
       seats,
       summary: { statuses: { ...this.statuses } },
       plays: this.plays,
       timeline: this.timeline,
+      timelineTruncated: this.timelineTruncated,
     };
   }
 }
@@ -559,8 +574,8 @@ export function insertAnalyticsMatch(db: DatabaseSync, record: AnalyticsMatchRec
   const insertMatch = db.prepare(`
     INSERT OR REPLACE INTO analytics_matches
       (id, started_at, ended_at, version, mode, duration_ms, rounds, turns, end_reason, winner_seat,
-       first_round, draft, seat_types, seats, summary)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       first_round, draft, seat_types, seats, summary, timeline_truncated, schema_version)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertPlay = db.prepare(`
     INSERT INTO analytics_plays
@@ -591,6 +606,8 @@ export function insertAnalyticsMatch(db: DatabaseSync, record: AnalyticsMatchRec
       JSON.stringify(record.seatTypes),
       JSON.stringify(record.seats),
       JSON.stringify(record.summary),
+      record.timelineTruncated ? 1 : 0,
+      ANALYTICS_SCHEMA_VERSION,
     );
     for (const p of record.plays) {
       insertPlay.run(
@@ -635,6 +652,11 @@ export function insertAnalyticsDraftPick(db: DatabaseSync, row: StoredDraftPick,
   db.prepare(`
     INSERT INTO analytics_draft_picks (draft_id, seat, round, offer, picks, at_ms, version)
     VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (draft_id, seat, round) DO UPDATE SET
+      offer = excluded.offer,
+      picks = excluded.picks,
+      at_ms = excluded.at_ms,
+      version = excluded.version
   `).run(row.draftId, row.seat, row.round, JSON.stringify(row.offer), JSON.stringify(row.picks), row.atMs, version);
 }
 
@@ -718,6 +740,10 @@ function summarize(values: number[]): StatSummary {
     min: sorted[0],
     max: sorted[sorted.length - 1],
   };
+}
+
+function isMatchEndReason(value: string): value is MatchEndReason {
+  return value === 'hp' || value === 'surrender' || value === 'forfeit';
 }
 
 function emptyReasons(): Record<MatchEndReason, number> {
@@ -811,10 +837,15 @@ export function getAnalyticsOptions(db: DatabaseSync): { versions: string[]; ear
   for (const row of db.prepare('SELECT DISTINCT version FROM analytics_draft_picks').all() as Array<{ version: string }>) {
     versions.add(row.version);
   }
-  const range = db.prepare('SELECT MIN(ended_at) AS lo, MAX(ended_at) AS hi FROM analytics_matches').get() as {
-    lo: number | null;
-    hi: number | null;
-  };
+  const range = db
+    .prepare(
+      `SELECT MIN(ts) AS lo, MAX(ts) AS hi FROM (
+         SELECT ended_at AS ts FROM analytics_matches
+         UNION ALL
+         SELECT at_ms AS ts FROM analytics_draft_picks
+       )`,
+    )
+    .get() as { lo: number | null; hi: number | null };
   return {
     versions: [...versions].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
     earliest: range.lo,
@@ -851,6 +882,12 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
   let botMatches = 0;
   let draftMatches = 0;
   let recordedSeatCount = 0;
+  let recordedMatchCount = 0;
+  let draftSeatGames = 0;
+  let draftSeatWins = 0;
+  let maxRounds = 1;
+  let minEndedAt: number | null = null;
+  let maxEndedAt: number | null = null;
   const statusTotals: Record<string, number> = {};
   const hpRemaining: number[] = [];
   const damagePerMatch: number[] = [];
@@ -859,20 +896,34 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
   const byMode = new Map<GameMode, { matches: number; durations: number[]; rounds: number[]; firstWins: number; firstGames: number; reasons: Record<MatchEndReason, number> }>();
   const byVersion = new Map<string, { matches: number; durations: number[]; rounds: number[]; firstWins: number; firstGames: number; reasons: Record<MatchEndReason, number> }>();
   const timePoints: Array<{ endedAt: number; duration: number; rounds: number; firstWon: boolean | null }> = [];
+  const seatSummariesById = new Map<string, AnalyticsSeatSummary[]>();
+  const seatRecordedById = new Map<string, [boolean, boolean]>();
+  const matchWinById = new Map<string, number | null>();
 
   for (const row of matchRows) {
     const winner = row.winner_seat >= 0 ? row.winner_seat : null;
+    matchWinById.set(row.id, winner);
     let seatTypes: AnalyticsSeatType[] = ['human', 'human'];
     try {
-      seatTypes = JSON.parse(row.seat_types) as AnalyticsSeatType[];
+      const parsed = JSON.parse(row.seat_types) as unknown;
+      if (Array.isArray(parsed) && parsed.length >= 2) seatTypes = [parsed[0] as AnalyticsSeatType, parsed[1] as AnalyticsSeatType];
     } catch {
       // keep default
     }
-    const seatSummaries = JSON.parse(row.seats) as AnalyticsSeatSummary[];
+    let seatSummaries: AnalyticsSeatSummary[] = [];
+    try {
+      const parsed = JSON.parse(row.seats) as unknown;
+      if (Array.isArray(parsed)) seatSummaries = parsed as AnalyticsSeatSummary[];
+    } catch {
+      // keep default
+    }
+    seatSummariesById.set(row.id, seatSummaries);
+    seatRecordedById.set(row.id, [seatTypes[0] !== 'bot', seatTypes[1] !== 'bot']);
     const recordedSeats = seatSummaries.filter(s => s.recorded);
     let summary: { statuses?: Record<string, number> } = {};
     try {
-      summary = JSON.parse(row.summary) as { statuses?: Record<string, number> };
+      const parsed = JSON.parse(row.summary) as unknown;
+      if (parsed && typeof parsed === 'object') summary = parsed as { statuses?: Record<string, number> };
     } catch {
       // ignore
     }
@@ -881,15 +932,25 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
     if (row.end_reason !== 'forfeit') durationsExForfeit.push(row.duration_ms);
     rounds.push(row.rounds);
     turns.push(row.turns);
+    if (row.rounds > maxRounds) maxRounds = row.rounds;
+    if (minEndedAt === null || row.ended_at < minEndedAt) minEndedAt = row.ended_at;
+    if (maxEndedAt === null || row.ended_at > maxEndedAt) maxEndedAt = row.ended_at;
     roundsHistogramMap.set(row.rounds, (roundsHistogramMap.get(row.rounds) ?? 0) + 1);
-    endReasons[row.end_reason] += 1;
-    if (row.end_reason === 'surrender' || row.end_reason === 'forfeit') {
+    const reason = isMatchEndReason(row.end_reason) ? row.end_reason : null;
+    if (reason) endReasons[reason] += 1;
+    if (reason === 'surrender' || reason === 'forfeit') {
       surrenderRounds.set(row.rounds, (surrenderRounds.get(row.rounds) ?? 0) + 1);
     }
-    if (seatTypes.includes('bot')) botMatches += 1;
-    if (row.draft) draftMatches += 1;
+    const botMatch = seatTypes.includes('bot');
+    if (botMatch) botMatches += 1;
+    if (row.draft) {
+      draftMatches += 1;
+      draftSeatGames += recordedSeats.length;
+      if (winner !== null && seatSummaries[winner]?.recorded) draftSeatWins += 1;
+    }
 
-    const firstWon = winner === null ? null : winner === 0;
+    // Seat-0 advantage is only meaningful for recorded human/guest matches.
+    const firstWon = !botMatch && winner !== null ? winner === 0 : null;
     if (firstWon !== null) {
       heuristics.firstGames += 1;
       if (firstWon) heuristics.firstWins += 1;
@@ -909,17 +970,20 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
       hpRemaining.push(s.hp);
     });
     if (recordedSeats.length > 0) {
+      recordedMatchCount += 1;
       damagePerMatch.push(recordedSeats.reduce((sum, s) => sum + s.damageDealt, 0));
     }
-    for (const [k, v] of Object.entries(summary.statuses ?? {})) {
-      statusTotals[k] = (statusTotals[k] ?? 0) + v;
+    if (summary.statuses && typeof summary.statuses === 'object') {
+      for (const [k, v] of Object.entries(summary.statuses)) {
+        if (typeof v === 'number') statusTotals[k] = (statusTotals[k] ?? 0) + v;
+      }
     }
 
     const modeEntry = byMode.get(row.mode) ?? { matches: 0, durations: [], rounds: [], firstWins: 0, firstGames: 0, reasons: emptyReasons() };
     modeEntry.matches += 1;
     modeEntry.durations.push(row.duration_ms);
     modeEntry.rounds.push(row.rounds);
-    modeEntry.reasons[row.end_reason] += 1;
+    if (reason) modeEntry.reasons[reason] += 1;
     if (firstWon !== null) {
       modeEntry.firstGames += 1;
       if (firstWon) modeEntry.firstWins += 1;
@@ -930,7 +994,7 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
     verEntry.matches += 1;
     verEntry.durations.push(row.duration_ms);
     verEntry.rounds.push(row.rounds);
-    verEntry.reasons[row.end_reason] += 1;
+    if (reason) verEntry.reasons[reason] += 1;
     if (firstWon !== null) {
       verEntry.firstGames += 1;
       if (firstWon) verEntry.firstWins += 1;
@@ -941,9 +1005,8 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
   }
 
   /* time series buckets */
-  const timestamps = matchRows.map(r => r.ended_at);
-  const lo = filters.from ?? (timestamps.length > 0 ? Math.min(...timestamps) : null);
-  const hi = filters.to ?? (timestamps.length > 0 ? Math.max(...timestamps) : null);
+  const lo = filters.from ?? minEndedAt;
+  const hi = filters.to ?? maxEndedAt;
   let bucketMs = 86_400_000;
   if (lo != null && hi != null) {
     const span = Math.max(1, hi - lo);
@@ -1041,18 +1104,14 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
 
   /* copies in deck (recorded seats only) */
   const copiesByCard = new Map<string, number>();
-  let totalCopies = 0;
-  for (const row of matchRows) {
-    const seatSummaries = JSON.parse(row.seats) as AnalyticsSeatSummary[];
+  for (const seatSummaries of seatSummariesById.values()) {
     for (const s of seatSummaries) {
       if (!s.recorded) continue;
       for (const cardId of s.deck) {
         copiesByCard.set(cardId, (copiesByCard.get(cardId) ?? 0) + 1);
-        totalCopies += 1;
       }
     }
   }
-  void totalCopies;
 
   /* drafts */
   const dWhere = draftFilterSql(filters);
@@ -1065,14 +1124,6 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
              FROM analytics_draft_picks d WHERE ${dWhere.sql}`,
           )
           .all(...dWhere.params) as unknown as DraftRow[]);
-
-  const matchWinById = new Map<string, number | null>();
-  const matchSeatRecorded = new Map<string, [boolean, boolean]>();
-  for (const row of matchRows) {
-    matchWinById.set(row.id, row.winner_seat >= 0 ? row.winner_seat : null);
-    const st = JSON.parse(row.seat_types) as AnalyticsSeatType[];
-    matchSeatRecorded.set(row.id, [st[0] !== 'bot', st[1] !== 'bot']);
-  }
 
   const draftOffers = new Map<string, number>();
   const draftPicks = new Map<string, number>();
@@ -1101,7 +1152,7 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
       totalDraftPicks += 1;
     }
     const winSeat = matchWinById.get(row.draft_id);
-    const recorded = matchSeatRecorded.get(row.draft_id);
+    const recorded = seatRecordedById.get(row.draft_id);
     if (winSeat !== undefined && winSeat !== null && recorded && recorded[row.seat]) {
       for (const c of picks) {
         const e = draftWins.get(c) ?? { games: 0, wins: 0 };
@@ -1125,13 +1176,6 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
       }
     }
   }
-  const draftSeatGames = [...matchSeatRecorded.values()].reduce((sum, [a, b]) => sum + (a ? 1 : 0) + (b ? 1 : 0), 0);
-  const draftSeatWins = matchRows.reduce((sum, row) => {
-    const w = row.winner_seat;
-    if (w < 0) return sum;
-    const seats = JSON.parse(row.seats) as AnalyticsSeatSummary[];
-    return sum + (seats[w]?.recorded ? 1 : 0);
-  }, 0);
   const draftBaselineWinRate = draftSeatGames > 0 ? draftSeatWins / draftSeatGames : null;
 
   const playAggByCard = new Map(playAgg.map(r => [r.card_id, r]));
@@ -1156,8 +1200,7 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
     const winRateWithout = withoutGames > 0 ? (seatGames.wins - winsWith) / withoutGames : null;
     const copies = copiesByCard.get(cardId) ?? 0;
     const roundsArr = roundsByCard.get(cardId) ?? [];
-    const maxRound = Math.max(roundsArr.length, matchRows.length > 0 ? Math.max(...rounds.map(r => r)) : 1);
-    const padded = Array.from({ length: Math.max(maxRound, 1) }, (_, i) => roundsArr[i] ?? 0);
+    const padded = Array.from({ length: Math.max(roundsArr.length, maxRounds, 1) }, (_, i) => roundsArr[i] ?? 0);
     const offers = draftOffers.get(cardId) ?? 0;
     const picks = draftPicks.get(cardId) ?? 0;
     const dw = draftWins.get(cardId);
@@ -1170,8 +1213,8 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
       plays,
       playShare: totalPlays > 0 ? plays / totalPlays : 0,
       matchesPlayed: agg?.matches ?? 0,
-      matchesPlayedShare: matchRows.length > 0 ? (agg?.matches ?? 0) / matchRows.length : 0,
-      playsPerMatch: matchRows.length > 0 ? plays / matchRows.length : 0,
+      matchesPlayedShare: recordedMatchCount > 0 ? (agg?.matches ?? 0) / recordedMatchCount : 0,
+      playsPerMatch: recordedMatchCount > 0 ? plays / recordedMatchCount : 0,
       winRateWith,
       winRateWithout,
       winDelta: winRateWith !== null && winRateWithout !== null ? winRateWith - winRateWithout : null,
@@ -1247,7 +1290,7 @@ export function getAnalyticsSummary(db: DatabaseSync, raw: RawFilter): Analytics
     applied: statusTotals[`${effect}Applied`] ?? 0,
     ticked: statusTotals[`${effect}Ticked`] ?? 0,
     removed: statusTotals[`${effect}Removed`] ?? 0,
-    perMatch: matchRows.length > 0 ? (statusTotals[`${effect}Applied`] ?? 0) / matchRows.length : 0,
+    perMatch: recordedMatchCount > 0 ? (statusTotals[`${effect}Applied`] ?? 0) / recordedMatchCount : 0,
   }));
 
   const firstSeatWinRate = heuristics.firstGames > 0 ? heuristics.firstWins / heuristics.firstGames : null;
@@ -1380,7 +1423,7 @@ function buildInsights(input: {
       detail: most.map(c => `${c.name} (${c.plays} plays, ${fmtPct(c.playShare)} share)`).join(' · '),
     });
   }
-  const sample = played.filter(c => (c.winRateWith ?? 0) >= 0 && c.winDelta !== null && c.plays >= Math.max(8, Math.floor(input.matches * 0.02)));
+  const sample = played.filter(c => c.winDelta !== null && c.plays >= Math.max(8, Math.floor(input.matches * 0.02)));
   if (sample.length > 0) {
     const best = [...sample].sort((a, b) => (b.winDelta ?? 0) - (a.winDelta ?? 0)).slice(0, 3);
     const worst = [...sample].sort((a, b) => (a.winDelta ?? 0) - (b.winDelta ?? 0)).slice(0, 3);
@@ -1513,16 +1556,19 @@ export function listAnalyticsMatches(db: DatabaseSync, raw: RawFilter, opts: Mat
     params.push(opts.endReason);
   }
   if (opts.seat === 'bot' || opts.seat === 'human') {
-    clauses.push("m.seat_types LIKE ?");
-    params.push(opts.seat === 'bot' ? '%bot%' : '%human%');
+    const seatType = opts.seat === 'bot' ? 'bot' : 'human';
+    clauses.push("(json_extract(m.seat_types, '$[0]') = ? OR json_extract(m.seat_types, '$[1]') = ?)");
+    params.push(seatType, seatType);
   }
   const sortCol = opts.sort === 'rounds' ? 'm.rounds' : opts.sort === 'duration' ? 'm.duration_ms' : 'm.ended_at';
   const dir = opts.dir === 'asc' ? 'ASC' : 'DESC';
   const pageSize = Math.max(1, Math.min(100, opts.pageSize ?? 25));
-  const page = Math.max(1, opts.page ?? 1);
+  const requestedPage = Math.max(1, Math.floor(opts.page ?? 1));
   const totalRow = db
     .prepare(`SELECT COUNT(*) AS n FROM analytics_matches m WHERE ${clauses.join(' AND ')}`)
     .get(...params) as { n: number };
+  const maxPage = Math.max(1, Math.ceil(totalRow.n / pageSize));
+  const page = Math.min(requestedPage, maxPage);
   const rows = db
     .prepare(
       `SELECT m.id, m.started_at, m.ended_at, m.version, m.mode, m.duration_ms, m.rounds, m.turns, m.end_reason,
@@ -1538,6 +1584,7 @@ export interface AnalyticsExportPayload {
   exportedAt: string;
   filters: AnalyticsFilters & { timeline: boolean };
   counts: { matches: number; plays: number; draftPicks: number; timeline?: number };
+  truncated: { matches: boolean; plays: boolean; draftPicks: boolean; timeline?: boolean };
   matches: Array<Record<string, unknown>>;
   plays: Array<Record<string, unknown>>;
   draftPicks: Array<Record<string, unknown>>;
@@ -1562,11 +1609,13 @@ export function getAnalyticsExport(db: DatabaseSync, raw: RawFilter, includeTime
       `SELECT m.id, m.started_at AS startedAt, m.ended_at AS endedAt, m.version, m.mode,
               m.duration_ms AS durationMs, m.rounds, m.turns, m.end_reason AS endReason,
               m.winner_seat AS winnerSeat, m.first_round AS firstRound, m.draft,
-              m.seat_types AS seatTypes, m.seats, m.summary
-       FROM analytics_matches m WHERE ${where.sql} ORDER BY m.ended_at ASC`,
+              m.seat_types AS seatTypes, m.seats, m.summary, m.timeline_truncated AS timelineTruncated,
+              m.schema_version AS schemaVersion
+       FROM analytics_matches m WHERE ${where.sql} ORDER BY m.ended_at ASC LIMIT ?`,
     )
-    .all(...where.params) as unknown as Array<Record<string, unknown>>;
-  const matches = matchRows.map(row => ({
+    .all(...where.params, MAX_EXPORT_MATCHES + 1) as unknown as Array<Record<string, unknown>>;
+  const matchesTruncated = matchRows.length > MAX_EXPORT_MATCHES;
+  const matches = matchRows.slice(0, MAX_EXPORT_MATCHES).map(row => ({
     ...row,
     seatTypes: parseStoredJson(row.seatTypes, row.seatTypes),
     seats: parseStoredJson(row.seats, row.seats),
@@ -1579,21 +1628,24 @@ export function getAnalyticsExport(db: DatabaseSync, raw: RawFilter, includeTime
               p.cost, p.damage, p.absorbed, p.self_damage AS selfDamage, p.ward, p.healed, p.drawn,
               p.vuln, p.weak, p.strength, p.other
        FROM analytics_plays p JOIN analytics_matches m ON m.id = p.match_id
-       WHERE ${where.sql} ORDER BY p.match_id, p.id`,
+       WHERE ${where.sql} ORDER BY p.match_id, p.id LIMIT ?`,
     )
-    .all(...where.params) as unknown as Array<Record<string, unknown>>;
-  const plays = playRows.map(row => ({ ...row, other: parseStoredJson(row.other, row.other) }));
+    .all(...where.params, MAX_EXPORT_PLAYS + 1) as unknown as Array<Record<string, unknown>>;
+  const playsTruncated = playRows.length > MAX_EXPORT_PLAYS;
+  const plays = playRows.slice(0, MAX_EXPORT_PLAYS).map(row => ({ ...row, other: parseStoredJson(row.other, row.other) }));
 
   let draftPicks: Array<Record<string, unknown>> = [];
+  let draftPicksTruncated = false;
   if (!filters.mode || filters.mode === 'drafts') {
     const dWhere = draftFilterSql(filters);
     const draftRows = db
       .prepare(
         `SELECT d.draft_id AS draftId, d.seat, d.round, d.offer, d.picks, d.at_ms AS atMs, d.version
-         FROM analytics_draft_picks d WHERE ${dWhere.sql} ORDER BY d.at_ms ASC, d.id ASC`,
+         FROM analytics_draft_picks d WHERE ${dWhere.sql} ORDER BY d.at_ms ASC, d.id ASC LIMIT ?`,
       )
-      .all(...dWhere.params) as unknown as Array<Record<string, unknown>>;
-    draftPicks = draftRows.map(row => ({
+      .all(...dWhere.params, MAX_EXPORT_DRAFT_PICKS + 1) as unknown as Array<Record<string, unknown>>;
+    draftPicksTruncated = draftRows.length > MAX_EXPORT_DRAFT_PICKS;
+    draftPicks = draftRows.slice(0, MAX_EXPORT_DRAFT_PICKS).map(row => ({
       ...row,
       offer: parseStoredJson(row.offer, row.offer),
       picks: parseStoredJson(row.picks, row.picks),
@@ -1604,6 +1656,7 @@ export function getAnalyticsExport(db: DatabaseSync, raw: RawFilter, includeTime
     exportedAt: new Date().toISOString(),
     filters: { ...filters, timeline: includeTimeline },
     counts: { matches: matches.length, plays: plays.length, draftPicks: draftPicks.length },
+    truncated: { matches: matchesTruncated, plays: playsTruncated, draftPicks: draftPicksTruncated },
     matches,
     plays,
     draftPicks,
@@ -1614,11 +1667,13 @@ export function getAnalyticsExport(db: DatabaseSync, raw: RawFilter, includeTime
       .prepare(
         `SELECT t.match_id AS matchId, t.seq, t.round, t.seat, t.kind, t.card_id AS cardId, t.data, t.at_ms AS atMs
          FROM analytics_timeline t JOIN analytics_matches m ON m.id = t.match_id
-         WHERE ${where.sql} ORDER BY t.match_id, t.seq`,
+         WHERE ${where.sql} ORDER BY t.match_id, t.seq LIMIT ?`,
       )
-      .all(...where.params) as unknown as Array<Record<string, unknown>>;
-    const timeline = timelineRows.map(row => ({ ...row, data: parseStoredJson(row.data, row.data) }));
+      .all(...where.params, MAX_EXPORT_TIMELINE + 1) as unknown as Array<Record<string, unknown>>;
+    const timelineTruncated = timelineRows.length > MAX_EXPORT_TIMELINE;
+    const timeline = timelineRows.slice(0, MAX_EXPORT_TIMELINE).map(row => ({ ...row, data: parseStoredJson(row.data, row.data) }));
     payload.counts.timeline = timeline.length;
+    payload.truncated.timeline = timelineTruncated;
     payload.timeline = timeline;
   }
 
@@ -1629,10 +1684,10 @@ export function getAnalyticsMatchDetail(db: DatabaseSync, id: string): Analytics
   const row = db
     .prepare(
       `SELECT id, started_at, ended_at, version, mode, duration_ms, rounds, turns, end_reason, winner_seat,
-              first_round, draft, seat_types, seats, summary
+              first_round, draft, seat_types, seats, summary, timeline_truncated, schema_version
        FROM analytics_matches WHERE id = ?`,
     )
-    .get(id) as (MatchRowSql & { summary: string }) | undefined;
+    .get(id) as (MatchRowSql & { summary: string; timeline_truncated: number; schema_version: number }) | undefined;
   if (!row) return null;
   const base = rowToMatchRow(row);
   let seats: AnalyticsSeatSummary[] = [];
@@ -1674,16 +1729,25 @@ export function getAnalyticsMatchDetail(db: DatabaseSync, id: string): Analytics
     other: string;
   }>;
   return {
-    match: { ...base, seats, statuses },
-    timeline: timeline.map(t => ({
-      seq: t.seq,
-      round: t.round,
-      seat: t.seat,
-      kind: t.kind,
-      cardId: t.card_id,
-      atMs: t.at_ms,
-      data: JSON.parse(t.data) as Record<string, unknown>,
-    })),
+    match: {
+      ...base,
+      seats,
+      statuses,
+      timelineTruncated: row.timeline_truncated === 1,
+      schemaVersion: row.schema_version,
+    },
+    timeline: timeline.map(t => {
+      const parsed = parseStoredJson(t.data, {});
+      return {
+        seq: t.seq,
+        round: t.round,
+        seat: t.seat,
+        kind: t.kind,
+        cardId: t.card_id,
+        atMs: t.at_ms,
+        data: parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {},
+      };
+    }),
     plays: plays.map(p => ({
       round: p.round,
       seat: p.seat,

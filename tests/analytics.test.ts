@@ -22,6 +22,7 @@ function simulate(seed: number, seatTypes: ['human' | 'guest' | 'bot', 'human' |
         { type: seatTypes[1], deck: deckOf(state, 1) },
       ],
       draft: false,
+      firstRound: true,
       startedAt: 1_000_000,
     },
     state,
@@ -161,6 +162,83 @@ describe('analytics aggregation', () => {
   });
 });
 
+describe('analytics edge cases', () => {
+  it('excludes bot matches from the first-seat heuristic', () => {
+    const { db } = openDatabase(':memory:');
+    const bot = simulate(9, ['human', 'bot']);
+    insertAnalyticsMatch(db, bot.record, '0.7.7');
+    const summary = getAnalyticsSummary(db, {});
+    expect(summary.totals.matches).toBe(1);
+    expect(summary.totals.botMatches).toBe(1);
+    expect(summary.totals.firstSeatWinRate).toBeNull();
+  });
+
+  it('survives corrupt JSON columns and invalid end reasons', () => {
+    const { db } = openDatabase(':memory:');
+    const { record } = simulate(11, ['human', 'guest']);
+    insertAnalyticsMatch(db, record, '0.7.6');
+    db.prepare("UPDATE analytics_matches SET seats = 'not json', seat_types = '{', summary = 'oops', end_reason = 'bogus' WHERE id = ?").run(record.id);
+    db.prepare("INSERT INTO analytics_timeline (match_id, seq, round, seat, kind, card_id, data, at_ms) VALUES (?, 99999, 1, 0, 'x', NULL, 'not json', 0)").run(record.id);
+
+    const summary = getAnalyticsSummary(db, {});
+    expect(summary.totals.matches).toBe(1);
+    expect(Number.isFinite(summary.totals.endReasons.hp)).toBe(true);
+    expect(summary.totals.endReasons.hp + summary.totals.endReasons.surrender + summary.totals.endReasons.forfeit).toBe(0);
+
+    const detail = getAnalyticsMatchDetail(db, record.id);
+    expect(detail).not.toBeNull();
+    // A corrupt timeline payload becomes an empty object instead of throwing.
+    expect(detail!.timeline.at(-1)!.data).toEqual({});
+  });
+
+  it('records real event timestamps and marks a truncated timeline', () => {
+    let state = createMatch({ seed: 17, names: ['A', 'B'], firstRound: true, mode: 'quicks' });
+    const collector = new MatchAnalytics(
+      {
+        id: 'm-17',
+        mode: 'quicks',
+        seats: [
+          { type: 'human', deck: deckOf(state, 0) },
+          { type: 'human', deck: deckOf(state, 1) },
+        ],
+        draft: false,
+        firstRound: true,
+        startedAt: 1000,
+      },
+      state,
+    );
+    const r = applyAction(state, { type: 'endTurn', side: 0 });
+    if (r.ok) {
+      collector.ingest(r.events, 5000);
+      state = r.state;
+    }
+    // Flood the timeline past its cap with cheap events.
+    for (let i = 0; i < 6001; i++) collector.ingest([{ type: 'draw', player: 0, count: 1 }], 6000 + i);
+    const record = collector.finish({ endedAt: 9000, endReason: 'surrender', winnerSeat: 1, state });
+    expect(record.timeline.length).toBe(6000);
+    expect(record.timelineTruncated).toBe(true);
+    expect(record.timeline[0]!.atMs).toBe(1000);
+    // Ingested events carry the timestamp they were fed, not Date.now().
+    expect(record.timeline[1]!.atMs).toBe(6000);
+    expect(record.timeline.some(t => t.atMs >= 6000 && t.atMs < 12001)).toBe(true);
+    // The cap is a hard stop; the truncation flag is how consumers know the
+    // end marker and later events were dropped.
+    expect(record.timeline.at(-1)!.kind).toBe('draw');
+    expect(record.endedAt).toBe(9000);
+  });
+
+  it('upserts duplicate draft picks instead of failing on the unique index', () => {
+    const { db } = openDatabase(':memory:');
+    const pick = { draftId: 'd-1', seat: 0, round: 1, offer: ['strike', 'defend'] as CardId[], picks: ['strike'] as CardId[], atMs: 1 };
+    insertAnalyticsDraftPick(db, pick, '0.7.6');
+    insertAnalyticsDraftPick(db, { ...pick, picks: ['defend'], atMs: 2 }, '0.7.6');
+    const rows = db.prepare('SELECT picks, at_ms FROM analytics_draft_picks').all() as Array<{ picks: string; at_ms: number }>;
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]!.picks)).toEqual(['defend']);
+    expect(rows[0]!.at_ms).toBe(2);
+  });
+});
+
 describe('analytics events sanitisation', () => {
   it('ignores events after finish and keeps timeline bounded', () => {
     let state = createMatch({ seed: 13, names: ['A', 'B'], firstRound: true, mode: 'quicks' });
@@ -173,6 +251,7 @@ describe('analytics events sanitisation', () => {
           { type: 'human', deck: deckOf(state, 1) },
         ],
         draft: false,
+        firstRound: true,
         startedAt: 0,
       },
       state,
