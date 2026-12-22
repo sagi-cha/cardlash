@@ -1,3 +1,13 @@
+import type {
+  ActiveMatchesMessage,
+  ClockStateMessage,
+  PlayDailyMessage,
+  QueueJoinMessage,
+  QueueStateMessage as CompetitiveQueueStateMessage,
+  RatingUpdateMessage,
+  RejoinMatchMessage,
+  ResignMatchMessage,
+} from './competitive';
 import type { ClassId, GameEvent, GameMode, GameSnapshot, PlayerIndex } from './types';
 
 /** WebSocket message protocol shared by browser client and server. */
@@ -15,12 +25,15 @@ export type ClientMessage =
   | { type: 'surrender' }
   | { type: 'leaveRoom' }
   | { type: 'rematch' }
-  | { type: 'queueJoin'; mode?: GameMode; classId?: ClassId }
+  | (QueueJoinMessage & { classId?: ClassId })
   | { type: 'queueLeave' }
   | { type: 'playBot'; difficulty?: BotDifficulty; mode?: GameMode; classId?: ClassId }
   | { type: 'pauseBot' }
   | { type: 'resumeBot' }
-  | { type: 'draftPick'; cardIds: string[] };
+  | { type: 'draftPick'; cardIds: string[] }
+  | RejoinMatchMessage
+  | ResignMatchMessage
+  | PlayDailyMessage;
 
 export type ErrorCode =
   | 'ROOM_NOT_FOUND'
@@ -32,7 +45,7 @@ export type ErrorCode =
   | 'SIGN_IN_REQUIRED'
   | 'RATE_LIMITED';
 
-/** Per-mode matchmaking queue counts (plus the total, which equals the sum). */
+/** Per-mode matchmaking queue counts (plus the total waiting players, counted once each). */
 export interface QueueCounts {
   total: number;
   quicks: number;
@@ -60,11 +73,10 @@ export interface DraftView {
   classRound: boolean;
 }
 
-interface QueueStateMessage {
-  type: 'queueState';
-  inQueue: boolean;
-  waiting: number;
+interface QueueStateMessage extends CompetitiveQueueStateMessage {
+  /** First queued mode, for surfaces that still show one; null when not queued. */
   mode: GameMode | null;
+  /** Live queue sizes for the lobby. */
   queues: QueueCounts;
 }
 
@@ -75,6 +87,9 @@ export type ServerMessage =
   | { type: 'presence'; connected: [boolean, boolean]; graceDeadline: number | null }
   | { type: 'rematchState'; offered: boolean; accepted: boolean }
   | QueueStateMessage
+  | ClockStateMessage
+  | RatingUpdateMessage
+  | ActiveMatchesMessage
   | { type: 'draftState'; draft: DraftView }
   | { type: 'error'; code: ErrorCode; message: string }
   | { type: 'actionRejected'; code: ErrorCode; message: string };

@@ -85,7 +85,12 @@ export interface ResignMatchMessage {
   matchId: string;
 }
 
-export type CompetitiveClientMessage = QueueJoinMessage | RejoinMatchMessage | ResignMatchMessage;
+/** Start today's seeded daily challenge match. */
+export interface PlayDailyMessage {
+  type: 'playDaily';
+}
+
+export type CompetitiveClientMessage = QueueJoinMessage | RejoinMatchMessage | ResignMatchMessage | PlayDailyMessage;
 
 export type CompetitiveServerMessage =
   | QueueStateMessage
@@ -180,6 +185,10 @@ export interface PlayerSearchEntry {
   username: string;
   avatarUrl: string | null;
   rating: number | null;
+  /** Ladder placement in the current season, when ranked. */
+  rank?: number | null;
+  /** Active class, when the account has one saved. */
+  classId?: ClassId | null;
 }
 
 export interface PlayerSearchPayload {
@@ -294,3 +303,13 @@ export interface ReplayPayload {
 export interface MatchHistoryPayload {
   matches: MatchHistoryEntry[];
 }
+
+/* ================= CUSTOM DECK RULES ================= */
+
+/** A legal custom deck: 40 cards, 4 from the owner's class, at most 2 copies, power <= 52. */
+export const DECK_SIZE = 40;
+export const DECK_CLASS_CARDS = 4;
+export const DECK_MAX_COPIES = 2;
+export const DECK_POWER_CAP = 52;
+export const MAX_DECKS = 10;
+export const DECK_NAME_MAX = 40;

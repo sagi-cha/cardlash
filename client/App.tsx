@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { ROOM_CODE_LENGTH } from '../shared/cards';
+import type { ActiveMatchSummary, ClockSeconds, ClockStateMessage } from '../shared/competitive';
 import type { LegalConfig } from '../shared/legal';
 import type { BotDifficulty, ClientMessage, DraftView, QueueCounts, ServerMessage } from '../shared/protocol';
 import { isClassId } from '../shared/classes';
@@ -14,12 +15,13 @@ import { Draft } from './Draft';
 
 import { SvgDefs } from './cards';
 import { playAdopted, playEvents } from './effects';
-import { Home } from './Home';
+import { Home, type QueueJoinOptions } from './Home';
 import type { SessionUser } from './me';
 import { LegalPage, type LegalPageId } from './Legal';
 import { WaitingRoom } from './Lobby';
 import { Match } from './Match';
 import { GameSocket, type ConnectionStatus } from './net';
+import { Replay } from './Replay';
 import { clearSession, loadClass, loadSession, saveClass, saveSession, type StoredSession } from './storage';
 import { SurveyModal } from './SurveyModal';
 
@@ -29,6 +31,11 @@ interface QueueState {
   inQueue: boolean;
   mode: GameMode | null;
   queues: QueueCounts;
+  /** Competitive multi-queue fields from the queueState message. */
+  modes?: GameMode[];
+  waiting?: number;
+  elapsedMs?: number;
+  canWiden?: boolean;
 }
 
 interface QueuedUpdate {
@@ -50,6 +57,18 @@ function initialRoomCode(): string {
   }
 }
 
+/** Keeps the ?replay= URL parameter in sync with the open replay viewer. */
+function syncReplayParam(matchId: string | null): void {
+  try {
+    const url = new URL(window.location.href);
+    if (matchId) url.searchParams.set('replay', matchId);
+    else url.searchParams.delete('replay');
+    window.history.replaceState(null, '', url.toString());
+  } catch {
+    // ignore
+  }
+}
+
 export function App() {
   const { data: authSession, isPending: authPending, refetch: refetchAuth } = authClient.useSession();
   const user: SessionUser | null = authSession?.user
@@ -67,6 +86,15 @@ export function App() {
   const [presence, setPresence] = useState<PresenceState | null>(null);
   const [rematch, setRematch] = useState<{ offered: boolean; accepted: boolean }>({ offered: false, accepted: false });
   const [queue, setQueue] = useState<QueueState>({ inQueue: false, mode: null, queues: EMPTY_QUEUES });
+  const [clock, setClock] = useState<ClockStateMessage | null>(null);
+  const [activeMatches, setActiveMatches] = useState<ActiveMatchSummary[]>([]);
+  const [replayMatchId, setReplayMatchId] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('replay');
+    } catch {
+      return null;
+    }
+  });
   const [draft, setDraft] = useState<DraftView | null>(null);
   const [surveyPrompt, setSurveyPrompt] = useState<{ mandatory: boolean } | null>(null);
   const [legalPage, setLegalPage] = useState<LegalPageId | null>(null);
@@ -91,7 +119,7 @@ export function App() {
   const processingRef = useRef(false);
   const pendingRef = useRef(false);
   const busyRef = useRef(false);
-  const queuedModeRef = useRef<GameMode | null>(null);
+  const lastQueueRef = useRef<{ modes: GameMode[]; widen?: boolean; clock?: ClockSeconds } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const handleMessageRef = useRef<(msg: ServerMessage) => void>(() => undefined);
 
@@ -169,7 +197,7 @@ export function App() {
         setSession(stored);
         setWaitingCode(msg.code);
         setError(null);
-        queuedModeRef.current = null;
+        lastQueueRef.current = null;
         setQueue(prev => ({ inQueue: false, mode: null, queues: prev.queues }));
         break;
       }
@@ -177,8 +205,25 @@ export function App() {
         setWaitingCode(msg.code);
         break;
       case 'queueState':
-        queuedModeRef.current = msg.inQueue ? msg.mode : null;
-        setQueue({ inQueue: msg.inQueue, mode: msg.mode, queues: msg.queues });
+        if (!msg.inQueue) lastQueueRef.current = null;
+        setQueue({
+          inQueue: msg.inQueue,
+          mode: msg.mode,
+          queues: msg.queues,
+          modes: msg.modes,
+          waiting: msg.waiting,
+          elapsedMs: msg.elapsedMs,
+          canWiden: msg.canWiden,
+        });
+        break;
+      case 'clockState':
+        setClock(msg);
+        break;
+      case 'activeMatches':
+        setActiveMatches(msg.matches);
+        break;
+      case 'ratingUpdate':
+        showToast(`Rating ${msg.delta >= 0 ? '+' : ''}${msg.delta} → ${msg.rating} (${msg.season})`);
         break;
       case 'draftState':
         setDraft(msg.draft);
@@ -189,6 +234,9 @@ export function App() {
         if (msg.initial) {
           setRematch({ offered: false, accepted: false });
           setDraft(null);
+          setClock(null);
+          setReplayMatchId(null);
+          syncReplayParam(null);
         }
         queueRef.current.push({ snapshot: msg.snapshot, events: msg.events, initial: msg.initial });
         setBusyBoth(true);
@@ -233,8 +281,15 @@ export function App() {
           setSession(stored);
           setWaitingCode(stored.code);
           socketRef.current?.send({ type: 'joinRoom', code: stored.code, token: stored.token, classId: classRef.current });
-        } else if (queuedModeRef.current) {
-          socketRef.current?.send({ type: 'queueJoin', mode: queuedModeRef.current, classId: classRef.current });
+        } else if (lastQueueRef.current) {
+          const pendingQueue = lastQueueRef.current;
+          socketRef.current?.send({
+            type: 'queueJoin',
+            modes: pendingQueue.modes,
+            widen: pendingQueue.widen,
+            clock: pendingQueue.clock,
+            classId: classRef.current,
+          });
         }
       },
       onStatus: setStatus,
@@ -247,7 +302,7 @@ export function App() {
       queueRef.current = [];
       processingRef.current = false;
       pendingRef.current = false;
-      queuedModeRef.current = null;
+      lastQueueRef.current = null;
       setQueue({ inQueue: false, mode: null, queues: EMPTY_QUEUES });
       setDraft(null);
     };
@@ -332,13 +387,52 @@ export function App() {
     send({ type: 'joinRoom', code: normalized, classId: classRef.current });
   };
 
-  const handleQueueJoin = (mode: GameMode) => {
+  const handleQueueJoinModes = (modes: GameMode[], options: QueueJoinOptions = {}) => {
     if (!userRef.current) {
       setError('Sign in to join the queue.');
       return;
     }
     setError(null);
-    send({ type: 'queueJoin', mode, classId: classRef.current });
+    lastQueueRef.current = { modes, widen: options.widen, clock: options.clock };
+    send({
+      type: 'queueJoin',
+      modes,
+      widen: options.widen,
+      clock: options.clock,
+      classId: classRef.current,
+    });
+  };
+
+  const handleQueueJoin = (mode: GameMode) => {
+    handleQueueJoinModes([mode]);
+  };
+
+  const handleRejoinMatch = (matchId: string) => {
+    handleCloseReplay();
+    send({ type: 'rejoinMatch', matchId });
+  };
+
+  const handleResignMatch = (matchId: string) => {
+    send({ type: 'resignMatch', matchId });
+  };
+
+  const handlePlayDaily = () => {
+    if (!userRef.current) {
+      setError('Sign in to play the daily challenge.');
+      return;
+    }
+    setError(null);
+    send({ type: 'playDaily' });
+  };
+
+  const handleOpenReplay = (matchId: string) => {
+    setReplayMatchId(matchId);
+    syncReplayParam(matchId);
+  };
+
+  const handleCloseReplay = () => {
+    setReplayMatchId(null);
+    syncReplayParam(null);
   };
 
   const handleQueueLeave = () => {
@@ -438,6 +532,7 @@ export function App() {
     snapshotRef.current = null;
     setSnapshot(null);
     setDraft(null);
+    setClock(null);
     queueRef.current = [];
     setPresence(null);
     setRematch({ offered: false, accepted: false });
@@ -502,53 +597,61 @@ export function App() {
 
   // ?demo=1 wins over any live socket snapshot so QA captures are stable.
   const demoSnap = wantsDemo() ? buildDemoSnapshot() : null;
-  const content =
-    snapshot || demoSnap ? (
-      <Match
-        snapshot={demoSnap ?? snapshot!}
-        dom={domRef.current}
-        busy={busy}
-        connection={status}
-        presence={presence}
-        rematch={rematch}
-        onRematch={handleRematch}
-        onRequeue={handleRequeue}
-        onPlace={handlePlace}
-        onUnplace={handleUnplace}
-        onMoveQueued={handleMoveQueued}
-        onMulligan={handleMulligan}
-        onEndTurn={handleEndTurn}
-        onSurrender={handleSurrender}
-        onLeave={handleLeave}
-        onPauseBot={handlePauseBot}
-        onResumeBot={handleResumeBot}
-      />
-    ) : draft && (session || waitingCode) ? (
-      <Draft draft={draft} busy={busy} status={status} onPick={handleDraftPick} onLeave={handleLeave} />
-    ) : session || waitingCode ? (
-      <WaitingRoom code={waitingCode ?? session?.code ?? ''} status={status} onCancel={handleLeave} />
-    ) : (
-      <Home
-        user={user}
-        authPending={authPending}
-        code={code}
-        error={error}
-        status={status}
-        queue={queue}
-        classId={classId}
-        onClassChange={handleClassChange}
-        onCodeChange={setCode}
-        onCreate={handleCreate}
-        onJoin={handleJoin}
-        onQueueJoin={handleQueueJoin}
-        onQueueLeave={handleQueueLeave}
-        onPlayBot={handlePlayBot}
-        onAuthChanged={handleAuthChanged}
-        onOpenLegal={setLegalPage}
-        onOpenCookieSettings={openCookieSettings}
-        onAccountDeleted={handleAccountDeleted}
-      />
-    );
+  const content = replayMatchId ? (
+    <Replay matchId={replayMatchId} onExit={handleCloseReplay} />
+  ) : snapshot || demoSnap ? (
+    <Match
+      snapshot={demoSnap ?? snapshot!}
+      dom={domRef.current}
+      busy={busy}
+      connection={status}
+      presence={presence}
+      rematch={rematch}
+      clock={clock}
+      onRematch={handleRematch}
+      onRequeue={handleRequeue}
+      onPlace={handlePlace}
+      onUnplace={handleUnplace}
+      onMoveQueued={handleMoveQueued}
+      onMulligan={handleMulligan}
+      onEndTurn={handleEndTurn}
+      onSurrender={handleSurrender}
+      onLeave={handleLeave}
+      onPauseBot={handlePauseBot}
+      onResumeBot={handleResumeBot}
+    />
+  ) : draft && (session || waitingCode) ? (
+    <Draft draft={draft} busy={busy} status={status} onPick={handleDraftPick} onLeave={handleLeave} />
+  ) : session || waitingCode ? (
+    <WaitingRoom code={waitingCode ?? session?.code ?? ''} status={status} onCancel={handleLeave} />
+  ) : (
+    <Home
+      user={user}
+      authPending={authPending}
+      code={code}
+      error={error}
+      status={status}
+      queue={queue}
+      classId={classId}
+      activeMatches={activeMatches}
+      onClassChange={handleClassChange}
+      onCodeChange={setCode}
+      onCreate={handleCreate}
+      onJoin={handleJoin}
+      onQueueJoin={handleQueueJoin}
+      onQueueJoinModes={handleQueueJoinModes}
+      onQueueLeave={handleQueueLeave}
+      onPlayBot={handlePlayBot}
+      onPlayDaily={handlePlayDaily}
+      onRejoinMatch={handleRejoinMatch}
+      onResignMatch={handleResignMatch}
+      onOpenReplay={handleOpenReplay}
+      onAuthChanged={handleAuthChanged}
+      onOpenLegal={setLegalPage}
+      onOpenCookieSettings={openCookieSettings}
+      onAccountDeleted={handleAccountDeleted}
+    />
+  );
 
   return (
     <>

@@ -3,10 +3,9 @@ import type { CardType, GameMode } from './types';
 
 /**
  * Game modes exposed by the lobby, each with its own matchmaking queue and
- * wins-only leaderboard. TODO(rooms-runtime, Phase 1 S2): add 'timed' and
- * 'ranked' once their queues, clocks and custom decks are playable.
+ * wins-only leaderboard.
  */
-export const GAME_MODES: readonly GameMode[] = ['quicks', 'duels', 'drafts'];
+export const GAME_MODES: readonly GameMode[] = ['quicks', 'duels', 'drafts', 'timed', 'ranked'];
 
 export interface ModeInfo {
   id: GameMode;
