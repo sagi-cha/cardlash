@@ -230,3 +230,24 @@ Listener rules that keep this bounded: a listener's own effect never triggers fu
 listeners, each listener fires at most twice per turn, and at most four listener triggers happen
 per turn. Turn-start listeners fire for the player whose turn begins. Powers register their
 listener permanently; asides carry theirs while they last.
+
+## Post-review revisions
+
+An impartial review of the whole set flagged redundant pairs, outliers and misleading text. The
+count stays at 150; the weaker card of each pair was differentiated instead of cut. Card ids are
+stable.
+
+- Differentiated: Perfect Strike (scales with hand size), Spellweave (draws on Power instead of
+  warding), Guardian Angel (ward when damaged, no longer a lesser Sanctuary), Bloodlust (damage
+  when healing), Arcane Mark (energy at turn start), Blood Tithe (drain at turn start), Mend
+  (heal 5), Cursed Veil (2 Weak), Blood Offering (3 energy), Crimson Surge (Strength plus a
+  smaller next-attack bonus), Shadowstep (energy against wards), Foresight (scales with asides),
+  Frost Lance (draws against wards), Hex Weaver (Vulnerable against wardless foes), Twin Fang (2
+  damage twice), Arcane Missile (scales with Powers), Ward Breaker (shatters first, then deals the
+  ward's Block), Runic Barrier (extra ward after a Power).
+- Tuned: Unbroken Onslaught capped at +20, Momentum +1 per prior card, Feint 1 damage, Soul
+  Harvest and Duelist's Poise 3 energy, Regeneration 3, Living Wall 1 energy, Unyielding 3 per
+  ward, Lethal Tempo 3/5, Ward Song 50%.
+- Renamed: Overclock -> Frenzied Cast, Invigorate -> Blood Rush, Pack Leader -> Killer Instinct,
+  Read the Room -> Take the Measure, Counterplay -> Parry, Lethal Tempo -> Killing Rhythm,
+  Study -> Contingency, Dash -> Footwork.

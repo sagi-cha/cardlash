@@ -1734,12 +1734,12 @@ describe('procs', () => {
   });
 
   it('listener asides fire while they last', () => {
-    const s = craft({ p0: ['bloodlust', 'strike'], p0Hp: 80, ruleset: 'experimental' });
+    const s = craft({ p0: ['bloodlust', 'mend'], p0Hp: 80, ruleset: 'experimental' });
     let cur = place(s, 0, s.players[0]!.hand.find(c => c.cardId === 'bloodlust')!).state;
-    cur = place(cur, 0, cur.players[0]!.hand.find(c => c.cardId === 'strike')!).state;
+    cur = place(cur, 0, cur.players[0]!.hand.find(c => c.cardId === 'mend')!).state;
     const out = endTurn(cur, 0);
     expect(out.events.some(e => e.type === 'listenerTriggered')).toBe(true);
-    expect(out.state.players[0]!.hp).toBe(81);
+    expect(out.state.players[0]!.hp).toBe(85);
   });
 
   it('turn-start and card-played listeners fire under the experimental ruleset', () => {

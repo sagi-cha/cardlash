@@ -196,9 +196,9 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   frostlance: {
     id: 'frostlance', name: 'Frost Lance', cost: 1, type: 'attack',
-    text: 'Deal 3 damage. Apply 1 Weak.',
+    text: 'Deal 3 damage. Apply 1 Weak. Draw a card if the enemy has a ward.',
     tags: ['frost'],
-    play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.applyWeak(1); },
+    play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.applyWeak(1); if (ctx.targetWardCount > 0) ctx.drawCards(1); },
   },
   arcanebolt: {
     id: 'arcanebolt', name: 'Arcane Bolt', cost: 1, type: 'attack',
@@ -208,8 +208,8 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   wardbreaker: {
     id: 'wardbreaker', name: 'Ward Breaker', cost: 1, type: 'attack',
-    text: 'Deal 3 damage. Shatter the enemy\u2019s newest ward.',
-    play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.shatterNewestWard(); },
+    text: 'Shatter the enemy\u2019s newest ward, then deal its Block as damage.',
+    play: ctx => { const hp = ctx.shatterNewestWard(); if (hp > 0) ctx.dealDamage(hp); },
   },
   chainstrike: {
     id: 'chainstrike', name: 'Chain Strike', cost: 1, type: 'attack',
@@ -235,11 +235,11 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   twinfang: {
     id: 'twinfang', name: 'Twin Fang', cost: 2, type: 'attack',
-    text: 'Deal 3 damage twice. If the enemy is Bleeding, apply 2 Bleed.',
+    text: 'Deal 2 damage twice. If the enemy is Bleeding, apply 2 Bleed.',
     tags: ['bleed'],
     play: ctx => {
       let lethal = false;
-      for (let i = 0; i < 2; i++) { if (ctx.dealDamage(3).lethal) { lethal = true; break; } }
+      for (let i = 0; i < 2; i++) { if (ctx.dealDamage(2).lethal) { lethal = true; break; } }
       if (!lethal && ctx.targetBleed > 0) ctx.applyBleed(2);
     },
   },
@@ -296,8 +296,8 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   perfectstrike: {
     id: 'perfectstrike', name: 'Perfect Strike', cost: 3, type: 'attack',
-    text: 'Deal 12 damage. +6 if the enemy is Vulnerable.',
-    play: ctx => { ctx.dealDamage(ctx.targetVuln > 0 ? 18 : 12); },
+    text: 'Deal 10 damage. +2 per card in your hand.',
+    play: ctx => { ctx.dealDamage(10 + 2 * ctx.handCount); },
   },
   apocalypse: {
     id: 'apocalypse', name: 'Apocalypse', cost: 4, type: 'attack',
@@ -403,7 +403,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: () => {},
   },
   packleader: {
-    id: 'packleader', name: 'Pack Leader', cost: 2, type: 'power',
+    id: 'packleader', name: 'Killer Instinct', cost: 2, type: 'power',
     text: 'Whenever you play an Attack, gain 1 Strength.',
     listener: {
       on: 'cardPlayed',
@@ -483,9 +483,9 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   mend: {
     id: 'mend', name: 'Mend', cost: 1, type: 'skill',
-    text: 'Heal 4 HP.',
+    text: 'Heal 5 HP.',
     tags: ['heal'],
-    play: ctx => { ctx.healSelf(4); },
+    play: ctx => { ctx.healSelf(5); },
   },
   fielddressing: {
     id: 'fielddressing', name: 'Field Dressing', cost: 0, type: 'skill',
@@ -514,7 +514,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.drawCards(1); if (ctx.cardsPlayedThisTurn > 1) ctx.drawCards(1); },
   },
   overclock: {
-    id: 'overclock', name: 'Overclock', cost: 1, type: 'skill',
+    id: 'overclock', name: 'Frenzied Cast', cost: 1, type: 'skill',
     text: 'Gain 1 Energy next turn. Draw 2 cards. Apply 1 Weak to yourself.',
     tags: ['energy', 'draw'],
     play: ctx => { ctx.gainEnergy(1); ctx.drawCards(2); ctx.applyWeakToSelf(1); },
@@ -577,14 +577,14 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- Aside batch: temporary listeners ----
   bloodlust: {
     id: 'bloodlust', name: 'Bloodlust', cost: 1, type: 'aside',
-    text: '2 rounds: whenever you deal damage, heal 1 HP.',
-    listener: { on: 'damageDealt', text: 'Heal 1 when you deal damage.', effect: ctx => { ctx.healSelf(1); } },
+    text: '2 rounds: whenever you heal, deal 1 damage to the enemy.',
+    listener: { on: 'hpHealed', text: 'Deal 1 when you heal.', effect: ctx => { ctx.dealDamage(1); } },
     play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
   },
   guardianangel: {
     id: 'guardianangel', name: 'Guardian Angel', cost: 2, type: 'aside',
-    text: '3 rounds: whenever you create a ward, heal 1 HP.',
-    listener: { on: 'wardCreated', text: 'Heal 1 when you create a ward.', effect: ctx => { ctx.healSelf(1); } },
+    text: '3 rounds: whenever the enemy damages you, leave a 1 Block ward.',
+    listener: { on: 'damageTaken', text: 'Leave a 1 Block ward when the enemy damages you.', effect: ctx => { ctx.leaveWard(1); } },
     play: ctx => { ctx.leaveAside(0, 3, 'mark'); },
   },
   vengeance: {
@@ -594,7 +594,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
   },
   study: {
-    id: 'study', name: 'Study', cost: 1, type: 'aside',
+    id: 'study', name: 'Contingency', cost: 1, type: 'aside',
     text: '3 rounds: whenever you play an Instant, draw a card.',
     listener: {
       on: 'cardPlayed',
@@ -626,7 +626,7 @@ export const CARDS: Record<CardId, CardDef> = {
 
   // ---- Instant batch ----
   readtheroom: {
-    id: 'readtheroom', name: 'Read the Room', cost: 0, type: 'instant',
+    id: 'readtheroom', name: 'Take the Measure', cost: 0, type: 'instant',
     text: 'Draw a card. Draw another if the enemy has a ward.',
     tags: ['draw'],
     play: ctx => { ctx.drawCards(1); if (ctx.targetWardCount > 0) ctx.drawCards(1); },
@@ -649,7 +649,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.gainEnergy(1); if (ctx.selfWardCount > 0) ctx.drawCards(1); },
   },
   invigorate: {
-    id: 'invigorate', name: 'Invigorate', cost: 0, type: 'instant',
+    id: 'invigorate', name: 'Blood Rush', cost: 0, type: 'instant',
     text: 'Gain 1 Energy. Draw a card. Lose 1 HP.',
     tags: ['energy', 'draw'],
     play: ctx => { ctx.gainEnergy(1); ctx.drawCards(1); ctx.loseHpSelf(1); },
@@ -665,7 +665,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.empowerNextAttackVuln(1); },
   },
   dash: {
-    id: 'dash', name: 'Dash', cost: 0, type: 'instant',
+    id: 'dash', name: 'Footwork', cost: 0, type: 'instant',
     text: 'Draw a card. Gain 1 Energy if you hold an Attack.',
     tags: ['draw'],
     play: ctx => { ctx.drawCards(1); if (ctx.handTypes.includes('attack')) ctx.gainEnergy(1); },
@@ -784,9 +784,9 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   shadowstep: {
     id: 'shadowstep', name: 'Shadowstep', cost: 0, type: 'instant',
-    text: 'Draw 2 cards. Lose 1 HP.',
+    text: 'Draw 2 cards. Gain 1 Energy if the enemy has a ward.',
     tags: ['draw'],
-    play: ctx => { ctx.drawCards(2); ctx.loseHpSelf(1); },
+    play: ctx => { ctx.drawCards(2); if (ctx.targetWardCount > 0) ctx.gainEnergy(1); },
   },
   markedfordeath: {
     id: 'markedfordeath', name: 'Marked for Death', cost: 1, type: 'aside',
@@ -808,7 +808,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.applyBleed(3); },
   },
   lethaltempo: {
-    id: 'lethaltempo', name: 'Lethal Tempo', cost: 2, type: 'skill',
+    id: 'lethaltempo', name: 'Killing Rhythm', cost: 2, type: 'skill',
     text: 'Gain 3 Strength. Gain 2 more if the enemy is Bleeding.',
     play: ctx => { ctx.gainStrength(ctx.targetBleed > 0 ? 5 : 3); },
   },
@@ -816,9 +816,9 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- Class cards: Berserker ----
   bloodoffering: {
     id: 'bloodoffering', name: 'Blood Offering', cost: 0, type: 'instant',
-    text: 'Lose 3 HP. Gain 2 Energy.',
+    text: 'Lose 3 HP. Gain 3 Energy.',
     tags: ['energy'],
-    play: ctx => { ctx.loseHpSelf(3); ctx.gainEnergy(2); },
+    play: ctx => { ctx.loseHpSelf(3); ctx.gainEnergy(3); },
   },
   recklesscharge: {
     id: 'recklesscharge', name: 'Reckless Charge', cost: 1, type: 'attack',
@@ -854,8 +854,8 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   crimsonsurge: {
     id: 'crimsonsurge', name: 'Crimson Surge', cost: 0, type: 'instant',
-    text: 'Your next Attack this turn deals +3 damage.',
-    play: ctx => { ctx.empowerNextAttack(3); },
+    text: 'Gain 1 Strength. Your next Attack this turn deals +1 damage.',
+    play: ctx => { ctx.gainStrength(1); ctx.empowerNextAttack(1); },
   },
   undying: {
     id: 'undying', name: 'Undying', cost: 3, type: 'skill',
@@ -881,15 +881,15 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   arcanemissile: {
     id: 'arcanemissile', name: 'Arcane Missile', cost: 1, type: 'attack',
-    text: 'Deal 4 damage. +1 per other card you played this turn.',
+    text: 'Deal 4 damage. +2 per Power you have.',
     tags: ['arcane'],
-    play: ctx => { ctx.dealDamage(4 + Math.max(0, ctx.cardsPlayedThisTurn - 1)); },
+    play: ctx => { ctx.dealDamage(4 + 2 * ctx.selfPowerCount); },
   },
   runicbarrier: {
     id: 'runicbarrier', name: 'Runic Barrier', cost: 1, type: 'skill',
-    text: 'Leave a 3 Block ward. Draw a card if you have a Power.',
-    tags: ['ward', 'draw'],
-    play: ctx => { ctx.leaveWard(3); if (ctx.selfPowerCount > 0) ctx.drawCards(1); },
+    text: 'Leave a 3 Block ward. Leave 2 more if you played a Power this turn.',
+    tags: ['ward'],
+    play: ctx => { ctx.leaveWard(3); if (ctx.playedTypesThisTurn.includes('power')) ctx.leaveWard(2); },
   },
   manaburn: {
     id: 'manaburn', name: 'Mana Burn', cost: 2, type: 'attack',
@@ -899,11 +899,11 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   spellweave: {
     id: 'spellweave', name: 'Spellweave', cost: 2, type: 'power',
-    text: 'Whenever you play a Power, leave a 2 Block ward.',
+    text: 'Whenever you play a Power, draw a card.',
     listener: {
       on: 'cardPlayed',
-      text: 'Leave a 2 Block ward when you play a Power.',
-      effect: ctx => { if (ctx.cardType === 'power') ctx.leaveWard(2); },
+      text: 'Draw 1 when you play a Power.',
+      effect: ctx => { if (ctx.cardType === 'power') ctx.drawCards(1); },
     },
     play: () => {},
   },
@@ -915,9 +915,9 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   arcanemark: {
     id: 'arcanemark', name: 'Arcane Mark', cost: 1, type: 'aside',
-    text: '2 rounds: at your turn start, draw a card.',
+    text: '2 rounds: at your turn start, gain 1 Energy.',
     tags: ['arcane'],
-    listener: { on: 'turnStarted', text: 'Draw a card at turn start.', effect: ctx => { ctx.drawCards(1); } },
+    listener: { on: 'turnStarted', text: 'Gain 1 Energy at turn start.', effect: ctx => { ctx.gainEnergy(1); } },
     play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
   },
   counterspell: {
@@ -929,15 +929,15 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- Class cards: Oracle ----
   foresight: {
     id: 'foresight', name: 'Foresight', cost: 0, type: 'instant',
-    text: 'Draw 2 cards. Draw 1 more if you have an aside.',
+    text: 'Draw a card. Draw 1 more per aside you have (max 2 more).',
     tags: ['draw'],
-    play: ctx => { ctx.drawCards(2); if (ctx.selfAsideCount > 0) ctx.drawCards(1); },
+    play: ctx => { ctx.drawCards(1 + Math.min(2, ctx.selfAsideCount)); },
   },
   hexweaver: {
     id: 'hexweaver', name: 'Hex Weaver', cost: 1, type: 'attack',
-    text: 'Deal 2 damage. Apply 1 Weak.',
+    text: 'Deal 2 damage. Apply 1 Weak. Apply 1 Vulnerable if the enemy has no wards.',
     tags: ['arcane'],
-    play: ctx => { const r = ctx.dealDamage(2); if (!r.lethal) ctx.applyWeak(1); },
+    play: ctx => { const r = ctx.dealDamage(2); if (!r.lethal) ctx.applyWeak(1); if (ctx.targetWardCount === 0) ctx.applyVulnerable(1); },
   },
   eternalflame: {
     id: 'eternalflame', name: 'Eternal Flame', cost: 1, type: 'aside',
@@ -967,8 +967,8 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   cursedveil: {
     id: 'cursedveil', name: 'Cursed Veil', cost: 1, type: 'aside',
-    text: '2 rounds: at the enemy turn start, apply 1 Weak.',
-    play: ctx => { ctx.leaveAsideOnTarget(1, 2, 'weakHolder'); },
+    text: '2 rounds: at the enemy turn start, apply 2 Weak.',
+    play: ctx => { ctx.leaveAsideOnTarget(2, 2, 'weakHolder'); },
   },
   doomsight: {
     id: 'doomsight', name: 'Doom Sight', cost: 2, type: 'attack',
@@ -1019,7 +1019,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
   },
   counterplay: {
-    id: 'counterplay', name: 'Counterplay', cost: 1, type: 'skill',
+    id: 'counterplay', name: 'Parry', cost: 1, type: 'skill',
     text: 'Leave a 3 Block ward. Draw a card if you played an Instant this turn.',
     tags: ['ward', 'draw'],
     play: ctx => { ctx.leaveWard(3); if (ctx.playedTypesThisTurn.includes('instant')) ctx.drawCards(1); },
@@ -1038,11 +1038,11 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- Pool fillers ----
   bloodtithe: {
     id: 'bloodtithe', name: 'Blood Tithe', cost: 1, type: 'aside',
-    text: '2 rounds: at your turn start, lose 1 HP and draw a card.',
+    text: '2 rounds: at your turn start, deal 2 damage and lose 1 HP.',
     listener: {
       on: 'turnStarted',
-      text: 'Lose 1 HP and draw a card at turn start.',
-      effect: ctx => { ctx.loseHpSelf(1); ctx.drawCards(1); },
+      text: 'Deal 2 damage and lose 1 HP at turn start.',
+      effect: ctx => { ctx.dealDamage(2); ctx.loseHpSelf(1); },
     },
     play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
   },
