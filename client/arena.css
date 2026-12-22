@@ -2413,7 +2413,7 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .char-class{display:flex; align-items:baseline; gap:7px; margin:2px 0 3px; font-size:11px; min-width:0}
 .char-class__name{font-weight:800; letter-spacing:.5px; text-transform:uppercase; color:var(--h-brass); white-space:nowrap}
 .char-class__passive{color:var(--h-text-3); font-size:10px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.class-picker{display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 16px}
+.class-picker{display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 16px; padding:0 20px}
 .class-chip{display:flex; flex-direction:column; align-items:flex-start; gap:1px; padding:7px 11px; border-radius:9px; cursor:pointer; border:1.5px solid var(--h-line); background:var(--h-tint); color:var(--h-text-3); font:inherit; text-align:left}
 .class-chip:hover{color:var(--h-text); border-color:var(--h-brass)}
 .class-chip--active{color:var(--h-text); border-color:var(--h-brass); background:var(--h-tint-strong); box-shadow:inset 0 0 0 1px var(--h-brass)}

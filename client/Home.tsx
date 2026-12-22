@@ -410,24 +410,26 @@ function PlayTab({
               <span />
             </div>
           </div>
-          <div className="class-picker" role="radiogroup" aria-label="Active class">
-            {CLASS_IDS.map(id => (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={classId === id}
-                className={`class-chip${classId === id ? ' class-chip--active' : ''}`}
-                onClick={() => onClassChange(id)}
-              >
-                <span className="class-chip__name">{CLASSES[id].name}</span>
-                <small className="class-chip__title">{CLASSES[id].title}</small>
-              </button>
-            ))}
-            <p className="class-picker__passive">
-              <b>{CLASSES[classId].name}:</b> {CLASSES[classId].passive}
-            </p>
-          </div>
+          {user && (
+            <div className="class-picker" role="radiogroup" aria-label="Active class">
+              {CLASS_IDS.map(id => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={classId === id}
+                  className={`class-chip${classId === id ? ' class-chip--active' : ''}`}
+                  onClick={() => onClassChange(id)}
+                >
+                  <span className="class-chip__name">{CLASSES[id].name}</span>
+                  <small className="class-chip__title">{CLASSES[id].title}</small>
+                </button>
+              ))}
+              <p className="class-picker__passive">
+                <b>{CLASSES[classId].name}:</b> {CLASSES[classId].passive}
+              </p>
+            </div>
+          )}
           {GAME_MODES.map(mode => {
             const info = MODE_INFO[mode];
             const inThisQueue = queue.inQueue && queue.mode === mode;
