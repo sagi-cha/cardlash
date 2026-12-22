@@ -19,7 +19,7 @@ import { LegalPage, type LegalPageId } from './Legal';
 import { WaitingRoom } from './Lobby';
 import { Match } from './Match';
 import { GameSocket, type ConnectionStatus } from './net';
-import { clearSession, loadClass, loadName, loadSession, saveClass, saveName, saveSession, type StoredSession } from './storage';
+import { clearSession, loadClass, loadSession, saveClass, saveSession, type StoredSession } from './storage';
 import { SurveyModal } from './SurveyModal';
 
 const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0 };
@@ -57,7 +57,6 @@ export function App() {
   const authUserId = user?.id ?? null;
 
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
-  const [name, setNameState] = useState<string>(() => loadName());
   const [classId, setClassId] = useState<ClassId>(() => loadClass());
   const [code, setCode] = useState<string>(() => initialRoomCode());
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +82,6 @@ export function App() {
 
   const domRef = useRef<ArenaDom>(createArenaDom());
   const socketRef = useRef<GameSocket | null>(null);
-  const nameRef = useRef(name);
   const classRef = useRef<ClassId>(classId);
   const userRef = useRef<SessionUser | null>(user);
   const sessionRef = useRef<StoredSession | null>(session);
@@ -299,11 +297,6 @@ export function App() {
     return ok;
   };
 
-  const setName = (value: string) => {
-    nameRef.current = value;
-    setNameState(value);
-  };
-
   const handleClassChange = (value: ClassId) => {
     setClassId(value);
     saveClass(value);
@@ -317,30 +310,26 @@ export function App() {
   };
 
   const handleCreate = () => {
-    const trimmed = name.trim();
-    if (!userRef.current && !trimmed) {
-      setError('Enter a name before creating a duel.');
+    if (!userRef.current) {
+      setError('Sign in to create a duel.');
       return;
     }
-    if (trimmed) saveName(trimmed);
     setError(null);
-    send({ type: 'createRoom', name: trimmed || userRef.current?.name || '', classId: classRef.current });
+    send({ type: 'createRoom', name: userRef.current.name, classId: classRef.current });
   };
 
   const handleJoin = () => {
-    const trimmed = name.trim();
     const normalized = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, ROOM_CODE_LENGTH);
-    if (!userRef.current && !trimmed) {
-      setError('Enter a name before joining.');
-      return;
-    }
     if (normalized.length !== ROOM_CODE_LENGTH) {
       setError('Enter the 5-character room code.');
       return;
     }
-    if (trimmed) saveName(trimmed);
+    if (!userRef.current) {
+      setError('Sign in to join a duel.');
+      return;
+    }
     setError(null);
-    send({ type: 'joinRoom', code: normalized, name: trimmed || userRef.current?.name || '', classId: classRef.current });
+    send({ type: 'joinRoom', code: normalized, name: userRef.current.name, classId: classRef.current });
   };
 
   const handleQueueJoin = (mode: GameMode) => {
@@ -542,14 +531,12 @@ export function App() {
       <Home
         user={user}
         authPending={authPending}
-        name={name}
         code={code}
         error={error}
         status={status}
         queue={queue}
         classId={classId}
         onClassChange={handleClassChange}
-        onNameChange={setName}
         onCodeChange={setCode}
         onCreate={handleCreate}
         onJoin={handleJoin}

@@ -9,7 +9,6 @@ export interface StoredSession {
 }
 
 const SESSION_KEY = 'cardlash.session';
-const NAME_KEY = 'cardlash.name';
 const CLASS_KEY = 'cardlash.class';
 
 function readJson(key: string, storage: Storage): unknown {
@@ -43,22 +42,6 @@ export function saveSession(session: StoredSession): void {
 export function clearSession(): void {
   try {
     sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    // ignore
-  }
-}
-
-export function loadName(): string {
-  try {
-    return localStorage.getItem(NAME_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-export function saveName(name: string): void {
-  try {
-    localStorage.setItem(NAME_KEY, name);
   } catch {
     // ignore
   }
