@@ -57,7 +57,7 @@ function Terms({ config }: { config: LegalConfig }) {
         <li>upload illegal, offensive or infringing profile pictures;</li>
         <li>submit illegal, offensive or infringing card ideas, text, icons or bug reports;</li>
         <li>impersonate another person or misrepresent your identity;</li>
-        <li>disrupt, overload or attempt to gain unauthorised access to the service;</li>
+        <li>disrupt, overload or attempt to gain unauthorised access to the service, including bypassing rate limits;</li>
         <li>scrape, copy or resell the service without permission.</li>
       </ul>
 
@@ -69,7 +69,8 @@ function Terms({ config }: { config: LegalConfig }) {
         adapt and use your card ideas (name, type, cost, description, functionality and drawn icon) in the community
         gallery and in the game. Card ideas and their icons are shown publicly in the gallery; bug reports are visible
         to admins and are not shown publicly. You confirm that you have the rights needed to upload your picture and
-        submit your ideas and reports. We may remove or reject content that breaks these terms or the law.
+        submit your ideas and reports. Your author identity is not shown next to your idea in the gallery.
+        We may remove or reject content that breaks these terms or the law.
       </p>
 
       <h3>6. Game changes and availability</h3>
@@ -130,11 +131,12 @@ function Privacy({ config }: { config: LegalConfig }) {
       <ul>
         <li><b>Account data:</b> display name, email address and a hashed password.</li>
         <li><b>Session data:</b> session token, expiry time, IP address and browser user agent.</li>
+        <li><b>Rate-limit data:</b> your IP address and recent request counts, used to keep the service available and prevent abuse. These entries are short-lived and stale ones are pruned within 24 hours.</li>
         <li><b>Game data:</b> games played, wins, damage dealt and damage blocked.</li>
         <li><b>Anonymous gameplay analytics:</b> information about each match — game mode, app version, start and end time, duration, rounds, how the match ended, the winner's seat, cards played, energy spent, damage, wards, status effects, draft offers and picks, and a random match identifier. This data contains no account ID, display name, email address or IP address, so it cannot be linked back to you.</li>
         <li><b>Profile picture:</b> the image you upload, stored as a compressed WebP file.</li>
         <li><b>Survey data:</b> optional 0–10 ratings and freehand answers you choose to submit.</li>
-        <li><b>Card idea data:</b> optional name, type, cost and description, the required functionality text and an optional drawn icon you submit, plus the up/down votes you cast on ideas. Submitted ideas and icons are shown publicly in the community gallery.</li>
+        <li><b>Card idea data:</b> optional name, type, cost and description, the required functionality text and an optional drawn icon you submit, plus the up/down votes you cast on ideas. Submitted ideas and icons are shown publicly in the community gallery, but your account name is not shown with them.</li>
         <li><b>Bug report data:</b> the description text you submit when reporting a bug, its status and timestamps. Bug reports are visible to admins and are not shown publicly.</li>
         <li><b>Technical data:</b> standard server logs needed to operate and secure the service.</li>
       </ul>
@@ -172,7 +174,8 @@ function Privacy({ config }: { config: LegalConfig }) {
       <h3>6. Retention</h3>
       <p>
         Account data, stats, profile pictures, survey responses, card ideas, votes and bug reports are kept until you
-        delete your account. Session records expire after 7 days. When you delete your account, we remove your account,
+        delete your account. Session records expire after 7 days, verification records expire with their one-time
+        links, and rate-limit entries are pruned within 24 hours. When you delete your account, we remove your account,
         sessions, stats, profile picture, survey response, card ideas, votes and bug reports from the live database.
       </p>
       <p>

@@ -45,7 +45,9 @@ export function createAuth(db: DatabaseSync, options: AuthOptions) {
     advanced: {
       useSecureCookies: options.baseURL?.startsWith('https://') ?? false,
       ipAddress: {
-        ipAddressHeaders: ['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip'],
+        // Only trust forwarded client-IP headers when the deployment explicitly
+        // lists its reverse proxies; otherwise the header could be spoofed.
+        ipAddressHeaders: trustedProxies && trustedProxies.length > 0 ? ['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip'] : [],
         ...(trustedProxies && trustedProxies.length > 0 ? { trustedProxies } : {}),
       },
     },

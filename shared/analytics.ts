@@ -133,6 +133,8 @@ export interface AnalyticsMatchDetail {
   match: AnalyticsMatchRow & {
     seats: AnalyticsSeatSummary[];
     statuses: Record<string, number>;
+    timelineTruncated: boolean;
+    schemaVersion: number;
   };
   timeline: AnalyticsTimelineEntry[];
   plays: AnalyticsPlayDetail[];

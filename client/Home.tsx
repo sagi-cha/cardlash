@@ -30,7 +30,7 @@ interface PlayerStats {
 interface MeResponse {
   user: SessionUser;
   stats: PlayerStats;
-  modeStats?: Record<GameMode, PlayerStats>;
+  modeStats: Record<GameMode, PlayerStats>;
   avatarUrl: string | null;
   isAdmin: boolean;
 }
@@ -761,7 +761,7 @@ function CardsTab() {
 /* ================= LEADERBOARD ================= */
 
 function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
-  const [mode, setMode] = useState<GameMode>('quicks');
+  const [mode, setMode] = useState<GameMode>('duels');
   const [entries, setEntries] = useState<LeaderboardEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -1093,10 +1093,10 @@ function SettingsTab({
         <div className="stat-card"><span>Damage dealt</span><b>{stats.damageDealt}</b></div>
         <div className="stat-card"><span>Damage blocked</span><b>{stats.damageBlocked}</b></div>
       </div>
-      {me?.modeStats && (
+      {me && (
         <div className="profile-modes">
           {GAME_MODES.map(mode => {
-            const m = me.modeStats![mode];
+            const m = me.modeStats[mode];
             return (
               <div key={mode} className="stat-card stat-card--mode">
                 <span>{MODE_INFO[mode].name}</span>

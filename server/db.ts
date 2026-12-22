@@ -8,95 +8,79 @@ export interface OpenedDb {
   secret: string;
 }
 
-/** Open (or create) the SQLite database and the persistent auth secret. */
-export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb {
-  const memory = dataDir === ':memory:';
-  if (!memory) mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+interface Migration {
+  version: number;
+  name: string;
+  up(db: DatabaseSync): void;
+}
 
-  const db = new DatabaseSync(memory ? ':memory:' : join(dataDir, 'cardlash.db'));
-  if (!memory) {
-    try {
-      chmodSync(join(dataDir, 'cardlash.db'), 0o600);
-    } catch {
-      // best effort
-    }
-  }
-  db.exec('PRAGMA journal_mode = WAL');
-  db.exec('PRAGMA foreign_keys = ON');
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS user_stats (
-      user_id TEXT PRIMARY KEY,
-      games_played INTEGER NOT NULL DEFAULT 0,
-      wins INTEGER NOT NULL DEFAULT 0,
-      damage_dealt INTEGER NOT NULL DEFAULT 0,
-      damage_blocked INTEGER NOT NULL DEFAULT 0
-    );
-    CREATE TABLE IF NOT EXISTS user_mode_stats (
-      user_id TEXT NOT NULL,
-      mode TEXT NOT NULL,
-      games_played INTEGER NOT NULL DEFAULT 0,
-      wins INTEGER NOT NULL DEFAULT 0,
-      damage_dealt INTEGER NOT NULL DEFAULT 0,
-      damage_blocked INTEGER NOT NULL DEFAULT 0,
-      PRIMARY KEY (user_id, mode)
-    );
-    CREATE TABLE IF NOT EXISTS user_avatar (
-      user_id TEXT PRIMARY KEY,
-      data BLOB NOT NULL,
-      version INTEGER NOT NULL DEFAULT 1,
-      updated_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS user_survey (
-      user_id TEXT PRIMARY KEY,
-      skipped INTEGER NOT NULL DEFAULT 0,
-      completed_at INTEGER,
-      q1 INTEGER,
-      q2 INTEGER,
-      q3 TEXT,
-      q4 TEXT,
-      q5 TEXT,
-      q6 TEXT,
-      q7 INTEGER,
-      q8 TEXT,
-      q9 TEXT,
-      updated_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS user_admin (
-      user_id TEXT PRIMARY KEY,
-      created_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS app_meta (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS card_ideas (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT,
-      name TEXT,
-      type TEXT,
-      cost INTEGER,
-      description TEXT,
-      functionality TEXT NOT NULL,
-      icon TEXT,
-      status TEXT NOT NULL DEFAULT 'pending',
-      created_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS card_idea_votes (
-      idea_id INTEGER NOT NULL,
-      voter_key TEXT NOT NULL,
-      value INTEGER NOT NULL,
-      created_at INTEGER NOT NULL,
-      PRIMARY KEY (idea_id, voter_key)
-    );
-    CREATE TABLE IF NOT EXISTS bug_reports (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL,
-      body TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'open',
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS bug_reports_user_idx ON bug_reports (user_id);
+const BASE_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS user_mode_stats (
+    user_id TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    games_played INTEGER NOT NULL DEFAULT 0,
+    wins INTEGER NOT NULL DEFAULT 0,
+    damage_dealt INTEGER NOT NULL DEFAULT 0,
+    damage_blocked INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, mode)
+  );
+  CREATE TABLE IF NOT EXISTS user_avatar (
+    user_id TEXT PRIMARY KEY,
+    data BLOB NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS user_survey (
+    user_id TEXT PRIMARY KEY,
+    skipped INTEGER NOT NULL DEFAULT 0,
+    completed_at INTEGER,
+    q1 INTEGER,
+    q2 INTEGER,
+    q3 TEXT,
+    q4 TEXT,
+    q5 TEXT,
+    q6 TEXT,
+    q7 INTEGER,
+    q8 TEXT,
+    q9 TEXT,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS user_admin (
+    user_id TEXT PRIMARY KEY,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS app_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS card_ideas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT,
+    name TEXT,
+    type TEXT,
+    cost INTEGER,
+    description TEXT,
+    functionality TEXT NOT NULL,
+    icon TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS card_idea_votes (
+    idea_id INTEGER NOT NULL,
+    voter_key TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (idea_id, voter_key)
+  );
+  CREATE TABLE IF NOT EXISTS bug_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS bug_reports_user_idx ON bug_reports (user_id);
 
   -- Anonymous gameplay analytics. No user ids, names, emails or IPs are stored here.
   CREATE TABLE IF NOT EXISTS analytics_matches (
@@ -114,10 +98,10 @@ export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb
     draft INTEGER NOT NULL,
     seat_types TEXT NOT NULL,
     seats TEXT NOT NULL,
-    summary TEXT NOT NULL
+    summary TEXT NOT NULL,
+    timeline_truncated INTEGER NOT NULL DEFAULT 0,
+    schema_version INTEGER NOT NULL DEFAULT 1
   );
-  CREATE INDEX IF NOT EXISTS analytics_matches_ended_idx ON analytics_matches (ended_at);
-  CREATE INDEX IF NOT EXISTS analytics_matches_mode_idx ON analytics_matches (mode);
   CREATE TABLE IF NOT EXISTS analytics_plays (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     match_id TEXT NOT NULL,
@@ -137,8 +121,6 @@ export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb
     strength INTEGER NOT NULL DEFAULT 0,
     other TEXT NOT NULL DEFAULT '{}'
   );
-  CREATE INDEX IF NOT EXISTS analytics_plays_card_idx ON analytics_plays (card_id);
-  CREATE INDEX IF NOT EXISTS analytics_plays_match_idx ON analytics_plays (match_id);
   CREATE TABLE IF NOT EXISTS analytics_timeline (
     match_id TEXT NOT NULL,
     seq INTEGER NOT NULL,
@@ -160,21 +142,143 @@ export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb
     at_ms INTEGER NOT NULL,
     version TEXT NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS analytics_draft_picks_draft_idx ON analytics_draft_picks (draft_id);
-  `);
+`;
 
-  const ideaColumns = db.prepare('PRAGMA table_info(card_ideas)').all() as Array<{ name: string }>;
-  if (!ideaColumns.some(c => c.name === 'cost')) db.exec('ALTER TABLE card_ideas ADD COLUMN cost INTEGER');
-  if (!ideaColumns.some(c => c.name === 'status')) {
-    db.exec("ALTER TABLE card_ideas ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");
+function hasTable(db: DatabaseSync, name: string): boolean {
+  return db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
+}
+
+function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  return columns.some(c => c.name === column);
+}
+
+const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: 'base schema',
+    up(db) {
+      db.exec(BASE_SCHEMA);
+    },
+  },
+  {
+    version: 2,
+    name: 'card idea columns and legacy user_stats migration',
+    up(db) {
+      if (!hasColumn(db, 'card_ideas', 'cost')) db.exec('ALTER TABLE card_ideas ADD COLUMN cost INTEGER');
+      if (!hasColumn(db, 'card_ideas', 'status')) {
+        db.exec("ALTER TABLE card_ideas ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");
+      }
+      if (hasTable(db, 'user_stats')) {
+        db.exec(`
+          INSERT OR IGNORE INTO user_mode_stats (user_id, mode, games_played, wins, damage_dealt, damage_blocked)
+          SELECT user_id, 'duels', games_played, wins, damage_dealt, damage_blocked FROM user_stats;
+          DROP TABLE user_stats;
+        `);
+        db.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('mode_stats_migrated', '1')").run();
+      }
+    },
+  },
+  {
+    version: 3,
+    name: 'query indexes and draft-pick uniqueness',
+    up(db) {
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS user_mode_stats_leaderboard_idx
+          ON user_mode_stats (mode, wins DESC, games_played DESC);
+        CREATE INDEX IF NOT EXISTS analytics_matches_mode_ended_idx
+          ON analytics_matches (mode, ended_at);
+        CREATE INDEX IF NOT EXISTS analytics_matches_ended_idx
+          ON analytics_matches (ended_at);
+        CREATE INDEX IF NOT EXISTS analytics_matches_version_idx
+          ON analytics_matches (version);
+        CREATE INDEX IF NOT EXISTS analytics_plays_match_seat_card_idx
+          ON analytics_plays (match_id, seat, card_id);
+        CREATE INDEX IF NOT EXISTS analytics_plays_card_idx
+          ON analytics_plays (card_id);
+        CREATE INDEX IF NOT EXISTS analytics_draft_picks_version_idx
+          ON analytics_draft_picks (version, at_ms);
+        DELETE FROM analytics_draft_picks
+         WHERE id NOT IN (SELECT MIN(id) FROM analytics_draft_picks GROUP BY draft_id, seat, round);
+        CREATE UNIQUE INDEX IF NOT EXISTS analytics_draft_picks_unique_idx
+          ON analytics_draft_picks (draft_id, seat, round);
+      `);
+    },
+  },
+  {
+    version: 4,
+    name: 'analytics timeline metadata',
+    up(db) {
+      if (!hasColumn(db, 'analytics_matches', 'timeline_truncated')) {
+        db.exec('ALTER TABLE analytics_matches ADD COLUMN timeline_truncated INTEGER NOT NULL DEFAULT 0');
+      }
+      if (!hasColumn(db, 'analytics_matches', 'schema_version')) {
+        db.exec('ALTER TABLE analytics_matches ADD COLUMN schema_version INTEGER NOT NULL DEFAULT 1');
+      }
+    },
+  },
+];
+
+function runMigrations(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at INTEGER NOT NULL
+    );
+  `);
+  const applied = new Set(
+    (db.prepare('SELECT version FROM schema_migrations').all() as Array<{ version: number }>).map(row => row.version),
+  );
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      migration.up(db);
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(
+        migration.version,
+        migration.name,
+        Date.now(),
+      );
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
   }
+}
+
+/** Open (or create) the SQLite database and the persistent auth secret. */
+export function openDatabase(dataDir: string, providedSecret?: string): OpenedDb {
+  const memory = dataDir === ':memory:';
+  if (!memory) mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+
+  const db = new DatabaseSync(memory ? ':memory:' : join(dataDir, 'cardlash.db'));
+  if (!memory) {
+    try {
+      chmodSync(join(dataDir, 'cardlash.db'), 0o600);
+    } catch {
+      // best effort
+    }
+  }
+  db.exec('PRAGMA journal_mode = WAL');
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec('PRAGMA busy_timeout = 5000');
+  db.exec('PRAGMA synchronous = NORMAL');
+  runMigrations(db);
+  db.exec('PRAGMA optimize');
 
   return { db, secret: providedSecret ?? loadOrCreateSecret(dataDir, memory) };
 }
 
 function loadOrCreateSecret(dataDir: string, memory: boolean): string {
   const env = process.env.BETTER_AUTH_SECRET;
-  if (env && env.length >= 32) return env;
+  if (env !== undefined && env !== '') {
+    if (env.length < 32) {
+      throw new Error('BETTER_AUTH_SECRET must be at least 32 characters long.');
+    }
+    return env;
+  }
   if (memory) return randomBytes(32).toString('hex');
 
   const file = join(dataDir, 'auth-secret');

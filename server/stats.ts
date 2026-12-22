@@ -165,16 +165,18 @@ export interface LeaderboardRow {
   damageDealt: number;
   damageBlocked: number;
   avatarVersion: number | null;
+  rank: number;
 }
 
-/** Wins-only leaderboard for one game mode. */
+/** Wins-only leaderboard for one game mode. Ties share the same rank. */
 export function getLeaderboard(db: DatabaseSync, mode: GameMode, limit = 50): LeaderboardRow[] {
   const rows = db
     .prepare(
       `SELECT s.user_id AS userId, u.name AS name, s.wins AS value,
               s.games_played AS gamesPlayed, s.wins AS wins,
               s.damage_dealt AS damageDealt, s.damage_blocked AS damageBlocked,
-              a.version AS avatarVersion
+              a.version AS avatarVersion,
+              RANK() OVER (ORDER BY s.wins DESC) AS rank
        FROM user_mode_stats s
        JOIN user u ON u.id = s.user_id
        LEFT JOIN user_avatar a ON a.user_id = s.user_id

@@ -118,16 +118,6 @@ export interface GameState {
   rngState: number;
   /** Game mode this match belongs to (affects deck rules only). */
   mode: GameMode;
-  /** The 32-card Quick play deck shared by both seats (absent in other modes). */
-  quickDeck?: readonly CardId[];
-  /** Drafts match info: per-round offer seeds and deck size (set by the server after drafting). */
-  draft?: {
-    round: number;
-    totalRounds: number;
-    offer: CardId[];
-    seeds: number[];
-    deckSize: number;
-  };
   nextUid: number;
   /** Duel round: 1 on the first player's turn, increments when that player's turn comes around again. */
   turn: number;
@@ -146,8 +136,10 @@ export interface GameState {
 /* ================= EVENTS (deltas the client animates / replays) ================= */
 
 export type GameEvent =
-  | { type: 'cardQueued'; player: PlayerIndex; card: CardInstance; hidden?: boolean }
-  | { type: 'cardUnqueued'; player: PlayerIndex; card: CardInstance; hidden?: boolean }
+  | { type: 'cardQueued'; player: PlayerIndex; card: CardInstance; hidden?: false }
+  | { type: 'cardQueued'; player: PlayerIndex; card: { uid: string }; hidden: true }
+  | { type: 'cardUnqueued'; player: PlayerIndex; card: CardInstance; hidden?: false }
+  | { type: 'cardUnqueued'; player: PlayerIndex; card: { uid: string }; hidden: true }
   | { type: 'queueReordered'; player: PlayerIndex; order: string[] }
   | { type: 'cardPlayed'; player: PlayerIndex; card: CardInstance; cardType: CardType; energyLeft: number }
   | { type: 'poisonTicked'; player: PlayerIndex; amount: number; roundsLeft: number; hpAfter: number; lethal: boolean }

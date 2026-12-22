@@ -37,7 +37,7 @@ export interface CardIdeaVoteExport {
 }
 
 export interface AccountExport {
-  modeStats?: ModeStats;
+  modeStats: ModeStats;
   exportedAt: string;
   account: {
     id: string;
@@ -128,8 +128,7 @@ export function deleteAccount(db: DatabaseSync, userId: string): boolean {
   try {
     db.prepare('DELETE FROM session WHERE userId = ?').run(userId);
     db.prepare('DELETE FROM account WHERE userId = ?').run(userId);
-    db.prepare('DELETE FROM verification WHERE identifier = ?').run(user.email);
-    db.prepare('DELETE FROM user_stats WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM verification WHERE identifier = ? OR identifier LIKE ?').run(user.email, `%${user.email}%`);
     db.prepare('DELETE FROM user_mode_stats WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_avatar WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_survey WHERE user_id = ?').run(userId);

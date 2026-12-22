@@ -3,8 +3,14 @@ import type { DatabaseSync } from 'node:sqlite';
 export const IDEA_FUNCTIONALITY_MAX = 150;
 export const IDEA_NAME_MAX = 40;
 export const IDEA_DESCRIPTION_MAX = 500;
-export const IDEA_ICON_MAX_BYTES = 200 * 1024;
+/** Maximum decoded PNG icon size in bytes. */
+export const IDEA_ICON_MAX_BYTES = 150 * 1024;
 export const IDEA_COST_MAX = 9;
+
+const ICON_DATA_URL_PREFIX = 'data:image/png;base64,';
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const MAX_ICON_DIMENSION = 512;
+const MAX_ICON_BASE64_CHARS = Math.ceil(IDEA_ICON_MAX_BYTES / 3) * 4;
 
 const IDEA_TYPES = ['attack', 'skill', 'power', 'aside', 'instant'] as const;
 const IDEA_STATUSES = ['pending', 'added', 'rejected'] as const;
@@ -47,6 +53,21 @@ export function isIdeaStatus(value: unknown): value is IdeaStatus {
   return typeof value === 'string' && (IDEA_STATUSES as readonly string[]).includes(value);
 }
 
+/** Decode a PNG data URL and verify signature, IHDR dimensions and size cap. */
+function isValidPngDataUrl(value: string): boolean {
+  if (!value.startsWith(ICON_DATA_URL_PREFIX)) return false;
+  const encoded = value.slice(ICON_DATA_URL_PREFIX.length);
+  if (encoded.length === 0 || encoded.length > MAX_ICON_BASE64_CHARS) return false;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return false;
+  const buf = Buffer.from(encoded, 'base64');
+  if (buf.length < 24 || buf.length > IDEA_ICON_MAX_BYTES) return false;
+  if (!buf.subarray(0, 8).equals(PNG_SIGNATURE)) return false;
+  if (buf.readUInt32BE(8) !== 13 || buf.subarray(12, 16).toString('ascii') !== 'IHDR') return false;
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  return width >= 1 && width <= MAX_ICON_DIMENSION && height >= 1 && height <= MAX_ICON_DIMENSION;
+}
+
 export function parseCardIdea(raw: unknown): { ok: true; idea: CardIdeaInput } | { ok: false; error: string } {
   if (!isRecord(raw)) return { ok: false, error: 'Invalid card idea.' };
 
@@ -82,10 +103,9 @@ export function parseCardIdea(raw: unknown): { ok: true; idea: CardIdeaInput } |
 
   let icon: string | null = null;
   if (raw.icon != null && raw.icon !== '') {
-    if (typeof raw.icon !== 'string' || !raw.icon.startsWith('data:image/png;base64,')) {
-      return { ok: false, error: 'Icon must be a PNG data URL.' };
+    if (typeof raw.icon !== 'string' || !isValidPngDataUrl(raw.icon)) {
+      return { ok: false, error: 'Icon must be a valid PNG data URL (max 512×512, 150 KB).' };
     }
-    if (raw.icon.length > IDEA_ICON_MAX_BYTES) return { ok: false, error: 'Icon is too large.' };
     icon = raw.icon;
   }
 
@@ -118,34 +138,41 @@ interface IdeaRow {
   my_vote: number;
 }
 
-export function listCardIdeas(db: DatabaseSync, voterKey: string): CardIdeaView[] {
+/**
+ * Community gallery, newest/highest score first. Author identity is returned
+ * only for the viewer's own ideas; `voterKey` is null for guests.
+ */
+export function listCardIdeas(db: DatabaseSync, voterKey: string | null, viewerId: string | null = null): CardIdeaView[] {
   const rows = db
     .prepare(
       `SELECT i.id, i.name, i.type, i.cost, i.description, i.functionality, i.icon, i.status, i.created_at, i.user_id AS author_id,
               u.name AS author_name,
               COALESCE((SELECT SUM(v.value) FROM card_idea_votes v WHERE v.idea_id = i.id), 0) AS score,
-              COALESCE((SELECT v.value FROM card_idea_votes v WHERE v.idea_id = i.id AND v.voter_key = ?), 0) AS my_vote
+              CASE WHEN ? IS NULL THEN 0 ELSE COALESCE((SELECT v.value FROM card_idea_votes v WHERE v.idea_id = i.id AND v.voter_key = ?), 0) END AS my_vote
        FROM card_ideas i
        LEFT JOIN user u ON u.id = i.user_id
        ORDER BY score DESC, i.created_at DESC, i.id DESC
        LIMIT 200`,
     )
-    .all(voterKey) as unknown as IdeaRow[];
-  return rows.map(row => ({
-    id: row.id,
-    name: row.name,
-    type: row.type,
-    cost: row.cost,
-    description: row.description,
-    functionality: row.functionality,
-    icon: row.icon,
-    status: row.status,
-    createdAt: row.created_at,
-    authorId: row.author_id,
-    authorName: row.author_name,
-    score: row.score,
-    myVote: row.my_vote,
-  }));
+    .all(voterKey, voterKey) as unknown as IdeaRow[];
+  return rows.map(row => {
+    const own = viewerId !== null && row.author_id === viewerId;
+    return {
+      id: row.id,
+      name: row.name,
+      type: row.type,
+      cost: row.cost,
+      description: row.description,
+      functionality: row.functionality,
+      icon: row.icon,
+      status: row.status,
+      createdAt: row.created_at,
+      authorId: own ? row.author_id : null,
+      authorName: own ? row.author_name : null,
+      score: row.score,
+      myVote: row.my_vote,
+    };
+  });
 }
 
 export function updateCardIdeaStatus(

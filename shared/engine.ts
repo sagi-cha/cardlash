@@ -1,4 +1,4 @@
-import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, STARTER_DECK, type CardContext, type DamageResult } from './cards';
+import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
 import { buildQuickDeck, MODE_INFO } from './modes';
 import { shuffleWithRng } from './rng';
 import type {
@@ -15,10 +15,12 @@ import type {
   MatchEndReason,
   PlayerIndex,
   PlayerState,
+  RuleErrorCode,
   Ward,
 } from './types';
 
 const MAX_LOG_ENTRIES = 30;
+const MAX_SPIKE_DEPTH = 32;
 
 export const otherPlayer = (side: PlayerIndex): PlayerIndex => (side === 0 ? 1 : 0);
 
@@ -159,7 +161,6 @@ export function createMatch(config: CreateMatchConfig): GameState {
     seed,
     rngState: seed,
     mode,
-    ...(quickDeck ? { quickDeck } : {}),
     nextUid: 1,
     turn: 1,
     active: 0,
@@ -221,6 +222,8 @@ interface DealDamageOptions {
   applyWeak?: boolean;
   /** Wrecking Ball: every 1 damage strips 2 Block from wards. */
   doubleVsWards?: boolean;
+  /** Internal recursion depth for Spiked Ward chains. */
+  spikeDepth?: number;
 }
 
 function dealDamage(
@@ -231,6 +234,10 @@ function dealDamage(
   events: GameEvent[],
   opts: DealDamageOptions = {},
 ): DamageResult {
+  const spikeDepth = opts.spikeDepth ?? 0;
+  if (state.status !== 'playing' || spikeDepth >= MAX_SPIKE_DEPTH) {
+    return { amount: 0, absorbed: 0, hpLoss: 0, lethal: false };
+  }
   const src = state.players[source];
   const t = state.players[target];
   let raw = base + (opts.addStrength === false ? 0 : src.strength);
@@ -239,19 +246,25 @@ function dealDamage(
   if (raw < 0) raw = 0;
   const amount = t.vuln > 0 ? Math.floor(raw * 1.5) : raw;
 
+  const scale = opts.doubleVsWards ? 2 : 1;
   let remaining = amount;
   let absorbed = 0;
+  let blockRemoved = 0;
   const shatteredSpikes: Array<{ owner: PlayerIndex; spike: number }> = [];
-  // Wards soak damage first, oldest first, mirroring one pooled Block total.
+  // Wards soak damage first, oldest first. Wrecking Ball removes 2 Block per
+  // point of damage; absorbed is always measured in damage points, rounding
+  // up once per ward hit as Block is stripped.
   while (t.wards.length > 0 && remaining > 0) {
     const ward = t.wards[0]!;
-    const blockPool = opts.doubleVsWards ? remaining * 2 : remaining;
-    const take = Math.min(ward.hp, blockPool);
-    const cost = opts.doubleVsWards ? Math.ceil(take / 2) : take;
+    const blockBudget = remaining * scale;
+    const take = Math.min(ward.hp, blockBudget);
     const hpBefore = ward.hp;
     const hpAfter = hpBefore - take;
-    remaining -= cost;
-    absorbed += take;
+    blockRemoved += take;
+    const absorbedTotal = Math.ceil(blockRemoved / scale);
+    const absorbedByWard = absorbedTotal - absorbed;
+    absorbed = absorbedTotal;
+    remaining = amount - absorbed;
     const destroyed = hpAfter <= 0;
     events.push({
       type: 'wardHit',
@@ -260,13 +273,14 @@ function dealDamage(
       cardId: ward.cardId,
       hpBefore,
       hpAfter,
-      absorbed: take,
+      absorbed: absorbedByWard,
       destroyed,
     });
     if (destroyed) {
       t.wards.shift();
-      // A shattered ward card goes to its owner's discard pile.
-      t.discard.push({ uid: ward.uid, cardId: ward.cardId });
+      // A real ward card goes to its current holder's discard pile; generated
+      // child wards vanish when destroyed.
+      if (!ward.child) t.discard.push({ uid: ward.uid, cardId: ward.cardId });
       if (ward.spike && ward.spike > 0 && source !== target) {
         shatteredSpikes.push({ owner: target, spike: ward.spike });
       }
@@ -289,16 +303,22 @@ function dealDamage(
   });
   // Spiked Ward death triggers: shatter a ward, deal its spike damage to the attacker.
   for (const spike of shatteredSpikes) {
-    if (state.status !== 'playing') break;
-    dealDamage(state, spike.owner, source, spike.spike, events, { addStrength: false, applyWeak: false });
+    if (state.status !== 'playing' || state.players[source].hp <= 0) break;
+    dealDamage(state, spike.owner, source, spike.spike, events, {
+      addStrength: false,
+      applyWeak: false,
+      spikeDepth: spikeDepth + 1,
+    });
   }
   // Thornbond: if wards absorbed any of this hit, the attacker takes thorn damage (bypasses wards).
-  if (absorbed > 0 && !lethal && state.status === 'playing') {
+  if (absorbed > 0 && !lethal && state.status === 'playing' && state.players[source].hp > 0) {
     const thorns = t.asides.filter(a => a.kind === 'thornsSelf');
     for (const thorn of thorns) {
       const foe = state.players[source];
-      foe.hp = Math.max(0, foe.hp - thorn.amount);
-      events.push({ type: 'selfDamaged', player: source, amount: thorn.amount, hpAfter: foe.hp, lethal: foe.hp <= 0 });
+      if (foe.hp <= 0) break;
+      const loss = Math.min(thorn.amount, foe.hp);
+      foe.hp -= loss;
+      events.push({ type: 'selfDamaged', player: source, amount: loss, hpAfter: foe.hp, lethal: foe.hp <= 0 });
       if (foe.hp <= 0) { finishMatch(state, target, 'hp', events); break; }
     }
   }
@@ -342,9 +362,9 @@ function shatterWardAt(
   const p = state.players[owner];
   const [ward] = p.wards.splice(index, 1);
   if (!ward) return 0;
-  p.discard.push({ uid: ward.uid, cardId: ward.cardId });
+  if (!ward.child) p.discard.push({ uid: ward.uid, cardId: ward.cardId });
   events.push({ type: 'wardShattered', target: owner, ward: { ...ward } });
-  if (ward.spike && ward.spike > 0 && attacker !== owner && state.status === 'playing') {
+  if (ward.spike && ward.spike > 0 && attacker !== owner && state.status === 'playing' && state.players[attacker].hp > 0) {
     dealDamage(state, owner, attacker, ward.spike, events, { addStrength: false, applyWeak: false });
   }
   return ward.hp;
@@ -361,7 +381,7 @@ function finishMatch(state: GameState, winner: PlayerIndex, reason: MatchEndReas
 
 function expireAside(state: GameState, holder: PlayerIndex, aside: Aside, events: GameEvent[]): void {
   state.players[holder].asides = state.players[holder].asides.filter(a => a !== aside);
-  state.players[aside.owner].discard.push({ uid: aside.uid, cardId: aside.cardId });
+  if (!aside.child) state.players[aside.owner].discard.push({ uid: aside.uid, cardId: aside.cardId });
   events.push({ type: 'asideExpired', player: holder, aside: { ...aside, roundsLeft: 0 } });
 }
 
@@ -459,12 +479,13 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       const lethal = p.hp <= 0;
       events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal });
       if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
-      if (state.players[enemy].hp <= 0) {
-        finishMatch(state, owner, 'hp', events);
-        return true;
-      }
+      // If both players die together, the active/owning player loses.
       if (lethal) {
         finishMatch(state, enemy, 'hp', events);
+        return true;
+      }
+      if (state.players[enemy].hp <= 0) {
+        finishMatch(state, owner, 'hp', events);
         return true;
       }
       continue;
@@ -478,10 +499,6 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
         expireAside(state, player, aside, events);
         if (state.players[enemy].hp <= 0) {
           finishMatch(state, owner, 'hp', events);
-          return true;
-        }
-        if (p.hp <= 0) {
-          finishMatch(state, enemy, 'hp', events);
           return true;
         }
       } else {
@@ -563,15 +580,6 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   p.nextAttackBonus = 0;
   drawToHandSize(state, player, events);
 }
-
-type RuleErrorCode =
-  | 'GAME_OVER'
-  | 'NOT_ACTIVE'
-  | 'CARD_NOT_IN_HAND'
-  | 'CARD_NOT_IN_QUEUE'
-  | 'NOT_ENOUGH_ENERGY'
-  | 'NO_MULLIGANS_LEFT'
-  | 'BAD_ACTION';
 
 function fail(code: RuleErrorCode, message: string): ActionResult {
   return { ok: false, code, message };
@@ -712,24 +720,6 @@ function placeAside(
   return aside;
 }
 
-/** Fallback source card id for older lastAside snapshots/literals without cardId. */
-function cardIdForAsideKind(kind: AsideKind): CardInstance['cardId'] {
-  switch (kind) {
-    case 'poisonTarget': return 'venom';
-    case 'healSelf': return 'regrowth';
-    case 'curseTarget': return 'doomstrike';
-    case 'curseSelf': return 'embercurse';
-    case 'thornsSelf': return 'thornbond';
-    case 'strengthSelf': return 'warbanner';
-    case 'energySelf': return 'wellspring';
-    case 'weakHolder': return 'lingeringfog';
-    case 'vulnTarget': return 'huntersmark';
-    case 'wardSelf': return 'rampartrite';
-    case 'pyreBoth': return 'sharedpyre';
-    case 'bombTarget': return 'timebomb';
-  }
-}
-
 function resolveCard(
   state: GameState,
   side: PlayerIndex,
@@ -764,6 +754,7 @@ function resolveCard(
     reinforced: number;
     powerApplied: boolean;
     aside: { amount: number; rounds: number; onTarget: boolean } | null;
+    playedCardStays: boolean;
   } = {
     damage: null,
     vulnAmount: 0,
@@ -778,6 +769,7 @@ function resolveCard(
     reinforced: 0,
     powerApplied: false,
     aside: null,
+    playedCardStays: false,
   };
 
   // Focus: the bonus applies to the next attack card resolved this turn.
@@ -793,15 +785,12 @@ function resolveCard(
     get targetHp() { return state.players[target].hp; },
     get targetVuln() { return state.players[target].vuln; },
     get targetWeak() { return state.players[target].weak; },
-    get targetWardCount() { return state.players[target].wards.length; },
     get selfWardCount() { return state.players[side].wards.length; },
     get selfOldestWardHp() { return state.players[side].wards[0]?.hp ?? 0; },
     get targetDealtDamageLastTurn() {
       const enemy = state.players[target];
       return enemy.dealtDamageLastTurn || enemy.dealtDamageThisTurn;
     },
-    get cardsPlayedThisTurn() { return state.players[side].turnPlays.length; },
-
     dealDamage(amount: number, opts?: { doubleVsWards?: boolean }): DamageResult {
       let base = amount;
       if (!bonusUsed) {
@@ -812,7 +801,16 @@ function resolveCard(
       if (res.amount > 0 && (res.hpLoss > 0 || res.absorbed > 0)) {
         state.players[side].dealtDamageThisTurn = true;
       }
-      outcome.damage = res;
+      if (res.amount > 0 || res.absorbed > 0 || res.hpLoss > 0) {
+        outcome.damage = outcome.damage
+          ? {
+              amount: outcome.damage.amount + res.amount,
+              absorbed: outcome.damage.absorbed + res.absorbed,
+              hpLoss: outcome.damage.hpLoss + res.hpLoss,
+              lethal: outcome.damage.lethal || res.lethal,
+            }
+          : { ...res };
+      }
       return res;
     },
 
@@ -820,9 +818,10 @@ function resolveCard(
       const first = wardCalls === 0;
       const uid = first ? card.uid : `c${state.nextUid++}`;
       wardCalls += 1;
+      if (first) outcome.playedCardStays = true;
       const ward = addWard(state, side, card.cardId, amount, uid, events, opts?.spike, !first);
       outcome.ward = { ...ward };
-      outcome.wardAmount = ward.hp;
+      outcome.wardAmount += ward.hp;
     },
 
     applyVulnerable(amount: number): void {
@@ -888,22 +887,13 @@ function resolveCard(
       return healed;
     },
 
-    healTarget(amount: number): number {
-      const t = state.players[target];
-      const healed = Math.min(amount, t.maxHp - t.hp);
-      t.hp += healed;
-      events.push({ type: 'healed', player: target, amount: healed, hpAfter: t.hp });
-      return healed;
-    },
-
     loseHpSelf(amount: number): DamageResult {
       const s = state.players[side];
       const loss = Math.min(amount, s.hp);
       s.hp -= loss;
       const lethal = s.hp <= 0;
       events.push({ type: 'selfDamaged', player: side, amount: loss, hpAfter: s.hp, lethal });
-      outcome.damage = { amount: loss, absorbed: 0, hpLoss: loss, lethal };
-      return outcome.damage;
+      return { amount: loss, absorbed: 0, hpLoss: loss, lethal };
     },
 
     drawCards(amount: number): number {
@@ -972,7 +962,7 @@ function resolveCard(
       state.players[side].wards.push(mine);
       outcome.stolen = ward.hp;
       outcome.ward = { ...mine };
-      outcome.wardAmount = ward.hp;
+      outcome.wardAmount += ward.hp;
       events.push({ type: 'wardStolen', from: target, to: side, ward: { ...mine } });
       return ward.hp;
     },
@@ -992,7 +982,7 @@ function resolveCard(
       };
       s.wards.push(copy);
       outcome.ward = { ...copy };
-      outcome.wardAmount = copy.hp;
+      outcome.wardAmount += copy.hp;
       events.push({ type: 'wardPlaced', player: side, ward: { ...copy } });
       return copy.hp;
     },
@@ -1013,21 +1003,62 @@ function resolveCard(
     },
 
     poisonAside(amount: number, rounds: number, kind: AsideKind = 'poisonTarget'): void {
-      // True aside cards (Venom) BECOME the aside and keep card.uid. Attack
-      // cards (Venomstrike) spend to discard after resolving, so their poison
-      // aside is a copy effect and needs a fresh uid to avoid duplicating it.
-      // Either way the aside is the played card's own effect: not a child card.
-      placeAside(state, target, def.type === 'aside' ? card.uid : `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events);
+      // True aside cards (Venom) become the aside and keep card.uid. Attack
+      // cards (Venomstrike, Plague Dart) spend to discard, so their poison
+      // aside is a generated child with a fresh uid.
+      const isAsideCard = def.type === 'aside';
+      if (isAsideCard) outcome.playedCardStays = true;
+      placeAside(
+        state,
+        target,
+        isAsideCard ? card.uid : `c${state.nextUid++}`,
+        card.cardId,
+        side,
+        amount,
+        rounds,
+        kind,
+        events,
+        undefined,
+        !isAsideCard,
+      );
       outcome.aside = { amount, rounds, onTarget: true };
     },
 
     leaveAside(amount: number, rounds: number, kind: AsideKind = 'healSelf'): void {
-      placeAside(state, side, card.uid, card.cardId, side, amount, rounds, kind, events);
+      const isAsideCard = def.type === 'aside';
+      if (isAsideCard) outcome.playedCardStays = true;
+      placeAside(
+        state,
+        side,
+        isAsideCard ? card.uid : `c${state.nextUid++}`,
+        card.cardId,
+        side,
+        amount,
+        rounds,
+        kind,
+        events,
+        undefined,
+        !isAsideCard,
+      );
       outcome.aside = { amount, rounds, onTarget: false };
     },
 
     leaveAsideOnTarget(amount: number, rounds: number, kind: AsideKind): void {
-      placeAside(state, target, `c${state.nextUid++}`, card.cardId, side, amount, rounds, kind, events);
+      const isAsideCard = def.type === 'aside';
+      if (isAsideCard) outcome.playedCardStays = true;
+      placeAside(
+        state,
+        target,
+        isAsideCard ? card.uid : `c${state.nextUid++}`,
+        card.cardId,
+        side,
+        amount,
+        rounds,
+        kind,
+        events,
+        undefined,
+        !isAsideCard,
+      );
       outcome.aside = { amount, rounds, onTarget: true };
     },
 
@@ -1035,7 +1066,8 @@ function resolveCard(
       const last = state.players[side].lastAside;
       if (!last) return false;
       const holder = last.onTarget ? target : side;
-      const sourceCardId = last.cardId ?? cardIdForAsideKind(last.kind);
+      const sourceCardId = last.cardId ?? asideCardIdForKind(last.kind);
+      // Echo always spends itself; the repeated aside is a fresh child copy.
       placeAside(
         state,
         holder,
@@ -1056,17 +1088,10 @@ function resolveCard(
 
   def.play(ctx);
 
-  // Ward cards (Defend & kin, Pilfer, Mirror copies) live on as wards; aside cards live beside
-  // their holder. Every other resolved card is spent to its owner's discard now.
-  // Note: outcome.ward is set by leaveWard/steal/duplicate; outcome.aside by aside placements.
-  // A card that both wards and does more (Hearthfire) still lives on as its ward.
-  // Attack cards that also place an aside (Venomstrike, Doomstrike) still spend
-  // to discard — their aside is a copy effect with a fresh uid.
-  if (def.type === 'aside' && outcome.aside) {
-    // stays as aside; do not discard
-  } else if (outcome.ward) {
-    // stays as ward; do not discard
-  } else {
+  // Only the played card itself can stay on the table (as its ward or true
+  // aside). Generated children and card effects (Pilfer, Mirror Ward, Echo,
+  // attack-created asides) spend the played card to discard.
+  if (!outcome.playedCardStays) {
     p.discard.push({ uid: card.uid, cardId: card.cardId });
   }
 
@@ -1127,11 +1152,11 @@ function resolveCard(
     });
   }
 
-  if (state.players[target].hp <= 0 && state.status === 'playing') {
-    finishMatch(state, side, 'hp', events);
-  }
+  // Simultaneous death: the active/acting player loses.
   if (state.players[side].hp <= 0 && state.status === 'playing') {
     finishMatch(state, target, 'hp', events);
+  } else if (state.players[target].hp <= 0 && state.status === 'playing') {
+    finishMatch(state, side, 'hp', events);
   }
 }
 

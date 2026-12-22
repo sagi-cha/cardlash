@@ -405,6 +405,23 @@ describe('matchmaking queue', () => {
     a2.send({ type: 'queueLeave' });
     expect(await a2.waitFor(isQueue)).toMatchObject({ inQueue: false, waiting: 0 });
   });
+
+  it('keeps one account in a single room across tabs', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'onetab@example.com', 'Alice');
+    const first = await WsClient.connect(h.wsUrl, alice.cookie);
+    first.send({ type: 'createRoom', name: 'Alice' });
+    const session = await first.waitFor(isSession);
+    await first.waitFor(m => m.type === 'waiting');
+
+    const second = await WsClient.connect(h.wsUrl, alice.cookie);
+    // A second tab cannot take the remaining seat of the same room...
+    second.send({ type: 'joinRoom', code: session.code, name: 'Alice' });
+    expect((await second.waitFor(isError)).code).toBe('INVALID_MESSAGE');
+    // ...nor open another room while the account is still seated.
+    second.send({ type: 'createRoom', name: 'Alice' });
+    expect((await second.waitFor(isError)).code).toBe('INVALID_MESSAGE');
+  });
 });
 
 describe('stats and leaderboards', () => {
@@ -630,7 +647,7 @@ describe('player survey', () => {
     expect(row.completed_at).toBeTypeOf('number');
   });
 
-  it('allows an all-optional submission after 2 games and validates inputs', async () => {
+  it('allows an optional partial submission after 2 games, blocks resubmission, and validates inputs', async () => {
     const h = await startServer();
     const account = await signUp(h, 'optional@example.com', 'Optional');
     recordGames(h, account.user.id, 2);
@@ -640,8 +657,22 @@ describe('player survey', () => {
       headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
       body: JSON.stringify({}),
     });
-    expect(empty.status).toBe(200);
+    expect(empty.status).toBe(400);
+
+    const partial = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ q3: 'Good pacing.' }),
+    });
+    expect(partial.status).toBe(200);
     expect(await surveyStatus(h, account.cookie)).toMatchObject({ completed: true, shouldPrompt: false });
+
+    const resubmit = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ q3: 'Changed my mind.' }),
+    });
+    expect(resubmit.status).toBe(400);
 
     const badRating = await fetch(`${h.httpUrl}/api/survey/response`, {
       method: 'POST',
@@ -759,7 +790,7 @@ describe('account data rights', () => {
     expect(remainingVotes.n).toBe(0);
     const remainingReports = h.app.db.prepare('SELECT COUNT(*) AS n FROM bug_reports WHERE id = ?').get(bugReportId) as { n: number };
     expect(remainingReports.n).toBe(0);
-    for (const table of ['user', 'session', 'account', 'user_stats', 'user_avatar', 'user_survey', 'bug_reports']) {
+    for (const table of ['user', 'session', 'account', 'user_mode_stats', 'user_avatar', 'user_survey', 'bug_reports']) {
       const column = table === 'user' ? 'id' : table === 'session' || table === 'account' ? 'userId' : 'user_id';
       const row = h.app.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`).get(account.user.id) as { n: number };
       expect(row.n).toBe(0);
@@ -1570,6 +1601,18 @@ describe('game modes: queues and timers', () => {
     const over = await b.waitFor(isUpdateWhere(s => s.status === 'over'));
     expect(over.snapshot.winner).toBe(1);
     expect(over.snapshot.reason).toBe('forfeit');
+
+    // The forfeit goes through the normal match path: stats and analytics are recorded.
+    const stats = h.app.db.prepare("SELECT COUNT(*) AS n FROM user_mode_stats WHERE mode = 'drafts' AND games_played = 1").get() as { n: number };
+    expect(stats.n).toBe(2);
+    const analytics = h.app.db.prepare('SELECT end_reason, draft, first_round, winner_seat FROM analytics_matches').all() as Array<{
+      end_reason: string;
+      draft: number;
+      first_round: number;
+      winner_seat: number;
+    }>;
+    expect(analytics).toHaveLength(1);
+    expect(analytics[0]).toMatchObject({ end_reason: 'forfeit', draft: 1, first_round: 1, winner_seat: 1 });
   });
 
   it('starts a draft match only after both players have picked all 32 cards', async () => {
@@ -1621,6 +1664,33 @@ describe('game modes: queues and timers', () => {
     expect(aliceMe.hand.length + aliceMe.drawCount + aliceMe.discardCount).toBe(32);
     const bobMe = initialB.snapshot.players[1];
     expect(bobMe.hand.length + bobMe.drawCount + bobMe.discardCount).toBe(32);
+  });
+
+  it('resumes an in-progress draft with the saved seat token', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'draftresume-a@example.com', 'Alice');
+    const bob = await signUp(h, 'draftresume-b@example.com', 'Bob');
+    const a = await WsClient.connect(h.wsUrl, alice.cookie);
+    const b = await WsClient.connect(h.wsUrl, bob.cookie);
+    const isDraft = (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> => m.type === 'draftState';
+    a.send({ type: 'queueJoin', mode: 'drafts' });
+    await a.waitFor(isQueue);
+    b.send({ type: 'queueJoin', mode: 'drafts' });
+    const aSession = await a.waitFor(isSession);
+    await b.waitFor(isSession);
+    const before = (await a.waitFor(isDraft)).draft;
+
+    a.ws.close();
+    // Give the server a moment to notice the close before resuming.
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    const a2 = await WsClient.connect(h.wsUrl, alice.cookie);
+    a2.send({ type: 'joinRoom', code: aSession.code, name: 'ignored-on-resume', token: aSession.token });
+    expect((await a2.waitFor(isSession)).you).toBe(0);
+    const resumed = (await a2.waitFor(isDraft)).draft;
+    expect(resumed.round).toBe(before.round);
+    expect(resumed.offer).toEqual(before.offer);
+    expect(resumed.deck).toEqual(before.deck);
   });
 });
 
