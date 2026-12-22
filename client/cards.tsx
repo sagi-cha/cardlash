@@ -118,6 +118,15 @@ export function SvgDefs() {
           <polygon points="10,1 18,7 15,17 5,17 2,7" fill="url(#emptyGem)" stroke="#555e87" strokeWidth="1" />
           <polygon points="10,1 18,7 10,9 2,7" fill="rgba(255,255,255,0.08)" />
         </g>
+        <linearGradient id="redGem" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#ff6b6b" />
+          <stop offset="100%" stopColor="#8f1414" />
+        </linearGradient>
+        <g id="gem-red">
+          <polygon points="10,1 18,7 15,17 5,17 2,7" fill="url(#redGem)" stroke="#ffb3b3" strokeWidth="1" />
+          <polygon points="10,1 18,7 10,9 2,7" fill="rgba(255,255,255,0.34)" />
+          <polygon points="10,9 18,7 15,17 10,17" fill="rgba(80,0,0,0.28)" />
+        </g>
         <linearGradient id="heartGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#ff6b6e" />
           <stop offset="100%" stopColor="#b81f26" />

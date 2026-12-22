@@ -7,6 +7,7 @@ import { createAppServer, type CardlashServer } from '../server/app';
 import { BOT_EASY_NAME, BOT_NAME, botPlan } from '../server/bot';
 import { accumulateEvents, recordMatch } from '../server/stats';
 import { CARDS } from '../shared/cards';
+import { CLASS_CARDS } from '../shared/classes';
 import { createMatch } from '../shared/engine';
 import pkg from '../package.json';
 import type { ServerMessage } from '../shared/protocol';
@@ -1523,6 +1524,53 @@ describe('game modes: queues and timers', () => {
     expect(draftsLb.entries.find(e => e.name === 'Drafter')).toMatchObject({ name: 'Drafter', wins: 0, gamesPlayed: 1 });
     const duelsLb = (await (await fetch(`${h.httpUrl}/api/leaderboard?metric=wins&mode=duels`)).json()) as { entries: unknown[] };
     expect(duelsLb.entries).toEqual([]);
+  });
+
+  it('runs the experimental draft: 10 rounds of 3-of-15, then the class round', async () => {
+    const h = await startServer({ seed: 12345, botDelayMs: 5, realTimers: true });
+    const account = await signUp(h, 'expdrafter@example.com', 'Experimental Drafter');
+    const flip = await fetch(`${h.httpUrl}/api/admin/ruleset`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
+      body: JSON.stringify({ ruleset: 'experimental' }),
+    });
+    expect(flip.status).toBe(200);
+    const client = await WsClient.connect(h.wsUrl, account.cookie);
+    client.send({ type: 'playBot', mode: 'drafts', classId: 'warden' });
+    await client.waitFor(isSession);
+
+    const isDraft = (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> => m.type === 'draftState';
+    const isDraftAt = (round: number) => (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> =>
+      m.type === 'draftState' && m.draft.round === round;
+    let draft = (await client.waitFor(isDraft)).draft;
+    expect(draft.totalRounds).toBe(11);
+    expect(draft.offer).toHaveLength(15);
+    expect(draft.picksPerRound).toBe(3);
+    expect(draft.deckSize).toBe(34);
+    expect(draft.classRound).toBe(false);
+
+    for (let round = 1; round <= 10; round++) {
+      expect(draft.round).toBe(round);
+      expect(draft.offer).toHaveLength(15);
+      client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 3) });
+      draft = (await client.waitFor(isDraftAt(round + 1))).draft;
+    }
+
+    // Round 11 is the class round: all eight Warden cards, pick four.
+    expect(draft.classRound).toBe(true);
+    expect(draft.offer).toHaveLength(8);
+    expect(draft.picksPerRound).toBe(4);
+    expect(draft.deck).toHaveLength(30);
+    expect([...draft.offer].sort()).toEqual([...CLASS_CARDS.warden].sort());
+    client.send({ type: 'draftPick', cardIds: draft.offer.slice(0, 4) });
+
+    const initial = await client.waitFor(isUpdate);
+    expect(initial.snapshot.ruleset).toBe('experimental');
+    const me = initial.snapshot.players[0];
+    expect(me.classId).toBe('warden');
+    expect(me.hand.length + me.drawCount + me.discardCount).toBe(34);
+    client.send({ type: 'surrender' });
+    await client.waitFor(isUpdateWhere(s => s.status === 'over'));
   });
 
   it('rejects draft picks during a live match and game actions during a draft', async () => {

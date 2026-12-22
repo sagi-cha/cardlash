@@ -102,6 +102,15 @@ export const DRAFT_PICKS_PER_ROUND = 4;
 export const DRAFT_ROUNDS = 8;
 export const DRAFT_DECK_SIZE = DRAFT_PICKS_PER_ROUND * DRAFT_ROUNDS;
 
+/* Experimental draft: 10 global rounds then an 11th class round. */
+export const EXPERIMENTAL_DRAFT_ROUNDS = 10;
+export const EXPERIMENTAL_DRAFT_OFFER_SIZE = 15;
+export const EXPERIMENTAL_DRAFT_PICKS_PER_ROUND = 3;
+export const EXPERIMENTAL_DRAFT_CLASS_PICKS = 4;
+export const EXPERIMENTAL_DRAFT_CLASS_ROUND = EXPERIMENTAL_DRAFT_ROUNDS + 1;
+export const EXPERIMENTAL_DRAFT_DECK_SIZE =
+  EXPERIMENTAL_DRAFT_ROUNDS * EXPERIMENTAL_DRAFT_PICKS_PER_ROUND + EXPERIMENTAL_DRAFT_CLASS_PICKS;
+
 /** Draft offers are dealt from the full starter deck, copies included. */
 const DRAFT_POOL: readonly CardId[] = CLASSIC_STARTER_DECK;
 

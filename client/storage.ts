@@ -1,4 +1,5 @@
-import type { PlayerIndex } from '../shared/types';
+import { isClassId } from '../shared/classes';
+import type { ClassId, PlayerIndex } from '../shared/types';
 
 export interface StoredSession {
   code: string;
@@ -9,6 +10,7 @@ export interface StoredSession {
 
 const SESSION_KEY = 'cardlash.session';
 const NAME_KEY = 'cardlash.name';
+const CLASS_KEY = 'cardlash.class';
 
 function readJson(key: string, storage: Storage): unknown {
   try {
@@ -57,6 +59,23 @@ export function loadName(): string {
 export function saveName(name: string): void {
   try {
     localStorage.setItem(NAME_KEY, name);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadClass(): ClassId {
+  try {
+    const raw = localStorage.getItem(CLASS_KEY);
+    return isClassId(raw) ? raw : 'warden';
+  } catch {
+    return 'warden';
+  }
+}
+
+export function saveClass(classId: ClassId): void {
+  try {
+    localStorage.setItem(CLASS_KEY, classId);
   } catch {
     // ignore
   }

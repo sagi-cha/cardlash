@@ -55,6 +55,8 @@ export interface DraftView {
   waiting: boolean;
   /** True once the opponent has picked all rounds. */
   foePicked: boolean;
+  /** True on the experimental 11th round, which offers the seat's class cards. */
+  classRound: boolean;
 }
 
 interface QueueStateMessage {

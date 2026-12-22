@@ -72,7 +72,9 @@ export function Draft({ draft, busy, status, onPick, onLeave }: DraftProps) {
             ? draft.foePicked
               ? 'Draft complete. Starting the match…'
               : 'Draft complete. Waiting for your opponent to finish drafting…'
-            : `Choose ${draft.picksPerRound} of the ${draft.offer.length} cards offered for round ${draft.round}, then confirm.`}
+            : draft.classRound
+              ? `Class round: choose ${draft.picksPerRound} of your ${draft.offer.length} class cards, then confirm.`
+              : `Choose ${draft.picksPerRound} of the ${draft.offer.length} cards offered for round ${draft.round}, then confirm.`}
         </p>
         <div className="draft-offer">
           {draft.offer.map(id => {

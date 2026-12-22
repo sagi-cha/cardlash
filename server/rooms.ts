@@ -1,16 +1,26 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { WebSocket, type RawData } from 'ws';
 import { MAX_NAME_LENGTH, RECONNECT_GRACE_MS, ROOM_CODE_LENGTH } from '../shared/cards';
-import { CLASS_IDS, isClassId } from '../shared/classes';
+import { CLASS_CARDS, CLASS_IDS, isClassId } from '../shared/classes';
 import { applyAction, createDraftMatch, createMatch } from '../shared/engine';
 import {
+  DRAFT_DECK_SIZE,
+  DRAFT_OFFER_SIZE,
   DRAFT_PICKS_PER_ROUND,
   DRAFT_ROUNDS,
+  EXPERIMENTAL_DRAFT_CLASS_PICKS,
+  EXPERIMENTAL_DRAFT_CLASS_ROUND,
+  EXPERIMENTAL_DRAFT_DECK_SIZE,
+  EXPERIMENTAL_DRAFT_OFFER_SIZE,
+  EXPERIMENTAL_DRAFT_PICKS_PER_ROUND,
+  EXPERIMENTAL_DRAFT_ROUNDS,
   GAME_MODES,
   MODE_INFO,
   dealDraftOffer,
   isGameMode,
 } from '../shared/modes';
+import { EXPERIMENTAL_POOL } from '../shared/pools';
+import { shuffleWithRng } from '../shared/rng';
 import { redactEventsFor, toSnapshot } from '../shared/view';
 import type { BotDifficulty, ClientMessage, DraftView, ErrorCode, QueueCounts, ServerMessage } from '../shared/protocol';
 import type { CardId, ClassId, GameEvent, GameMode, GameState, PlayerIndex, RulesetId } from '../shared/types';
@@ -98,23 +108,66 @@ function parseModeField(value: unknown): GameMode | undefined | null {
   return isGameMode(value) ? value : null;
 }
 
+/** Optional class field: undefined when absent, null when invalid. */
+function parseOptionalClass(value: unknown): ClassId | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  return isClassId(value) ? value : null;
+}
+
 type RoomStatus = 'waiting' | 'playing' | 'over';
 
 interface RoomDraft {
-  /** Seed used to deal each round's 9-card offer (re-dealt from the seed on demand). */
+  /** Seed used to deal each round's offer (re-dealt from the seed on demand). */
   seeds: number[];
-  /** Current round (1..DRAFT_ROUNDS) for each seat; DRAFT_ROUNDS + 1 once the seat is done. */
+  /** Current round for each seat; one past the last round once the seat is done. */
   rounds: [number, number];
   decks: [CardId[], CardId[]];
-  /** True once a seat has picked all DRAFT_ROUNDS rounds. */
+  /** True once a seat has picked every round. */
   finished: [boolean, boolean];
   botTimer: NodeJS.Timeout | null;
+  /** Ruleset pinned when the draft started. */
+  ruleset: RulesetId;
+  /** Classes per seat (experimental only); the class round offers their eight cards. */
+  classes: [ClassId | null, ClassId | null];
+  /** Experimental only: the whole pool shuffled once, dealt 15 per global round. */
+  globalOrder: CardId[];
 }
 
-/** The 9 cards offered to a seat in `round` (both seats share the same per-round offer). */
-function draftOfferFor(draft: RoomDraft, round: number): CardId[] {
-  if (round < 1 || round > DRAFT_ROUNDS) return [];
+/** Round/offer/pick counts for a draft under its ruleset. */
+function draftConfig(draft: RoomDraft): { rounds: number; offer: number; picks: number; deckSize: number } {
+  return draft.ruleset === 'experimental'
+    ? {
+        rounds: EXPERIMENTAL_DRAFT_CLASS_ROUND,
+        offer: EXPERIMENTAL_DRAFT_OFFER_SIZE,
+        picks: EXPERIMENTAL_DRAFT_PICKS_PER_ROUND,
+        deckSize: EXPERIMENTAL_DRAFT_DECK_SIZE,
+      }
+    : { rounds: DRAFT_ROUNDS, offer: DRAFT_OFFER_SIZE, picks: DRAFT_PICKS_PER_ROUND, deckSize: DRAFT_DECK_SIZE };
+}
+
+/**
+ * Cards offered to a seat in `round`. Global rounds share one offer between the
+ * seats; the experimental class round offers that seat's eight class cards.
+ */
+function draftOfferFor(draft: RoomDraft, seat: PlayerIndex, round: number): CardId[] {
+  const cfg = draftConfig(draft);
+  if (round < 1 || round > cfg.rounds) return [];
+  if (draft.ruleset === 'experimental') {
+    if (round === EXPERIMENTAL_DRAFT_CLASS_ROUND) {
+      const classId = draft.classes[seat];
+      return classId ? [...CLASS_CARDS[classId]] : [];
+    }
+    const start = (round - 1) * EXPERIMENTAL_DRAFT_OFFER_SIZE;
+    return draft.globalOrder.slice(start, start + EXPERIMENTAL_DRAFT_OFFER_SIZE);
+  }
   return dealDraftOffer(draft.seeds.slice(0, round - 1), draft.seeds[round - 1] ?? 0);
+}
+
+/** Picks required in a round: the class round picks four of eight. */
+function draftPicksFor(draft: RoomDraft, round: number): number {
+  return draft.ruleset === 'experimental' && round === EXPERIMENTAL_DRAFT_CLASS_ROUND
+    ? EXPERIMENTAL_DRAFT_CLASS_PICKS
+    : draftConfig(draft).picks;
 }
 
 interface Room {
@@ -186,11 +239,18 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
   if (!isRecord(parsed) || typeof parsed.type !== 'string') return null;
   switch (parsed.type) {
-    case 'createRoom':
-      return isBoundedString(parsed.name, MAX_NAME_INPUT) ? { type: 'createRoom', name: parsed.name } : null;
+    case 'createRoom': {
+      if (!isBoundedString(parsed.name, MAX_NAME_INPUT)) return null;
+      const classId = parseOptionalClass(parsed.classId);
+      if (classId === null) return null;
+      return classId === undefined ? { type: 'createRoom', name: parsed.name } : { type: 'createRoom', name: parsed.name, classId };
+    }
     case 'joinRoom': {
       if (!isBoundedString(parsed.code, MAX_CODE_INPUT) || !isBoundedString(parsed.name, MAX_NAME_INPUT)) return null;
+      const classId = parseOptionalClass(parsed.classId);
+      if (classId === null) return null;
       const msg: ClientMessage = { type: 'joinRoom', code: parsed.code, name: parsed.name };
+      if (classId !== undefined) msg.classId = classId;
       if (isBoundedString(parsed.token, MAX_TOKEN_INPUT) && parsed.token.length > 0) msg.token = parsed.token;
       return msg;
     }
@@ -217,19 +277,28 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'queueJoin': {
       const mode = parseModeField(parsed.mode);
       if (mode === null) return null;
-      return mode === undefined ? { type: 'queueJoin' } : { type: 'queueJoin', mode };
+      const classId = parseOptionalClass(parsed.classId);
+      if (classId === null) return null;
+      const msg: ClientMessage = mode === undefined ? { type: 'queueJoin' } : { type: 'queueJoin', mode };
+      if (classId !== undefined) msg.classId = classId;
+      return msg;
     }
     case 'queueLeave':
       return { type: 'queueLeave' };
     case 'playBot': {
       const mode = parseModeField(parsed.mode);
       if (mode === null) return null;
+      const classId = parseOptionalClass(parsed.classId);
+      if (classId === null) return null;
       if (parsed.difficulty == null) {
-        return mode === undefined ? { type: 'playBot' } : { type: 'playBot', mode };
+        const msg: ClientMessage = mode === undefined ? { type: 'playBot' } : { type: 'playBot', mode };
+        if (classId !== undefined) msg.classId = classId;
+        return msg;
       }
       if (parsed.difficulty === 'easy' || parsed.difficulty === 'hard') {
         const msg: ClientMessage = { type: 'playBot', difficulty: parsed.difficulty };
         if (mode !== undefined) msg.mode = mode;
+        if (classId !== undefined) msg.classId = classId;
         return msg;
       }
       return null;
@@ -1066,7 +1135,7 @@ export class RoomManager {
   /* ---------- draft phase (Drafts mode) ---------- */
 
   private startDraft(room: Room): void {
-    const fresh = this.newDraft();
+    const fresh = this.newDraft(room);
     room.draft = fresh;
     room.state = null;
     room.analytics = null;
@@ -1091,17 +1160,26 @@ export class RoomManager {
     this.broadcastPresence(room);
   }
 
-  private newDraft(): RoomDraft {
+  private newDraft(room: Room): RoomDraft {
+    const ruleset = room.ruleset;
+    const total = ruleset === 'experimental' ? EXPERIMENTAL_DRAFT_ROUNDS : DRAFT_ROUNDS;
     const seeds: number[] = [];
-    for (let round = 1; round <= DRAFT_ROUNDS; round++) {
+    for (let round = 1; round <= total; round++) {
       seeds.push(round === 1 ? this.seed() >>> 0 : (this.seed() >>> 0) ^ Math.imul(round, 0x9e3779b1));
     }
+    const classes = this.matchClasses(room, seeds[0] ?? 0);
+    // Experimental draft deals the whole 150-card pool once across its 10 global rounds.
+    const globalOrder =
+      ruleset === 'experimental' ? shuffleWithRng(EXPERIMENTAL_POOL, (seeds[0] ?? 0) >>> 0).items : [];
     return {
       seeds,
       rounds: [1, 1],
       decks: [[], []],
       finished: [false, false],
       botTimer: null,
+      ruleset,
+      classes,
+      globalOrder,
     };
   }
 
@@ -1133,8 +1211,8 @@ export class RoomManager {
     const draft = room.draft;
     if (!draft || draft.finished[seat]) return;
     if (this.humanOpponentInGrace(room, seat)) return;
-    const offer = draftOfferFor(draft, draft.rounds[seat]);
-    if (this.pickDraftCards(room, seat, offer.slice(0, DRAFT_PICKS_PER_ROUND))) {
+    const offer = draftOfferFor(draft, seat, draft.rounds[seat]);
+    if (this.pickDraftCards(room, seat, offer.slice(0, draftPicksFor(draft, draft.rounds[seat])))) {
       this.advanceDraft(room);
     }
   }
@@ -1160,14 +1238,15 @@ export class RoomManager {
     if (draft.finished[seat]) return false;
     const round = draft.rounds[seat];
     const ids = rawCardIds as CardId[];
-    const offer = draftOfferFor(draft, round);
+    const offer = draftOfferFor(draft, seat, round);
+    const picks = draftPicksFor(draft, round);
     const valid =
-      ids.length === DRAFT_PICKS_PER_ROUND &&
-      new Set(ids).size === DRAFT_PICKS_PER_ROUND &&
+      ids.length === picks &&
+      new Set(ids).size === picks &&
       ids.every(id => offer.includes(id));
     if (!valid) {
       const conn = room.seats[seat]?.conn;
-      if (conn) this.reject(conn, `Pick exactly ${DRAFT_PICKS_PER_ROUND} different cards from the 9 offered.`);
+      if (conn) this.reject(conn, `Pick exactly ${picks} different cards from the ${offer.length} offered.`);
       return false;
     }
     draft.decks[seat].push(...ids);
@@ -1187,7 +1266,7 @@ export class RoomManager {
       }
     }
     draft.rounds[seat] = round + 1;
-    if (draft.rounds[seat] > DRAFT_ROUNDS) draft.finished[seat] = true;
+    if (draft.rounds[seat] > draftConfig(draft).rounds) draft.finished[seat] = true;
     return true;
   }
 
@@ -1222,7 +1301,7 @@ export class RoomManager {
       names: [seat0.name, seat1.name],
       decks: [draft.decks[0], draft.decks[1]],
       firstRound: true,
-      classes: this.matchClasses(room, seed),
+      classes: draft.classes,
       ruleset: room.ruleset,
     });
     room.analyticsDraftId = room.analyticsDraftId ?? randomUUID();
@@ -1252,17 +1331,19 @@ export class RoomManager {
     const draft = room.draft;
     if (!draft) return null;
     const foe: PlayerIndex = seat === 0 ? 1 : 0;
-    const round = Math.min(draft.rounds[seat], DRAFT_ROUNDS);
+    const cfg = draftConfig(draft);
+    const round = Math.min(draft.rounds[seat], cfg.rounds);
     return {
       mode: 'drafts',
       round,
-      totalRounds: DRAFT_ROUNDS,
-      offer: draft.finished[seat] ? [] : draftOfferFor(draft, round),
-      picksPerRound: DRAFT_PICKS_PER_ROUND,
+      totalRounds: cfg.rounds,
+      offer: draft.finished[seat] ? [] : draftOfferFor(draft, seat, round),
+      picksPerRound: draftPicksFor(draft, round),
       deck: draft.decks[seat].slice(),
-      deckSize: DRAFT_ROUNDS * DRAFT_PICKS_PER_ROUND,
+      deckSize: cfg.deckSize,
       waiting: draft.finished[seat],
       foePicked: draft.finished[foe],
+      classRound: draft.ruleset === 'experimental' && round === EXPERIMENTAL_DRAFT_CLASS_ROUND,
     };
   }
 

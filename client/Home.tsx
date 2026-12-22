@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 
 import { CARDS, CARD_IDS, DECK_SIZE, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ChangelogEntry } from '../shared/changelog';
-import { CLASSES } from '../shared/classes';
+import { CLASSES, CLASS_IDS } from '../shared/classes';
 import { GAME_MODES, MODE_INFO } from '../shared/modes';
 import type { BotDifficulty, QueueCounts } from '../shared/protocol';
 import { RULESETS, type CardType, type ClassId, type GameMode } from '../shared/types';
@@ -93,6 +93,8 @@ interface HomeProps {
   error: string | null;
   status: ConnectionStatus;
   queue: QueueState;
+  classId: ClassId;
+  onClassChange: (classId: ClassId) => void;
   onNameChange: (value: string) => void;
   onCodeChange: (value: string) => void;
   onCreate: () => void;
@@ -114,6 +116,8 @@ export function Home({
   error,
   status,
   queue,
+  classId,
+  onClassChange,
   onNameChange,
   onCodeChange,
   onCreate,
@@ -259,6 +263,8 @@ export function Home({
               error={error}
               status={status}
               queue={queue}
+              classId={classId}
+              onClassChange={onClassChange}
               instanceQueues={instanceStats?.queues ?? null}
               connected={connected}
               onNameChange={onNameChange}
@@ -323,6 +329,8 @@ interface PlayTabProps {
   error: string | null;
   status: ConnectionStatus;
   queue: QueueState;
+  classId: ClassId;
+  onClassChange: (classId: ClassId) => void;
   instanceQueues: QueueCounts | null;
   connected: boolean;
   onNameChange: (value: string) => void;
@@ -356,6 +364,8 @@ function PlayTab({
   error,
   status,
   queue,
+  classId,
+  onClassChange,
   instanceQueues,
   connected,
   onNameChange,
@@ -399,6 +409,24 @@ function PlayTab({
               <span />
               <span />
             </div>
+          </div>
+          <div className="class-picker" role="radiogroup" aria-label="Active class">
+            {CLASS_IDS.map(id => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={classId === id}
+                className={`class-chip${classId === id ? ' class-chip--active' : ''}`}
+                onClick={() => onClassChange(id)}
+              >
+                <span className="class-chip__name">{CLASSES[id].name}</span>
+                <small className="class-chip__title">{CLASSES[id].title}</small>
+              </button>
+            ))}
+            <p className="class-picker__passive">
+              <b>{CLASSES[classId].name}:</b> {CLASSES[classId].passive}
+            </p>
           </div>
           {GAME_MODES.map(mode => {
             const info = MODE_INFO[mode];
