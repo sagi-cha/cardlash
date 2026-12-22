@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { createMatch } from '../shared/engine';
 import { openDatabase } from '../server/db';
 import {
   MatchStore,
@@ -151,5 +152,28 @@ describe('live match store', () => {
     expect(parseStoredMatch(JSON.stringify(valid))?.matchId).toBe('match-1');
     expect(parseStoredMatch(JSON.stringify({ ...valid, mode: 'nope' }))).toBeNull();
     expect(parseStoredMatch(JSON.stringify({ ...valid, seats: [] }))).toBeNull();
+  });
+
+  it('drops records whose stored game state is not a real engine state', () => {
+    const state = createMatch({ seed: 3, names: ['Alice', 'Bob'], mode: 'duels' });
+    const valid = record({ state });
+    expect(parseStoredMatch(JSON.stringify(valid))?.state?.mode).toBe('duels');
+
+    const broken = [
+      { seed: 1 },
+      { ...state, players: [] },
+      { ...state, active: 7 },
+      { ...state, status: 'paused' },
+      { ...state, players: [state.players[0], { ...state.players[1], hand: 'nope' }] },
+    ];
+    for (const bad of broken) {
+      expect(parseStoredMatch(JSON.stringify({ ...valid, state: bad }))).toBeNull();
+    }
+
+    const { db } = memoryDb();
+    const store = new MatchStore(db);
+    store.save({ ...valid, matchId: 'corrupt-state', state: { seed: 1 } as unknown as StoredMatch['state'] });
+    expect(store.loadAll()).toEqual([]);
+    expect((db.prepare('SELECT COUNT(*) AS n FROM live_matches').get() as { n: number }).n).toBe(0);
   });
 });

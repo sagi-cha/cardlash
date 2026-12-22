@@ -4,7 +4,7 @@ import { CARDS } from '../shared/cards';
 import { CLASSES } from '../shared/classes';
 import type {
   DeckSummary,
-  DeckWritePayload,
+  DeckVisibilityPayload,
   MatchHistoryEntry,
   ModeRecord,
   PlayerProfilePayload,
@@ -12,6 +12,7 @@ import type {
 } from '../shared/competitive';
 import { MODE_INFO } from '../shared/modes';
 import type { ClassId, GameMode } from '../shared/types';
+import { latestBadge } from './badges';
 import { CLASS_ICON_SVG } from './classIcons';
 import './players.css';
 
@@ -101,13 +102,6 @@ export function SeasonBadgeChip({ badge, showSeason = false }: { badge: SeasonBa
   );
 }
 
-function latestBadge(badges: SeasonBadge[]): SeasonBadge | null {
-  return badges.reduce<SeasonBadge | null>(
-    (latest, badge) => (latest && latest.awardedAt >= badge.awardedAt ? latest : badge),
-    null,
-  );
-}
-
 function formatDate(value: number): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '–' : date.toLocaleDateString();
@@ -117,17 +111,13 @@ function recordWinRate(record: { gamesPlayed: number; wins: number }): string {
   return record.gamesPlayed === 0 ? '–' : `${Math.round((record.wins / record.gamesPlayed) * 100)}%`;
 }
 
-function formatDelta(delta: number): string {
-  return delta > 0 ? `+${delta}` : `${delta}`;
-}
-
 /* ================= PROFILE PAGE ================= */
 
 export interface ProfileProps {
   /** Player whose public profile is shown. */
   username: string;
-  /** Signed-in account's username; owner-only controls appear when it matches. */
-  viewerUsername?: string | null;
+  /** Signed-in account's id; owner-only controls appear when it matches. */
+  viewerUserId?: string | null;
   /** True while the viewer is queued, which locks class, deck and account changes. */
   locked?: boolean;
   onBack?: () => void;
@@ -138,7 +128,7 @@ export interface ProfileProps {
 
 export function Profile({
   username,
-  viewerUsername = null,
+  viewerUserId = null,
   locked = false,
   onBack,
   onOpenProfile,
@@ -180,18 +170,17 @@ export function Profile({
     if (deckBusyId || locked) return;
     setDeckBusyId(deck.id);
     setDeckError(null);
-    const payload: DeckWritePayload = {
-      name: deck.name,
-      classId: deck.classId,
-      cards: deck.cards,
-      isPublic: !deck.isPublic,
-    };
+    const body: DeckVisibilityPayload = { isPublic: !deck.isPublic };
     void fetch(`/api/decks/${encodeURIComponent(deck.id)}`, {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(body),
     })
       .then(res => {
+        if (res.status === 404 || res.status === 405) {
+          setDeckError('Deck visibility changes are not available yet.');
+          return;
+        }
         if (!res.ok) throw new Error('Could not update the deck.');
         setProfile(current =>
           current
@@ -210,8 +199,7 @@ export function Profile({
       .finally(() => setDeckBusyId(null));
   };
 
-  const isOwner =
-    profile != null && viewerUsername != null && profile.username.toLowerCase() === viewerUsername.toLowerCase();
+  const isOwner = profile != null && viewerUserId != null && profile.userId === viewerUserId;
   const latest = profile ? latestBadge(profile.badges) : null;
 
   return (
@@ -617,15 +605,6 @@ function HistoryTab({
               entry.opponent
             )}
           </span>
-          {entry.ratingDelta != null && (
-            <span
-              className={`history-row__delta${
-                entry.ratingDelta >= 0 ? ' history-row__delta--up' : ' history-row__delta--down'
-              }`}
-            >
-              {formatDelta(entry.ratingDelta)}
-            </span>
-          )}
           <span className="history-row__date">{formatDate(entry.endedAt)}</span>
           {entry.replayId && onOpenReplay && (
             <button className="ghost-btn ghost-btn--sm" type="button" onClick={() => onOpenReplay(entry.matchId)}>

@@ -73,7 +73,7 @@ export interface DraftView {
   classRound: boolean;
 }
 
-interface QueueStateMessage extends CompetitiveQueueStateMessage {
+export interface QueueStateMessage extends CompetitiveQueueStateMessage {
   /** First queued mode, for surfaces that still show one; null when not queued. */
   mode: GameMode | null;
   /** Live queue sizes for the lobby. */

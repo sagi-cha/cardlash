@@ -204,6 +204,8 @@ export interface DailyBoardEntry {
   damage: number;
   hpLeft: number;
   createdAt: number;
+  /** Attempts the account made that day. */
+  attempts: number;
 }
 
 interface DailyBoardRow {
@@ -217,6 +219,7 @@ interface DailyBoardRow {
   damage: number;
   hp_left: number;
   created_at: number;
+  attempts: number;
 }
 
 /** The day's top-N board: one best attempt per account, highest score first, ties sharing a rank. */
@@ -225,6 +228,7 @@ export function getDailyBoard(db: DatabaseSync, date: string, limit = DAILY_BOAR
     .prepare(
       `WITH ranked AS (
          SELECT id, user_id, score, won, rounds, damage, hp_left, created_at,
+                COUNT(*) OVER (PARTITION BY user_id) AS attempts,
                 ROW_NUMBER() OVER (
                   PARTITION BY user_id ORDER BY score DESC, created_at ASC, id ASC
                 ) AS attempt_rank
@@ -234,7 +238,7 @@ export function getDailyBoard(db: DatabaseSync, date: string, limit = DAILY_BOAR
        SELECT RANK() OVER (ORDER BY r.score DESC) AS rank,
               r.user_id AS user_id, u.name AS name, a.version AS avatar_version,
               r.score AS score, r.won AS won, r.rounds AS rounds, r.damage AS damage,
-              r.hp_left AS hp_left, r.created_at AS created_at
+              r.hp_left AS hp_left, r.created_at AS created_at, r.attempts AS attempts
        FROM ranked r
        JOIN user u ON u.id = r.user_id
        LEFT JOIN user_avatar a ON a.user_id = r.user_id
@@ -254,5 +258,6 @@ export function getDailyBoard(db: DatabaseSync, date: string, limit = DAILY_BOAR
     damage: row.damage,
     hpLeft: row.hp_left,
     createdAt: row.created_at,
+    attempts: row.attempts,
   }));
 }

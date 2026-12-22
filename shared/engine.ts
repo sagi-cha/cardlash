@@ -180,6 +180,8 @@ export interface CreateMatchConfig {
   mode?: GameMode;
   /** Per-seat classes; omit for a classless baseline match. */
   classes?: readonly [ClassId | null, ClassId | null];
+  /** Explicit per-seat decks (custom decks for Timed/Ranked); replaces the mode's generated deck. */
+  decks?: readonly [readonly CardId[], readonly CardId[]];
 }
 
 /** Mode HP plus the seat's class modifier, never below 1. */
@@ -258,7 +260,7 @@ export function createMatch(config: CreateMatchConfig): GameState {
   const mode: GameMode = config.mode ?? 'duels';
   const classes = seatClasses(config.classes);
   const seatDeck = (seat: PlayerIndex): readonly CardId[] =>
-    mode === 'quicks' ? buildQuickDeck(seed, classes[seat]) : buildDuelDeck(seed, classes[seat]);
+    config.decks ? config.decks[seat] : mode === 'quicks' ? buildQuickDeck(seed, classes[seat]) : buildDuelDeck(seed, classes[seat]);
   return initMatch(mode, seed, config.names, classes, config.firstRound ?? false, seatDeck);
 }
 

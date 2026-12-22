@@ -70,7 +70,8 @@ function Terms({ config }: { config: LegalConfig }) {
         community gallery and in the game, and to store your custom decks and show them on your profile when you mark
         them public. Card ideas and their icons are shown publicly in the gallery; bug reports are visible
         to admins and are not shown publicly. Decks marked private are not shown on your profile, but an opponent can
-        still inspect the deck you play during a match. You confirm that you have the rights needed to upload your
+        still inspect the deck you play during a match, and the deck you play can appear in public match history and in
+        replays shared by link. You confirm that you have the rights needed to upload your
         picture and submit your ideas, decks and reports. Your author identity is not shown next to your idea in the
         gallery. We may remove or reject content that breaks these terms or the law.
       </p>
@@ -143,7 +144,7 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li><b>Custom deck data:</b> the decks you save (name, class, card list and power), whether each deck is public or private, and which deck you have selected as active.</li>
         <li><b>Daily challenge data:</b> one row per attempt with its score, win or loss, rounds, damage, remaining HP and time. The daily board shows your best attempt of the day.</li>
         <li><b>Match history and replay ownership:</b> the mapping from your account to the matches you played and your seat in them, which builds your match history. The replay log itself is anonymous and described below.</li>
-        <li><b>Anonymous gameplay analytics:</b> information about each match — game mode, ruleset, app version, start and end time, duration, rounds, how the match ended, the winner's seat, each seat's type (human or bot), class and deck list, cards played, energy spent, damage, wards, status effects, draft offers and picks, a per-match event timeline, and a random match identifier. This data contains no account ID, display name, email address or IP address, and Cardlash does not link it to you.</li>
+        <li><b>Anonymous gameplay analytics:</b> information about each match — game mode, ruleset, app version, start and end time, duration, rounds, how the match ended, the winner's seat, each seat's type (human or bot), class and deck list, cards played, energy spent, damage, wards, status effects, draft offers and picks, a per-match event timeline, and a random match identifier. This data contains no account ID, display name, email address or IP address. It is pseudonymous match data: it can be linked to you only through the separate replay-ownership and rating mappings, which are removed when you delete your account, and the match logs themselves stay anonymous.</li>
         <li><b>Profile picture:</b> the image you upload, stored as a compressed WebP file.</li>
         <li><b>Survey data:</b> optional 0–10 ratings and freehand answers you choose to submit.</li>
         <li><b>Card idea data:</b> optional name, type, cost and description, the required functionality text and an optional drawn icon you submit, plus the up/down votes you cast on ideas. Submitted ideas and icons are shown publicly in the community gallery, but your account name is not shown with them.</li>
@@ -199,7 +200,8 @@ function Privacy({ config }: { config: LegalConfig }) {
       </p>
       <p>
         Anonymous gameplay analytics are kept indefinitely so balance and design decisions stay reproducible over time.
-        Because they are not linked to an account, they are not deleted when you delete your account.
+        They are pseudonymous match logs with no account ID inside: the only links to an account are the separate
+        ownership and rating mappings, and those are deleted with your account. The logs themselves stay anonymous.
       </p>
       <p>
         Replays are anonymous gameplay logs: seed, action timeline, mode, version, timestamps, seat classes and bot
@@ -221,12 +223,13 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li>complain to your local data protection supervisory authority.</li>
       </ul>
       <p>
-        Cardlash does not link anonymous gameplay analytics or the anonymous replay logs to you, so they are not
-        included in your data export and are not erased when you delete your account; deleting your account does remove
-        your replay ownership records. Your account-based game data (games played, wins, damage dealt and blocked per
-        mode and class), per-class stats, saved class, ratings, rating history, season badges, saved decks and active
-        deck, daily scores and an opening-seat summary (pairings count and how often you opened) are included in the
-        export and deleted with your account, together with your sign-in credentials and admin flag.
+        Anonymous gameplay analytics and replay logs are pseudonymous match logs: they are linked to you only through
+        the separate ownership and rating mappings, which are removed when you delete your account. The logs themselves
+        stay anonymous, so they are not included in your data export and are not erased when you delete your account.
+        Your account-based game data (games played, wins, damage dealt and blocked per mode and class), per-class stats,
+        saved class, ratings, rating history, season badges, saved decks and active deck, daily scores and your
+        opening-seat history per pairing are included in the export and deleted with your account, together with your
+        admin flag. Your sign-in credentials and sessions are deleted with your account too.
       </p>
       <p>
         You can exercise access, portability and erasure directly in the Settings tab with “Download my data” and
@@ -276,8 +279,9 @@ function Cookies({ config }: { config: LegalConfig }) {
       <p>
         Gameplay statistics, competitive ladder records (ratings, seasons and badges), custom decks, daily scores and
         replay logs are stored on the server. They use no cookies, browser storage, pixels or
-        third-party scripts. The anonymous match statistics and replay logs contain no account identifier or IP
-        address, and Cardlash does not link them to you.
+        third-party scripts. Match statistics and replay logs are pseudonymous: they contain no account identifier or
+        IP address, and the only links to an account are the separate ownership and rating mappings, which are deleted
+        with the account. The logs themselves stay anonymous.
       </p>
 
       <h3>2. Essential cookies</h3>

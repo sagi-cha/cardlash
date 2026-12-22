@@ -35,15 +35,30 @@ const FALL_2026 = Date.UTC(2026, 9, 15);
 const WINTER_2027 = Date.UTC(2027, 0, 15);
 
 function testDb(): DatabaseSync {
-  return openDatabase(':memory:', 'test-secret-'.repeat(4)).db;
+  const db = openDatabase(':memory:', 'test-secret-'.repeat(4)).db;
+  // Account-owned tables reference user(id); unit tests only need the key.
+  db.exec('CREATE TABLE user (id TEXT PRIMARY KEY, name TEXT NOT NULL)');
+  return db;
+}
+
+function ensureUser(db: DatabaseSync, userId: string): void {
+  db.prepare('INSERT OR IGNORE INTO user (id, name) VALUES (?, ?)').run(userId, userId);
 }
 
 function putRating(db: DatabaseSync, userId: string, season: string, rating: number, games = 1): void {
+  ensureUser(db, userId);
   db.prepare(
     `INSERT INTO ratings (user_id, season, rating, peak, wins, losses, games, updated_at)
      VALUES (?, ?, ?, ?, 0, 0, ?, ?)
      ON CONFLICT(user_id, season) DO UPDATE SET rating = excluded.rating, peak = excluded.peak, games = excluded.games`,
   ).run(userId, season, rating, rating, games, Date.now());
+}
+
+/** recordRankedMatch, with the account rows its foreign keys need. */
+function rankMatch(db: DatabaseSync, input: Parameters<typeof recordRankedMatch>[1]) {
+  ensureUser(db, input.winnerId);
+  ensureUser(db, input.loserId);
+  return recordRankedMatch(db, input);
 }
 
 describe('seasons', () => {
@@ -193,7 +208,7 @@ describe('season resets', () => {
 describe('ranked matches', () => {
   it('updates both seats, history and peaks from one result', () => {
     const db = testDb();
-    const changes = recordRankedMatch(db, {
+    const changes = rankMatch(db, {
       matchId: 'm1',
       winnerId: 'winner',
       loserId: 'loser',
@@ -234,8 +249,8 @@ describe('ranked matches', () => {
 
   it('ignores a match id that was already recorded', () => {
     const db = testDb();
-    const first = recordRankedMatch(db, { matchId: 'm1', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
-    const second = recordRankedMatch(db, { matchId: 'm1', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
+    const first = rankMatch(db, { matchId: 'm1', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
+    const second = rankMatch(db, { matchId: 'm1', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
     expect(second).toEqual(first);
     const row = db.prepare('SELECT rating, games FROM ratings WHERE user_id = ?').get('w') as {
       rating: number;
@@ -248,21 +263,21 @@ describe('ranked matches', () => {
 
   it('switches to K=50 after 10 games', () => {
     const db = testDb();
-    recordRankedMatch(db, { matchId: 'm1', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
+    rankMatch(db, { matchId: 'm1', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
     db.prepare('UPDATE ratings SET games = 10, rating = 1000 WHERE user_id = ?').run('w');
     db.prepare('UPDATE ratings SET games = 10, rating = 1000 WHERE user_id = ?').run('l');
-    const changes = recordRankedMatch(db, { matchId: 'm2', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
+    const changes = rankMatch(db, { matchId: 'm2', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
     expect(changes[0].delta).toBe(25);
     expect(changes[1].delta).toBe(-25);
   });
 
   it('starts the next season from the soft reset and placements again', () => {
     const db = testDb();
-    recordRankedMatch(db, { matchId: 'm1', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
+    rankMatch(db, { matchId: 'm1', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
     const winnerCarried = softReset(1050);
     const loserCarried = softReset(950);
     const expected = expectedScore(winnerCarried, loserCarried);
-    const changes = recordRankedMatch(db, { matchId: 'm2', winnerId: 'w', loserId: 'l', now: SUMMER_2026 });
+    const changes = rankMatch(db, { matchId: 'm2', winnerId: 'w', loserId: 'l', now: SUMMER_2026 });
     expect(changes[0].season).toBe('2026-summer');
     expect(changes[0].rating).toBe(winnerCarried + Math.round(100 * (1 - expected)));
     expect(changes[1].rating).toBe(loserCarried - Math.round(100 * (1 - expected)));
@@ -276,7 +291,7 @@ describe('ranked matches', () => {
     const db = testDb();
     putRating(db, 'w', '2026-spring', 1200);
     putRating(db, 'l', '2026-spring', 100);
-    const changes = recordRankedMatch(db, { matchId: 'm1', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
+    const changes = rankMatch(db, { matchId: 'm1', winnerId: 'w', loserId: 'l', now: SPRING_2026 });
     expect(changes[1]).toEqual({ userId: 'l', delta: 0, rating: 100, season: '2026-spring' });
   });
 });
@@ -284,6 +299,7 @@ describe('ranked matches', () => {
 describe('rating queries', () => {
   it('creates the current-season row on demand', () => {
     const db = testDb();
+    ensureUser(db, 'alice');
     const row = getCurrentRating(db, 'alice', FALL_2026);
     expect(row).toMatchObject({ userId: 'alice', season: '2026-fall', rating: 1000, peak: 1000, games: 0 });
     expect(getCurrentRating(db, 'alice', FALL_2026)).toEqual(row);
@@ -329,6 +345,16 @@ describe('rating queries', () => {
       [1, 'a', 'Alice', 1200],
       [2, 'b', 'Bob', 1100],
     ]);
+  });
+
+  it('indexes rating history by match id for replay lookups', () => {
+    const db = testDb();
+    const indexes = (
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'rating_history'")
+        .all() as Array<{ name: string }>
+    ).map(row => row.name);
+    expect(indexes).toEqual(expect.arrayContaining(['rating_history_user_idx', 'rating_history_match_idx']));
   });
 });
 

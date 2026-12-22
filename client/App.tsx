@@ -27,7 +27,7 @@ import { SurveyModal } from './SurveyModal';
 
 const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0, timed: 0, ranked: 0 };
 
-interface QueueState {
+export interface QueueState {
   inQueue: boolean;
   mode: GameMode | null;
   queues: QueueCounts;
@@ -120,6 +120,7 @@ export function App() {
   const pendingRef = useRef(false);
   const busyRef = useRef(false);
   const lastQueueRef = useRef<{ modes: GameMode[]; widen?: boolean; clock?: ClockSeconds } | null>(null);
+  const pendingRejoinRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const handleMessageRef = useRef<(msg: ServerMessage) => void>(() => undefined);
 
@@ -184,6 +185,15 @@ export function App() {
     }
   };
 
+  const dropActiveMatch = (matchId: string | null, mode?: GameMode, opponent?: string) => {
+    setActiveMatches(prev =>
+      prev.filter(
+        match =>
+          match.matchId !== matchId && !(mode !== undefined && match.mode === mode && match.opponent === opponent),
+      ),
+    );
+  };
+
   handleMessageRef.current = (msg: ServerMessage) => {
     switch (msg.type) {
       case 'session': {
@@ -231,12 +241,17 @@ export function App() {
         setBusyBoth(false);
         break;
       case 'matchUpdate': {
+        const foeName = msg.snapshot.players[msg.snapshot.you === 0 ? 1 : 0].name;
         if (msg.initial) {
+          dropActiveMatch(pendingRejoinRef.current, msg.snapshot.mode, foeName);
+          pendingRejoinRef.current = null;
           setRematch({ offered: false, accepted: false });
           setDraft(null);
           setClock(null);
           setReplayMatchId(null);
           syncReplayParam(null);
+        } else if (msg.snapshot.status === 'over') {
+          dropActiveMatch(null, msg.snapshot.mode, foeName);
         }
         queueRef.current.push({ snapshot: msg.snapshot, events: msg.events, initial: msg.initial });
         setBusyBoth(true);
@@ -293,6 +308,10 @@ export function App() {
         }
       },
       onStatus: setStatus,
+      onTerminalClose: message => {
+        showToast(message);
+        setError(message);
+      },
     });
     socketRef.current = socket;
     socket.start();
@@ -409,11 +428,12 @@ export function App() {
 
   const handleRejoinMatch = (matchId: string) => {
     handleCloseReplay();
-    send({ type: 'rejoinMatch', matchId });
+    if (send({ type: 'rejoinMatch', matchId })) pendingRejoinRef.current = matchId;
   };
 
   const handleResignMatch = (matchId: string) => {
-    send({ type: 'resignMatch', matchId });
+    if (!send({ type: 'resignMatch', matchId })) return;
+    setActiveMatches(prev => prev.filter(match => match.matchId !== matchId));
   };
 
   const handlePlayDaily = () => {

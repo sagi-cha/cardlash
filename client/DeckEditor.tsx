@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { CARDS } from '../shared/cards';
 import { CLASSES, CLASS_CARDS, isClassId } from '../shared/classes';
@@ -71,7 +71,7 @@ interface ExportedCode {
   code: string;
 }
 
-type BusyAction = 'save' | 'delete' | 'export' | 'import' | 'privacy';
+type BusyAction = 'save' | 'delete' | 'export' | 'import' | 'privacy' | 'active';
 
 function draftFromSummary(deck: DeckSummary): DeckDraft {
   const cards: Partial<Record<CardId, number>> = {};
@@ -255,6 +255,8 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<BusyAction | null>(null);
+  const [activeBusyId, setActiveBusyId] = useState<string | null>(null);
+  const autoActivatedRef = useRef<string | null>(null);
   const [importCode, setImportCode] = useState('');
   const [exported, setExported] = useState<ExportedCode | null>(null);
   const [search, setSearch] = useState('');
@@ -272,6 +274,30 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
     } catch {
       setLoadError('Could not load your decks.');
       return null;
+    }
+  }, []);
+
+  const activateDeck = useCallback(async (deckId: string, quiet = false): Promise<void> => {
+    setBusy('active');
+    setActiveBusyId(deckId);
+    if (!quiet) {
+      setActionError(null);
+      setNotice(null);
+    }
+    try {
+      const res = await fetch(`${DECKS_API}/active`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ deckId }),
+      });
+      await ensureOk(res, 'Could not set the active deck.');
+      setPayload(prev => (prev ? { ...prev, activeDeckId: deckId } : prev));
+      if (!quiet) setNotice('Active deck updated.');
+    } catch (err) {
+      if (!quiet) setActionError(err instanceof Error ? err.message : 'Could not set the active deck.');
+    } finally {
+      setBusy(null);
+      setActiveBusyId(null);
     }
   }, []);
 
@@ -295,6 +321,14 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
       cancelled = true;
     };
   }, [signedIn, loadDecks]);
+
+  useEffect(() => {
+    if (locked || !payload || payload.activeDeckId || payload.decks.length === 0) return;
+    const listKey = payload.decks.map(deck => deck.id).join(',');
+    if (autoActivatedRef.current === listKey) return;
+    autoActivatedRef.current = listKey;
+    void activateDeck(payload.decks[0].id, true);
+  }, [locked, payload, activateDeck]);
 
   useEffect(() => {
     if (!notice) return;
@@ -506,18 +540,17 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
     if (busy != null) return;
     setBusy('privacy');
     setActionError(null);
+    setNotice(null);
     try {
-      const body: DeckWritePayload = {
-        name: deck.name,
-        classId: deck.classId,
-        cards: deck.cards,
-        isPublic: !deck.isPublic,
-      };
       const res = await fetch(`${DECKS_API}/${encodeURIComponent(deck.id)}`, {
-        method: 'PUT',
+        method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ isPublic: !deck.isPublic }),
       });
+      if (res.status === 404 || res.status === 405) {
+        setNotice('Deck visibility changes are not available yet.');
+        return;
+      }
       await ensureOk(res, 'Could not update the deck.');
       await loadDecks();
       setDraft(prev => (prev && prev.id === deck.id ? { ...prev, isPublic: !deck.isPublic } : prev));
@@ -622,6 +655,17 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
                       {CLASSES[deck.classId].name} · {total} cards · {deck.power} power
                     </span>
                   </button>
+                  {!active && (
+                    <button
+                      className="deck-slot__privacy"
+                      type="button"
+                      disabled={busy != null || locked}
+                      title="Use this deck for Timed and Ranked"
+                      onClick={() => void activateDeck(deck.id)}
+                    >
+                      {activeBusyId === deck.id ? 'Setting…' : 'Set active'}
+                    </button>
+                  )}
                   <button
                     className={`deck-slot__privacy${deck.isPublic ? ' deck-slot__privacy--public' : ''}`}
                     type="button"

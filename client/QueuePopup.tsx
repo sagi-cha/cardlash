@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { MODE_INFO } from '../shared/modes';
 import type { GameMode } from '../shared/types';
+import { formatDuration } from './time';
 import './QueuePopup.css';
 
 const WIDEN_AFTER_MS = 3 * 60_000;
@@ -12,19 +13,10 @@ export interface QueuePopupProps {
   waiting: number;
   /** Server-reported wait; the popup keeps ticking locally between updates. */
   elapsedMs: number;
-  /** Server's widen flag; when undefined the 3-minute rule decides. */
+  /** Server's widen flag from queueState; undefined until the first state arrives. */
   canWiden?: boolean;
   onWiden?: () => void;
   onCancel: () => void;
-}
-
-export function formatElapsed(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const mm = hours > 0 ? String(minutes).padStart(2, '0') : String(minutes);
-  return `${hours > 0 ? `${hours}:` : ''}${mm}:${String(seconds).padStart(2, '0')}`;
 }
 
 export function formatAgo(timestamp: number): string {
@@ -38,7 +30,7 @@ export function formatAgo(timestamp: number): string {
 
 export function QueuePopup({ modes, waiting, elapsedMs, canWiden, onWiden, onCancel }: QueuePopupProps) {
   const [elapsed, setElapsed] = useState(elapsedMs);
-  const [widenSent, setWidenSent] = useState(false);
+  const [widenPending, setWidenPending] = useState(false);
 
   useEffect(() => {
     setElapsed(elapsedMs);
@@ -49,17 +41,21 @@ export function QueuePopup({ modes, waiting, elapsedMs, canWiden, onWiden, onCan
     return () => window.clearInterval(id);
   }, [elapsedMs]);
 
+  useEffect(() => {
+    setWidenPending(false);
+  }, [canWiden]);
+
   const ranked = modes.includes('ranked');
-  const widenReady = canWiden ?? (ranked && elapsed >= WIDEN_AFTER_MS);
+  const widenReady = canWiden === true;
   const widenCountdown =
-    canWiden === undefined && ranked && elapsed < WIDEN_AFTER_MS ? formatElapsed(WIDEN_AFTER_MS - elapsed) : null;
+    ranked && !widenReady && elapsed < WIDEN_AFTER_MS ? formatDuration(WIDEN_AFTER_MS - elapsed) : null;
 
   return (
     <section className="queue-popup" aria-label="Matchmaking queue">
       <div className="queue-popup__head">
         <span className="queue-popup__dot" aria-hidden="true" />
         <span className="queue-popup__title">Searching</span>
-        <span className="queue-popup__elapsed">{formatElapsed(elapsed)}</span>
+        <span className="queue-popup__elapsed">{formatDuration(elapsed)}</span>
       </div>
       <div className="queue-popup__modes">
         {modes.length > 0 ? (
@@ -82,13 +78,13 @@ export function QueuePopup({ modes, waiting, elapsedMs, canWiden, onWiden, onCan
           <button
             className="gold-btn"
             type="button"
-            disabled={widenSent}
+            disabled={widenPending}
             onClick={() => {
-              setWidenSent(true);
+              setWidenPending(true);
               onWiden?.();
             }}
           >
-            {widenSent ? 'Widening…' : 'Widen search'}
+            {widenPending ? 'Widening…' : 'Widen search'}
           </button>
         )}
         {widenCountdown && <span className="queue-popup__hint">Widen search in {widenCountdown}</span>}

@@ -11,6 +11,7 @@ import { migration10Rating } from './10-rating';
 import { migration11Decks } from './11-decks';
 import { migration12DailyReplays } from './12-daily-replays';
 import { migration13MatchStore } from './13-match-store';
+import { migration14PlayerIdentity } from './14-player-identity';
 import type { Migration } from './types';
 
 /**
@@ -31,4 +32,5 @@ export const MIGRATIONS: readonly Migration[] = [
   migration11Decks,
   migration12DailyReplays,
   migration13MatchStore,
+  migration14PlayerIdentity,
 ];

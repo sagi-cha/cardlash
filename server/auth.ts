@@ -1,9 +1,27 @@
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import type { DatabaseSync } from 'node:sqlite';
 
 export interface AuthOptions {
   secret: string;
   baseURL?: string;
+}
+
+export const USERNAME_TAKEN_MESSAGE = 'That username is already taken.';
+
+/**
+ * Case-insensitive display-name collision check shared by the signup hook and
+ * the update-user route. `exceptUserId` lets an account keep its own name.
+ */
+export function isUsernameTaken(db: DatabaseSync, name: string, exceptUserId?: string): boolean {
+  const row = db
+    .prepare('SELECT 1 AS ok FROM user WHERE name IS NOT NULL AND lower(name) = lower(?) AND (? IS NULL OR id != ?) LIMIT 1')
+    .get(name, exceptUserId ?? null, exceptUserId ?? null);
+  return row !== undefined;
+}
+
+function usernameTakenError(): APIError {
+  return new APIError('CONFLICT', { message: USERNAME_TAKEN_MESSAGE });
 }
 
 export function createAuth(db: DatabaseSync, options: AuthOptions) {
@@ -26,6 +44,18 @@ export function createAuth(db: DatabaseSync, options: AuthOptions) {
       changeEmail: {
         enabled: true,
         updateEmailWithoutVerification: true,
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          // Names identify players across profiles, ratings and match history,
+          // so a second account may not take one (case-insensitively).
+          before: async user => {
+            const name = typeof user.name === 'string' ? user.name : '';
+            if (name !== '' && isUsernameTaken(db, name)) throw usernameTakenError();
+          },
+        },
       },
     },
     session: {

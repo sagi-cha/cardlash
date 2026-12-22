@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import type { GameMode } from '../shared/types';
 import { deleteUserDecks, getActiveDeckId, listDecks, type SavedDeck } from './decks';
 import { deleteReplayOwners } from './replays';
 import { listUserBugReports, type BugReportView } from './reports';
@@ -112,6 +113,7 @@ export interface AccountExport {
     createdAt: string;
     updatedAt: string;
   };
+  isAdmin: boolean;
   stats: PlayerStats;
   classStats: ClassStats[];
   activeClass: string | null;
@@ -122,7 +124,15 @@ export interface AccountExport {
   activeDeckId: string | null;
   dailyScores: DailyScoreExport[];
   replayOwnership: ReplayOwnershipExport[];
+  activeMatches: Array<{
+    matchId: string;
+    mode: GameMode;
+    opponent: string;
+    startedAt: number;
+    clock: { yourMs: number; oppMs: number } | null;
+  }>;
   seatHistory: { pairings: number; opened: number };
+  seatHistoryRows: Array<{ userA: string; userB: string; firstUserId: string }>;
   survey: SurveyExport | null;
   avatar: string | null;
   cardIdeas: CardIdeaExport[];
@@ -130,7 +140,11 @@ export interface AccountExport {
   bugReports: BugReportView[];
 }
 
-export function exportAccount(db: DatabaseSync, userId: string): AccountExport | null {
+export function exportAccount(
+  db: DatabaseSync,
+  userId: string,
+  activeMatches: AccountExport['activeMatches'] = [],
+): AccountExport | null {
   const user = db
     .prepare('SELECT id, name, email, emailVerified, createdAt, updatedAt FROM user WHERE id = ?')
     .get(userId) as
@@ -181,6 +195,13 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
        FROM seat_history WHERE user_a = ? OR user_b = ?`,
     )
     .get(userId, userId, userId) as { pairings: number; opened: number };
+  const seatHistoryRows = db
+    .prepare(
+      `SELECT user_a AS userA, user_b AS userB, first_user_id AS firstUserId
+       FROM seat_history WHERE user_a = ? OR user_b = ? ORDER BY user_a, user_b`,
+    )
+    .all(userId, userId) as unknown as AccountExport['seatHistoryRows'];
+  const isAdmin = db.prepare('SELECT 1 AS ok FROM user_admin WHERE user_id = ?').get(userId) !== undefined;
   const ratings = db
     .prepare(
       `SELECT season, rating, peak, wins, losses, games, updated_at AS updatedAt
@@ -239,6 +260,7 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     modeStats: getUserModeStats(db, userId).modes,
     classStats: getUserClassStats(db, userId),
     activeClass: getActiveClass(db, userId),
+    isAdmin,
     ratings,
     ratingHistory,
     seasonBadges,
@@ -246,7 +268,9 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     activeDeckId,
     dailyScores,
     replayOwnership,
+    activeMatches,
     seatHistory,
+    seatHistoryRows,
     survey: survey ? { ...survey, skipped: survey.skipped === 1 } : null,
     avatar: avatar ? `data:image/webp;base64,${Buffer.from(avatar.data).toString('base64')}` : null,
     cardIdeas,
@@ -263,7 +287,7 @@ export function deleteAccount(db: DatabaseSync, userId: string): boolean {
   try {
     db.prepare('DELETE FROM session WHERE userId = ?').run(userId);
     db.prepare('DELETE FROM account WHERE userId = ?').run(userId);
-    db.prepare('DELETE FROM verification WHERE identifier = ? OR identifier LIKE ?').run(user.email, `%${user.email}%`);
+    db.prepare('DELETE FROM verification WHERE identifier = ? OR value = ?').run(user.email, userId);
     db.prepare('DELETE FROM user_mode_stats WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_class_stats WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_avatar WHERE user_id = ?').run(userId);

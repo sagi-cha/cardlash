@@ -4,14 +4,18 @@ A browser 1v1 PvP card battler: Slay-the-Spire-style combat (energy, draw/discar
 block wards, status effects) but player vs player. Single target only — every card resolves
 against exactly one HP + ward pool.
 
-- **Three modes**, each with its own matchmaking queue and wins leaderboard:
-  **Quick play** (seeded 32-card deck: 4 class cards + 28 quota cards, 80 HP, 90s turns),
-  **Duels** (the full 150-card pool + 4 class cards + repeats, 100 HP, 120s turns; private
-  room-code matches are Duels too) and **Drafts** (10 rounds of 3-of-15 picks plus a class round,
-  then a 34-card, 80 HP, 120s match).
+- **Five modes**, each with its own queue: **Quick play** (seeded 32-card deck: 4 class cards +
+  28 quota cards, 80 HP, 90s turns), **Duels** (the full 150-card pool + 4 class cards + repeats,
+  100 HP, 120s turns; private room-code matches are Duels too), **Drafts** (10 rounds of 3-of-15
+  picks plus a class round, then a 34-card, 80 HP, 120s match), **Timed** (custom decks on a
+  5 min / 15 min / 24 h chess clock) and **Ranked** (custom decks, a 30-minute clock, true Elo with
+  seasons and badges). Multi-queue lets you wait on several unranked modes at once.
 - **4 energy, hand size 6**, alternating turns. The first seat is rolled from the match seed.
   Six classes, a two-layer proc system and a 150-card global pool plus 48 class cards; Arena
   Collapse ends stalemates after round 15.
+- **Competitive ladder**: Elo ratings with seasonal resets and badges, public player profiles
+  with search, custom decks (40 cards, power ceiling 52), a daily seeded challenge, replays with
+  share links, and match persistence so you can rejoin an active match from any device.
 - Cards are **queued on the mat** during your turn (drag to place/reorder, drag back to take
   back) and only resolve, left-to-right, when you press End Turn. Your opponent sees card
   backs until then, and your foe's HP bar forecasts the damage your queue would deal.
@@ -26,11 +30,13 @@ against exactly one HP + ward pool.
 - **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Every match,
   including private room-code duels, needs an account; it also carries matchmaking, stats, your
   saved class and avatars.
-- **Lobby hub** with a full card library (every card and its effects), the three mode cards,
+- **Lobby hub** with a full card library (every card and its effects), the mode cards,
   a class picker, leaderboards and settings.
-- **Matchmaking queue** pairs authenticated players FIFO within the same mode.
-- **Leaderboards** show wins per mode (ties share a rank); damage dealt, damage blocked and games
-  played are tracked per account and mode and shown in Settings.
+- **Matchmaking queue** pairs authenticated players FIFO within a shared mode; multi-queue
+  waits on several modes at once, with a floating popup while you browse.
+- **Leaderboards** with Rating (ranked), Wins per mode and Daily tabs (ties share a rank);
+  damage dealt, damage blocked and games played are tracked per account and mode and shown in
+  Settings.
 - **Profile pictures**: PNG/JPEG/WebP/GIF uploads are validated, resized to 256×256 WebP and
   compressed under 1 MB per player.
 - **Color themes**: Dark, Light, Catppuccin, Tokyo Night, Nord and Gruvbox, picked in Settings and

@@ -124,7 +124,8 @@ export class MatchQueue<TConn> {
     }
     const existing = this.entries[index]!;
     if (existing.conn === entry.conn && sameModes(existing.modes, entry.modes)) {
-      Object.assign(existing, entry, { joinedAt: existing.joinedAt });
+      // A widen (or other) refresh keeps the queue place, the chosen modes and the clock.
+      Object.assign(existing, entry, { joinedAt: existing.joinedAt, modes: existing.modes, clock: existing.clock });
       return null;
     }
     this.entries.splice(index, 1);
@@ -166,11 +167,6 @@ export class MatchQueue<TConn> {
     return counts;
   }
 
-  /** Entries that could face this one right now, ignoring the rating band. */
-  matchingCount(entry: QueueEntry<TConn>): number {
-    return this.entries.filter(other => other !== entry && sharedModes(other.modes, entry.modes).length > 0).length;
-  }
-
   /** Remove and return the next compatible pair, oldest entry first. */
   tryMatch(now: number, random: () => number = Math.random): QueuedMatch<TConn> | null {
     for (let i = 0; i < this.entries.length; i++) {
@@ -178,7 +174,8 @@ export class MatchQueue<TConn> {
       const candidates: Array<{ entry: QueueEntry<TConn>; modes: GameMode[] }> = [];
       for (let j = i + 1; j < this.entries.length; j++) {
         const b = this.entries[j]!;
-        const modes = sharedModes(a.modes, b.modes);
+        // Timed pairs must agree on the clock, so neither player gets the other's time.
+        const modes = sharedModes(a.modes, b.modes).filter(mode => mode !== 'timed' || timedClock(a) === timedClock(b));
         if (modes.length === 0) continue;
         if (modes.includes(RANKED_MODE)) {
           const band = Math.max(ratingBand(a, now), ratingBand(b, now));
@@ -191,14 +188,18 @@ export class MatchQueue<TConn> {
       const mode = picked.modes[Math.min(picked.modes.length - 1, Math.floor(random() * picked.modes.length))]!;
       this.entries.splice(this.entries.indexOf(picked.entry), 1);
       this.entries.splice(i, 1);
-      return { mode, clock: clockForMode(mode, a, picked.entry), a, b: picked.entry };
+      return { mode, clock: clockForMode(mode, a), a, b: picked.entry };
     }
     return null;
   }
 }
 
-function clockForMode(mode: GameMode, a: QueueEntry, b: QueueEntry): ClockSeconds | null {
+function timedClock(entry: QueueEntry): ClockSeconds {
+  return entry.clock ?? DEFAULT_TIMED_CLOCK;
+}
+
+function clockForMode(mode: GameMode, a: QueueEntry): ClockSeconds | null {
   if (mode === RANKED_MODE) return RANKED_CLOCK_SECONDS;
-  if (mode === 'timed') return a.clock ?? b.clock ?? DEFAULT_TIMED_CLOCK;
+  if (mode === 'timed') return timedClock(a);
   return null;
 }

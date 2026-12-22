@@ -297,16 +297,19 @@ export function getUserCount(db: DatabaseSync): number {
   return row.n;
 }
 
-/** Wins total and wins-leaderboard placement in one mode (1 + players with more wins). */
+/**
+ * Wins total and wins-leaderboard placement in one mode (1 + players with more
+ * wins), or null when the account has no played games there so it shows as unranked.
+ */
 export function getWinsRank(
   db: DatabaseSync,
   userId: string,
   mode: GameMode,
-): { rank: number; wins: number } {
+): { rank: number; wins: number } | null {
   const row = db
-    .prepare('SELECT wins FROM user_mode_stats WHERE user_id = ? AND mode = ?')
-    .get(userId, mode) as { wins: number } | undefined;
-  const wins = row?.wins ?? 0;
+    .prepare('SELECT wins, games_played FROM user_mode_stats WHERE user_id = ? AND mode = ?')
+    .get(userId, mode) as { wins: number; games_played: number } | undefined;
+  if (!row || row.games_played === 0) return null;
   const better = db
     .prepare(
       `SELECT COUNT(*) AS n
@@ -314,6 +317,6 @@ export function getWinsRank(
        JOIN user u ON u.id = s.user_id
        WHERE s.mode = ? AND s.games_played > 0 AND s.wins > ? AND s.user_id != ? AND s.user_id != ?`,
     )
-    .get(mode, wins, BOT_USER_ID, BOT_EASY_USER_ID) as { n: number };
-  return { rank: better.n + 1, wins };
+    .get(mode, row.wins, BOT_USER_ID, BOT_EASY_USER_ID) as { n: number };
+  return { rank: better.n + 1, wins: row.wins };
 }

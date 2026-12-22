@@ -1,15 +1,8 @@
 import { useEffect, useState } from 'react';
 
 import type { PlayerSearchEntry, PlayerSearchPayload } from '../shared/competitive';
-import type { ClassId } from '../shared/types';
 import { ClassEmblem, PlayerAvatar } from './Profile';
 import './players.css';
-
-/** Search rows may carry optional class/rank fields alongside the frozen contract. */
-interface PlayerSearchRow extends PlayerSearchEntry {
-  classId?: ClassId | null;
-  rank?: number | null;
-}
 
 export interface PlayersProps {
   /** Signed-in account's username, marked as "You" in results. */
@@ -71,10 +64,7 @@ export function Players({ currentUsername = null, initialQuery = '', onOpenProfi
     return () => controller.abort();
   }, [search]);
 
-  const needle = search.toLowerCase();
-  const rows: PlayerSearchRow[] = (players ?? []).filter(entry =>
-    entry.username.toLowerCase().startsWith(needle),
-  );
+  const rows: PlayerSearchEntry[] = players ?? [];
 
   return (
     <div className="players-page">

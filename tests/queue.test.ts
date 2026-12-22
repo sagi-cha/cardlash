@@ -70,13 +70,15 @@ describe('match queue', () => {
     expect(queue.isUserQueued('alice')).toBe(true);
   });
 
-  it('updates a repeat join in place and keeps the elapsed time', () => {
+  it('updates a repeat join in place and keeps the elapsed time and clock', () => {
     const queue = new MatchQueue<string>();
-    queue.join(entry({ userId: 'alice', conn: 'tab', joinedAt: 1_000 }));
-    expect(queue.join(entry({ userId: 'alice', conn: 'tab', widen: true, joinedAt: 9_000 }))).toBeNull();
+    queue.join(entry({ userId: 'alice', conn: 'tab', modes: ['timed'], clock: 300, joinedAt: 1_000 }));
+    expect(queue.join(entry({ userId: 'alice', conn: 'tab', modes: ['timed'], clock: 900, widen: true, joinedAt: 9_000 }))).toBeNull();
     const current = queue.entryForConn('tab');
     expect(current?.widen).toBe(true);
     expect(current?.joinedAt).toBe(1_000);
+    expect(current?.clock).toBe(300);
+    expect(current?.modes).toEqual(['timed']);
   });
 
   it('counts each entry once in the total but in every selected mode', () => {
@@ -85,15 +87,6 @@ describe('match queue', () => {
     queue.join(entry({ modes: ['duels'] }));
     expect(queue.size).toBe(2);
     expect(queue.counts()).toEqual({ quicks: 1, duels: 2, drafts: 0, timed: 0, ranked: 0 });
-  });
-
-  it('counts entries that share any selected mode', () => {
-    const queue = new MatchQueue<string>();
-    const a = entry({ modes: ['quicks', 'timed'] });
-    queue.join(a);
-    queue.join(entry({ modes: ['timed'] }));
-    queue.join(entry({ modes: ['duels'] }));
-    expect(queue.matchingCount(a)).toBe(1);
   });
 
   it('pairs the oldest entry with the next compatible one', () => {
@@ -164,11 +157,13 @@ describe('match queue', () => {
     expect(canWiden(entry({ modes: ['quicks'], joinedAt: 0 }), 10 * 60_000)).toBe(false);
   });
 
-  it('uses the chosen timed clock, the ranked clock and no clock otherwise', () => {
-    const timed = new MatchQueue<string>();
-    timed.join(entry({ modes: ['timed'], clock: 300 }));
-    timed.join(entry({ modes: ['timed'], clock: 900 }));
-    expect(timed.tryMatch(0)?.clock).toBe(300);
+  it('pairs timed entries only on an equal clock, and uses the ranked clock', () => {
+    const mixed = new MatchQueue<string>();
+    mixed.join(entry({ modes: ['timed'], clock: 300 }));
+    mixed.join(entry({ modes: ['timed'], clock: 900 }));
+    expect(mixed.tryMatch(0)).toBeNull();
+    mixed.join(entry({ modes: ['timed'], clock: 300 }));
+    expect(mixed.tryMatch(0)?.clock).toBe(300);
 
     const timedDefault = new MatchQueue<string>();
     timedDefault.join(entry({ modes: ['timed'] }));

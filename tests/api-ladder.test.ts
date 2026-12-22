@@ -28,7 +28,7 @@ import { recordDailyAttempt } from '../server/daily';
 import { QUEUE_LOCK_MESSAGE } from '../server/queue';
 import { currentSeason, recordRankedMatch } from '../server/rating';
 import { recordReplay } from '../server/replays';
-import { recordMatch } from '../server/stats';
+import { getWinsRank, recordMatch } from '../server/stats';
 
 /* ================= harness ================= */
 
@@ -218,6 +218,25 @@ describe('decks API', () => {
     expect(updatedRes.status).toBe(200);
     expect((await readJson<{ deck: DeckSummary }>(updatedRes)).deck).toMatchObject({ name: 'Bigger Wall', isPublic: false });
 
+    const patchedRes = await api(h, `/api/decks/${created.id}`, {
+      method: 'PATCH',
+      cookie: alice.cookie,
+      body: { isPublic: true },
+    });
+    expect(patchedRes.status).toBe(200);
+    expect((await readJson<{ deck: DeckSummary }>(patchedRes)).deck).toMatchObject({
+      name: 'Bigger Wall',
+      isPublic: true,
+      cards: created.cards,
+    });
+    const badPatch = await api(h, `/api/decks/${created.id}`, {
+      method: 'PATCH',
+      cookie: alice.cookie,
+      body: { isPublic: 'yes' },
+    });
+    expect(badPatch.status).toBe(400);
+    expect((await api(h, '/api/decks/missing', { method: 'PATCH', cookie: alice.cookie, body: { isPublic: true } })).status).toBe(404);
+
     const single = await readJson<{ deck: DeckSummary }>(await api(h, `/api/decks/${created.id}`, { cookie: alice.cookie }));
     expect(single.deck.id).toBe(created.id);
 
@@ -271,6 +290,47 @@ describe('players API', () => {
   });
 });
 
+/* ================= player identity ================= */
+
+describe('player identity', () => {
+  it('rejects duplicate display names case-insensitively at signup and on update', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'Alice');
+    const bob = await signUp(h, 'Bob');
+
+    const duplicate = await fetch(`${h.httpUrl}/api/auth/sign-up/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: `duplicate-${Date.now()}@example.com`,
+        password: 'password123',
+        name: 'alice',
+      }),
+    });
+    expect(duplicate.status).toBe(409);
+
+    const rename = await api(h, '/api/auth/update-user', { method: 'POST', cookie: bob.cookie, body: { name: 'ALICE' } });
+    expect(rename.status).toBe(409);
+    expect(await readJson<{ error: string }>(rename)).toEqual({ error: 'That username is already taken.' });
+
+    const ownName = await api(h, '/api/auth/update-user', { method: 'POST', cookie: alice.cookie, body: { name: 'Alice' } });
+    expect(ownName.status).toBe(200);
+    const free = await api(h, '/api/auth/update-user', { method: 'POST', cookie: bob.cookie, body: { name: 'Bobby' } });
+    expect(free.status).toBe(200);
+  });
+
+  it('installs the unique-name and case-insensitive search indexes on the user table', async () => {
+    const h = await startServer();
+    await signUp(h, 'Alice');
+    const indexes = (
+      h.app.db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'user'")
+        .all() as Array<{ name: string }>
+    ).map(row => row.name);
+    expect(indexes).toEqual(expect.arrayContaining(['user_name_unique_idx', 'user_name_nocase_idx']));
+  });
+});
+
 /* ================= leaderboards and daily ================= */
 
 describe('leaderboards and daily API', () => {
@@ -291,6 +351,14 @@ describe('leaderboards and daily API', () => {
       damage: 6,
       hpLeft: 10,
     });
+    recordDailyAttempt(h.app.db, {
+      userId: alice.user.id,
+      date: new Date().toISOString().slice(0, 10),
+      won: false,
+      rounds: 1,
+      damage: 1,
+      hpLeft: 0,
+    });
 
     const wins = await readJson<LeaderboardPayload>(await fetch(`${h.httpUrl}/api/leaderboard?type=wins&mode=duels`));
     expect(wins).toMatchObject({ type: 'wins', mode: 'duels', season: null });
@@ -306,7 +374,11 @@ describe('leaderboards and daily API', () => {
 
     const daily = await readJson<LeaderboardPayload>(await fetch(`${h.httpUrl}/api/leaderboard?type=daily`));
     expect(daily).toMatchObject({ type: 'daily', mode: null, season: null });
-    expect(daily.entries[0]).toMatchObject({ username: 'Alice', value: 100 + 4 * 5 + 6 + 10 * 2, gamesPlayed: 1 });
+    expect(daily.entries[0]).toMatchObject({
+      username: 'Alice',
+      value: 100 + 4 * 5 + 6 + 10 * 2,
+      gamesPlayed: 2,
+    });
 
     expect((await fetch(`${h.httpUrl}/api/leaderboard?type=nope`)).status).toBe(400);
     expect((await fetch(`${h.httpUrl}/api/leaderboard?type=wins&mode=nope`)).status).toBe(400);
@@ -326,6 +398,20 @@ describe('leaderboards and daily API', () => {
     const mine = await readJson<DailyPayload>(await api(h, '/api/daily', { cookie: alice.cookie }));
     expect(mine).toMatchObject({ date: guest.date, seed: guest.seed, classes: guest.classes, attempts: 2 });
     expect(mine.bestScore).toBe(100 + 4 * 5 + 6 + 10 * 2);
+  });
+});
+
+/* ================= wins rank ================= */
+
+describe('wins rank', () => {
+  it('is unranked until the account has played the mode', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'Alice');
+    expect(getWinsRank(h.app.db, alice.user.id, 'duels')).toBeNull();
+    recordMatch(h.app.db, [
+      { userId: alice.user.id, mode: 'duels', classId: 'warden', won: true, damageDealt: 1, damageBlocked: 0 },
+    ]);
+    expect(getWinsRank(h.app.db, alice.user.id, 'duels')).toEqual({ rank: 1, wins: 1 });
   });
 });
 
@@ -365,16 +451,19 @@ describe('replays and match history API', () => {
     expect(replay.result).toEqual({ winner: 0, reason: 'hp' });
     expect((await fetch(`${h.httpUrl}/api/replays/missing`)).status).toBe(404);
 
+    recordRankedMatch(h.app.db, { matchId: 'match-shared', winnerId: alice.user.id, loserId: bob.user.id });
+
     const history = await readJson<MatchHistoryPayload>(await fetch(`${h.httpUrl}/api/matches?user=Alice`));
     expect(history.matches).toHaveLength(1);
     expect(history.matches[0]).toMatchObject({
       matchId: 'match-shared',
       opponent: 'Bob',
       result: 'win',
+      ratingDelta: 50,
       replayId: 'match-shared',
     });
     const bobHistory = await readJson<MatchHistoryPayload>(await fetch(`${h.httpUrl}/api/matches?user=bob`));
-    expect(bobHistory.matches[0]?.result).toBe('loss');
+    expect(bobHistory.matches[0]).toMatchObject({ result: 'loss', ratingDelta: -50 });
     expect((await fetch(`${h.httpUrl}/api/matches?user=Nobody`)).status).toBe(404);
     expect((await fetch(`${h.httpUrl}/api/matches`)).status).toBe(401);
   });
@@ -408,6 +497,7 @@ describe('queue locks', () => {
       const locked: Array<Promise<Response>> = [
         api(h, '/api/decks', { method: 'POST', cookie: alice.cookie, body: deckBody }),
         api(h, `/api/decks/${deckId}`, { method: 'PUT', cookie: alice.cookie, body: deckBody }),
+        api(h, `/api/decks/${deckId}`, { method: 'PATCH', cookie: alice.cookie, body: { isPublic: true } }),
         api(h, `/api/decks/${deckId}`, { method: 'DELETE', cookie: alice.cookie }),
         api(h, '/api/decks/active', { method: 'POST', cookie: alice.cookie, body: { deckId } }),
       ];

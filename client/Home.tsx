@@ -11,13 +11,14 @@ import type {
   LeaderboardPayload,
   MatchHistoryPayload,
   RatingPayload,
-  SeasonBadge,
 } from '../shared/competitive';
 import { MODE_INFO } from '../shared/modes';
-import type { BotDifficulty, QueueCounts } from '../shared/protocol';
+import type { BotDifficulty } from '../shared/protocol';
 import type { ClassId, GameMode } from '../shared/types';
 import { AdminPanel } from './AdminPanel';
+import type { QueueState } from './App';
 import { authClient } from './auth';
+import { latestBadge } from './badges';
 import { CLASS_ICON_SVG } from './classIcons';
 import { DeckEditor } from './DeckEditor';
 import { IdeasTab } from './IdeasTab';
@@ -48,8 +49,6 @@ const TAB_LABELS: Record<Tab, string> = {
   admin: 'Admin',
 };
 
-const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0, timed: 0, ranked: 0 };
-
 /** Mode chips in display order. Ranked is its own queue and never combined. */
 const MODE_CHIPS: readonly GameMode[] = ['ranked', 'timed', 'quicks', 'duels', 'drafts'];
 
@@ -59,22 +58,15 @@ const CLOCK_OPTIONS: readonly { value: ClockSeconds; label: string }[] = [
   { value: 1440, label: '24 h' },
 ];
 
-interface QueueState {
-  inQueue: boolean;
-  mode: GameMode | null;
-  queues: QueueCounts;
-  /** Competitive multi-queue fields from the queueState message. */
-  modes?: GameMode[];
-  waiting?: number;
-  elapsedMs?: number;
-  canWiden?: boolean;
+/** Bot practice always runs the Duels ruleset: turn timer, no rating. */
+function practiceModeFor(mode: GameMode): GameMode {
+  return mode === 'ranked' || mode === 'timed' ? 'duels' : mode;
 }
 
 interface InstanceStats {
   online: number;
   registered: number;
   queue: number;
-  queues?: QueueCounts;
 }
 
 export interface QueueJoinOptions {
@@ -138,13 +130,6 @@ function useApi<T>(url: string | null): T | null {
     };
   }, [url]);
   return data;
-}
-
-function latestSeasonBadge(badges: SeasonBadge[]): SeasonBadge | null {
-  return badges.reduce<SeasonBadge | null>(
-    (best, badge) => (!best || badge.awardedAt > best.awardedAt ? badge : best),
-    null,
-  );
 }
 
 function seasonLabel(season: { name: string; year: number }): string {
@@ -327,7 +312,6 @@ export function Home({
               onClassChange={onClassChange}
               clockSeconds={clockSeconds}
               onClockChange={setClockSeconds}
-              instanceQueues={instanceStats?.queues ?? null}
               connected={connected}
               onCodeChange={onCodeChange}
               onCreate={onCreate}
@@ -354,7 +338,7 @@ export function Home({
             (profileUsername ? (
               <Profile
                 username={profileUsername}
-                viewerUsername={user?.name ?? null}
+                viewerUserId={user?.id ?? null}
                 locked={queue.inQueue}
                 onBack={() => setProfileUsername(null)}
                 onOpenProfile={setProfileUsername}
@@ -455,7 +439,6 @@ interface PlayTabProps {
   onClassChange: (classId: ClassId) => void;
   clockSeconds: ClockSeconds;
   onClockChange: (clock: ClockSeconds) => void;
-  instanceQueues: QueueCounts | null;
   connected: boolean;
   onCodeChange: (value: string) => void;
   onCreate: () => void;
@@ -494,7 +477,6 @@ function PlayTab({
   onClassChange,
   clockSeconds,
   onClockChange,
-  instanceQueues,
   connected,
   onCodeChange,
   onCreate,
@@ -520,16 +502,14 @@ function PlayTab({
   const recent = useApi<MatchHistoryPayload>(user ? `/api/matches?user=${encodeURIComponent(user.name)}` : null);
 
   const codeValid = code.trim().length === ROOM_CODE_LENGTH;
-  // queueState no longer carries per-mode counts in the competitive contract;
-  // prefer the polled instance stats and fall back to whatever the queue sent.
-  const queueCounts: QueueCounts = instanceQueues ?? queue.queues ?? EMPTY_QUEUES;
+  const queueCounts = queue.queues;
   const queued = queue.inQueue;
   const shownSelected = queued ? queuedModesOf(queue) : selected;
   const rankedSelected = shownSelected.includes('ranked');
   const timedSelected = shownSelected.includes('timed');
   const activeDeckId = decks?.activeDeckId ?? null;
   const activeDeck = activeDeckId ? (decks?.decks.find(deck => deck.id === activeDeckId) ?? null) : null;
-  const latestBadge = latestSeasonBadge(rating?.badges ?? []);
+  const badge = latestBadge(rating?.badges ?? []);
   const dailyTop = dailyBoard?.entries.slice(0, 3) ?? [];
 
   const submitJoin = (e: FormEvent) => {
@@ -546,7 +526,7 @@ function PlayTab({
   const toggleMode = (mode: GameMode) => {
     if (queued) return;
     if (practice) {
-      setSelected([mode]);
+      setSelected([practiceModeFor(mode)]);
       return;
     }
     if (mode === 'ranked') {
@@ -562,13 +542,13 @@ function PlayTab({
   const togglePractice = () => {
     const next = !practice;
     setPractice(next);
-    if (next && selected.length !== 1) setSelected(['duels']);
+    if (next) setSelected(prev => [practiceModeFor(prev[0] ?? 'duels')]);
   };
 
   const handleQueue = () => {
     if (!connected || queued || shownSelected.length === 0) return;
     if (practice) {
-      setBotModal(shownSelected[0]);
+      setBotModal(practiceModeFor(shownSelected[0]));
       return;
     }
     if (onQueueJoinModes) {
@@ -620,13 +600,13 @@ function PlayTab({
             </span>
             <div className="home-profile__id">
               <span className="home-profile__name">{user.name}</span>
-              {latestBadge && (
+              {badge && (
                 <span
-                  className={`home-season-badge home-season-badge--${latestBadge.theme}`}
-                  title={`${latestBadge.label} · ${latestBadge.season}`}
+                  className={`home-season-badge home-season-badge--${badge.theme}`}
+                  title={`${badge.label} · ${badge.season}`}
                 >
-                  {latestBadge.rank != null && <CrownIcon />}
-                  {latestBadge.label}
+                  {badge.rank != null && <CrownIcon />}
+                  {badge.label}
                 </span>
               )}
             </div>
@@ -835,7 +815,7 @@ function PlayTab({
           {queued
             ? 'Searching for an opponent…'
             : practice
-              ? `Play vs bot${shownSelected.length === 1 ? ` · ${MODE_INFO[shownSelected[0]].name}` : ''}`
+              ? `Play vs bot${shownSelected.length === 1 ? ` · ${MODE_INFO[practiceModeFor(shownSelected[0])].name}` : ''}`
               : 'Queue'}
         </button>
 
@@ -885,18 +865,7 @@ function PlayTab({
                 </span>
                 <span className="home-recent-match__mode">{MODE_INFO[match.mode].name}</span>
                 <span className="home-recent-match__opp">vs {match.opponent}</span>
-                <span className="home-recent-match__meta">
-                  {match.ratingDelta != null && (
-                    <b
-                      className={
-                        match.ratingDelta >= 0 ? 'home-recent-match__delta--up' : 'home-recent-match__delta--down'
-                      }
-                    >
-                      {match.ratingDelta > 0 ? `+${match.ratingDelta}` : match.ratingDelta}
-                    </b>
-                  )}
-                  <span>{formatAgo(match.endedAt)}</span>
-                </span>
+                <span className="home-recent-match__meta">{formatAgo(match.endedAt)}</span>
                 {match.replayId && onOpenReplay && (
                   <button
                     className="home-recent-match__replay"

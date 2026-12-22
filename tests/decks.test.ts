@@ -14,9 +14,11 @@ import {
   listDecks,
   listPublicDecks,
   normalizeDeckName,
+  parseDeckVisibility,
   parseDeckWrite,
   setActiveDeck,
   updateDeck,
+  updateDeckVisibility,
   validateDeck,
   type DeckWriteInput,
 } from '../server/decks';
@@ -170,6 +172,14 @@ describe('deck write bodies', () => {
     ).toContain('cards');
     expect(errorCodes(parseDeckWrite({ name: '', classId: 'warden', cards: validCards() }))).toContain('name');
   });
+
+  it('parses a visibility-only patch and rejects anything but a boolean', () => {
+    expect(parseDeckVisibility({ isPublic: true })).toEqual({ ok: true, isPublic: true });
+    expect(parseDeckVisibility({ isPublic: false })).toEqual({ ok: true, isPublic: false });
+    expect(errorCodes(parseDeckVisibility({ isPublic: 'yes' }))).toContain('visibility');
+    expect(errorCodes(parseDeckVisibility({}))).toContain('visibility');
+    expect(errorCodes(parseDeckVisibility(null))).toContain('visibility');
+  });
 });
 
 describe('saved decks', () => {
@@ -215,6 +225,20 @@ describe('saved decks', () => {
     expect(updated.deck.name).toBe('Renamed');
     expect(updated.deck.isPublic).toBe(true);
     expect(errorCodes(updateDeck(db, 'user-2', created.deck.id, validInput()))).toContain('notFound');
+  });
+
+  it('toggles only the visibility of an owned deck', () => {
+    const db = testDb();
+    const created = createDeck(db, 'user-1', validInput({ name: 'Toggle', isPublic: false }));
+    if (!created.ok) throw new Error('setup failed');
+    const shown = updateDeckVisibility(db, 'user-1', created.deck.id, true);
+    expect(shown.ok).toBe(true);
+    if (!shown.ok) return;
+    expect(shown.deck).toMatchObject({ id: created.deck.id, name: 'Toggle', isPublic: true });
+    expect(shown.deck.cards).toEqual(created.deck.cards);
+    expect(getDeck(db, 'user-1', created.deck.id)?.isPublic).toBe(true);
+    expect(listPublicDecks(db, 'user-1').map(deck => deck.id)).toEqual([created.deck.id]);
+    expect(errorCodes(updateDeckVisibility(db, 'user-2', created.deck.id, false))).toContain('notFound');
   });
 
   it('rejects an invalid update without touching the saved deck', () => {

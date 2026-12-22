@@ -78,6 +78,8 @@ describe('daily persistence', () => {
 
   it('lists a history newest first, filtered by day and capped by limit', () => {
     const db = memoryDb();
+    addUser(db, 'u1', 'Alice');
+    addUser(db, 'u2', 'Bob');
     for (const createdAt of [1000, 2000, 3000]) {
       recordDailyAttempt(db, { userId: 'u1', date: '2026-12-22', won: createdAt === 2000, rounds: 1, damage: 1, hpLeft: 1, createdAt });
     }

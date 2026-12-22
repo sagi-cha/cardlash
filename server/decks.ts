@@ -13,6 +13,7 @@ import {
   MAX_DECKS,
   type DeckCard,
   type DeckSummary,
+  type DeckVisibilityPayload,
   type DecksPayload,
 } from '../shared/competitive';
 import { STANDARD_POOL } from '../shared/pools';
@@ -51,7 +52,8 @@ export type DeckErrorCode =
   | 'limit'
   | 'notFound'
   | 'code'
-  | 'cards';
+  | 'cards'
+  | 'visibility';
 
 /** One structured problem so the client can point at the right field or card. */
 export interface DeckError {
@@ -242,6 +244,22 @@ export function parseDeckWrite(raw: unknown): DeckWriteParse {
   const input: DeckWriteInput = { name, classId, cards, isPublic };
   errors.push(...validateDeckInput(input));
   return errors.length > 0 ? { ok: false, errors } : { ok: true, input };
+}
+
+export type DeckVisibilityParse =
+  | ({ ok: true } & DeckVisibilityPayload)
+  | { ok: false; errors: DeckError[] };
+
+/** Body of PATCH /api/decks/:id: only the public flag, never the card list. */
+export function parseDeckVisibility(raw: unknown): DeckVisibilityParse {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { ok: false, errors: [{ code: 'visibility', message: 'isPublic must be true or false.' }] };
+  }
+  const isPublic = (raw as { isPublic?: unknown }).isPublic;
+  if (typeof isPublic !== 'boolean') {
+    return { ok: false, errors: [{ code: 'visibility', message: 'isPublic must be true or false.' }] };
+  }
+  return { ok: true, isPublic };
 }
 
 /* ================= DECK CODES ================= */
@@ -488,6 +506,25 @@ export function updateDeck(
     userId,
   );
   return { ok: true, deck };
+}
+
+/** Change only a deck's visibility, leaving its cards, name and class untouched. */
+export function updateDeckVisibility(
+  db: DatabaseSync,
+  userId: string,
+  deckId: string,
+  isPublic: boolean,
+): DeckResult {
+  const existing = selectDeck(db, userId, deckId);
+  if (!existing) return { ok: false, errors: [{ code: 'notFound', message: 'Deck not found.' }] };
+  const updatedAt = Date.now();
+  db.prepare('UPDATE decks SET is_public = ?, updated_at = ? WHERE id = ? AND user_id = ?').run(
+    isPublic ? 1 : 0,
+    updatedAt,
+    deckId,
+    userId,
+  );
+  return { ok: true, deck: { ...existing, isPublic, updatedAt } };
 }
 
 /** Delete one of the owner's decks; its active-deck row cascades away. */

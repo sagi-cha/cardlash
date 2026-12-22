@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 import type { ClockSeconds } from '../shared/competitive';
+import { isClassId } from '../shared/classes';
 import { isGameMode } from '../shared/modes';
 import type { BotDifficulty } from '../shared/protocol';
 import type { CardId, ClassId, GameMode, GameState, PlayerIndex } from '../shared/types';
@@ -87,6 +88,49 @@ function isPair(value: unknown): value is [unknown, unknown] {
   return Array.isArray(value) && value.length === 2;
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isCardList(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(card => isRecord(card) && typeof card.uid === 'string' && typeof card.cardId === 'string')
+  );
+}
+
+function isPlayerState(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (typeof value.name !== 'string') return false;
+  if (!isFiniteNumber(value.hp) || !isFiniteNumber(value.maxHp)) return false;
+  if (!isFiniteNumber(value.energy) || !isFiniteNumber(value.maxEnergy)) return false;
+  if (!isCardList(value.hand) || !isCardList(value.draw) || !isCardList(value.discard) || !isCardList(value.queued)) {
+    return false;
+  }
+  if (!Array.isArray(value.wards) || !Array.isArray(value.asides) || !Array.isArray(value.listeners)) return false;
+  if (value.classId !== null && !isClassId(value.classId)) return false;
+  return true;
+}
+
+/** Guard for a rehydrated engine state: a row that fails this is dropped, never trusted. */
+export function isGameState(value: unknown): value is GameState {
+  if (!isRecord(value)) return false;
+  if (!isFiniteNumber(value.seed) || !isFiniteNumber(value.rngState) || !isFiniteNumber(value.nextUid)) return false;
+  if (!isGameMode(value.mode)) return false;
+  if (value.firstSeat !== 0 && value.firstSeat !== 1) return false;
+  if (value.active !== 0 && value.active !== 1) return false;
+  if (!isFiniteNumber(value.turn)) return false;
+  if (typeof value.planning !== 'boolean') return false;
+  if (!isPair(value.ready) || typeof value.ready[0] !== 'boolean' || typeof value.ready[1] !== 'boolean') return false;
+  if (value.status !== 'playing' && value.status !== 'over') return false;
+  if (value.winner !== null && value.winner !== 0 && value.winner !== 1) return false;
+  if (value.reason !== null && !['hp', 'surrender', 'forfeit', 'timeout'].includes(value.reason as string)) return false;
+  if (!isPair(value.players) || !isPlayerState(value.players[0]) || !isPlayerState(value.players[1])) return false;
+  if (!Array.isArray(value.log)) return false;
+  if (!isRecord(value.procCounts) || !isFiniteNumber(value.listenerTriggers)) return false;
+  return true;
+}
+
 /** Defensive parse of a stored record; rows from another schema version are ignored. */
 export function parseStoredMatch(raw: string): StoredMatch | null {
   let parsed: unknown;
@@ -102,7 +146,7 @@ export function parseStoredMatch(raw: string): StoredMatch | null {
   if (parsed.status !== 'waiting' && parsed.status !== 'playing' && parsed.status !== 'over') return null;
   if (typeof parsed.startedAt !== 'number' || typeof parsed.updatedAt !== 'number') return null;
   if (!isPair(parsed.seats)) return null;
-  if (parsed.state !== null && !isRecord(parsed.state)) return null;
+  if (parsed.state !== null && !isGameState(parsed.state)) return null;
   if (parsed.draft !== null && !isRecord(parsed.draft)) return null;
   if (parsed.clock !== null && !isRecord(parsed.clock)) return null;
   if (!isPair(parsed.rematch) || !isPair(parsed.stats) || !isPair(parsed.decks)) return null;
@@ -116,6 +160,8 @@ export class MatchStore {
   private readonly appendTrail: ReturnType<DatabaseSync['prepare']>;
   private readonly deleteMatch: ReturnType<DatabaseSync['prepare']>;
   private readonly deleteTrail: ReturnType<DatabaseSync['prepare']>;
+  private readonly deleteUserTrail: ReturnType<DatabaseSync['prepare']>;
+  private readonly deleteUserMatches: ReturnType<DatabaseSync['prepare']>;
   private readonly selectAll: ReturnType<DatabaseSync['prepare']>;
   private readonly selectForUser: ReturnType<DatabaseSync['prepare']>;
   private readonly selectTrail: ReturnType<DatabaseSync['prepare']>;
@@ -141,8 +187,13 @@ export class MatchStore {
     );
     this.deleteMatch = db.prepare('DELETE FROM live_matches WHERE match_id = ?');
     this.deleteTrail = db.prepare('DELETE FROM live_match_actions WHERE match_id = ?');
+    this.deleteUserTrail = db.prepare(
+      `DELETE FROM live_match_actions
+       WHERE match_id IN (SELECT match_id FROM live_matches WHERE seat0_user_id = ? OR seat1_user_id = ?)`,
+    );
+    this.deleteUserMatches = db.prepare('DELETE FROM live_matches WHERE seat0_user_id = ? OR seat1_user_id = ?');
     this.selectAll = db.prepare(
-      "SELECT match_id, record_json FROM live_matches WHERE status != 'over' ORDER BY updated_at ASC",
+      "SELECT match_id, record_json, updated_at FROM live_matches WHERE status != 'over' ORDER BY updated_at ASC",
     );
     this.selectForUser = db.prepare(
       `SELECT record_json FROM live_matches WHERE seat0_user_id = ? AND status != 'over'
@@ -185,13 +236,20 @@ export class MatchStore {
     this.deleteMatch.run(matchId);
   }
 
+  /** Drop every live match and trail row this account sits in (account deletion). */
+  deleteForUser(userId: string): void {
+    this.deleteUserTrail.run(userId, userId);
+    this.deleteUserMatches.run(userId, userId);
+  }
+
   /** Every resumable match, oldest write first (restart rehydration). */
   loadAll(): StoredMatch[] {
-    const rows = this.selectAll.all() as unknown as Array<{ match_id: string; record_json: string }>;
+    const rows = this.selectAll.all() as unknown as Array<{ match_id: string; record_json: string; updated_at: number }>;
     const records: StoredMatch[] = [];
     for (const row of rows) {
       const record = parseStoredMatch(row.record_json);
-      if (record) records.push(record);
+      // The column is written from the record but stays authoritative if they disagree.
+      if (record) records.push({ ...record, updatedAt: row.updated_at });
       // Rows from another record version or corrupt writes are unrecoverable.
       else this.delete(row.match_id);
     }

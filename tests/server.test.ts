@@ -877,7 +877,7 @@ describe('rematch', () => {
   });
 });
 
-async function signUpAndGetCookie(harness: Harness, name = 'Idea Tester'): Promise<string> {
+async function signUpAndGetCookie(harness: Harness, name = `Idea Tester ${Math.random().toString(36).slice(2, 8)}`): Promise<string> {
   const email = `ideas-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
   const signUpRes = await fetch(`${harness.httpUrl}/api/auth/sign-up/email`, {
     method: 'POST',

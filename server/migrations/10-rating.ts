@@ -15,7 +15,8 @@ export const migration10Rating: Migration = {
         losses INTEGER NOT NULL DEFAULT 0,
         games INTEGER NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL,
-        PRIMARY KEY (user_id, season)
+        PRIMARY KEY (user_id, season),
+        FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE
       );
       CREATE INDEX IF NOT EXISTS ratings_season_ladder_idx
         ON ratings (season, rating DESC, games DESC);
@@ -26,9 +27,11 @@ export const migration10Rating: Migration = {
         delta INTEGER NOT NULL,
         rating_after INTEGER NOT NULL,
         at_ms INTEGER NOT NULL,
-        PRIMARY KEY (user_id, match_id)
+        PRIMARY KEY (user_id, match_id),
+        FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE
       );
       CREATE INDEX IF NOT EXISTS rating_history_user_idx ON rating_history (user_id, at_ms);
+      CREATE INDEX IF NOT EXISTS rating_history_match_idx ON rating_history (match_id);
       CREATE TABLE IF NOT EXISTS season_badges (
         user_id TEXT NOT NULL,
         season TEXT NOT NULL,
@@ -37,7 +40,8 @@ export const migration10Rating: Migration = {
         percentile INTEGER NOT NULL,
         theme TEXT NOT NULL,
         awarded_at INTEGER NOT NULL,
-        PRIMARY KEY (user_id, season)
+        PRIMARY KEY (user_id, season),
+        FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE
       );
       CREATE TABLE IF NOT EXISTS season_meta (
         season TEXT PRIMARY KEY,

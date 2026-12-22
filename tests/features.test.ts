@@ -1409,7 +1409,7 @@ describe('game modes: queues and timers', () => {
     // Bob joins Duels: the two must NOT be paired together.
     b.send({ type: 'queueJoin', mode: 'duels' });
     const bWaiting = await b.waitFor(isQueue);
-    expect(bWaiting).toMatchObject({ inQueue: true, mode: 'duels', waiting: 1 });
+    expect(bWaiting).toMatchObject({ inQueue: true, mode: 'duels', waiting: 2 });
     expect(bWaiting.queues).toEqual({ total: 2, quicks: 1, duels: 1, drafts: 0, timed: 0, ranked: 0 });
     // Alice sees the updated per-mode counts too (broadcast to everyone in a queue).
     const aCounts = await a.waitFor(m => m.type === 'queueState' && m.queues.total === 2);

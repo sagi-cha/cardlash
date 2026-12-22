@@ -118,6 +118,7 @@ describe('replay recording', () => {
 
   it('keeps the first log for a match id and ignores duplicate ownership', () => {
     const db = memoryDb();
+    addUser(db, 'u1', 'Alice');
     recordReplay(db, replay({ owners: [{ userId: 'u1', seat: 0 }] }));
     recordReplay(db, replay({ endedAt: 9000, timeline: [], owners: [{ userId: 'u1', seat: 0 }] }));
 

@@ -221,6 +221,7 @@ interface HistoryRow {
   seat: number;
   opponent: string | null;
   seatsJson: string;
+  ratingDelta: number | null;
 }
 
 /** Match-history entries for the replays an account owns, newest first. */
@@ -228,11 +229,13 @@ export function listMatchHistory(db: DatabaseSync, userId: string, limit = 50): 
   const rows = db
     .prepare(
       `SELECT r.match_id AS matchId, r.mode AS mode, r.ended_at AS endedAt, r.winner AS winner,
-              o.seat AS seat, opp.name AS opponent, r.seats_json AS seatsJson
+              o.seat AS seat, opp.name AS opponent, r.seats_json AS seatsJson,
+              rh.delta AS ratingDelta
        FROM replay_owners o
        JOIN replays r ON r.match_id = o.match_id
        LEFT JOIN replay_owners oo ON oo.match_id = o.match_id AND oo.seat <> o.seat
        LEFT JOIN user opp ON opp.id = oo.user_id
+       LEFT JOIN rating_history rh ON rh.match_id = o.match_id AND rh.user_id = o.user_id
        WHERE o.user_id = ?
        ORDER BY r.ended_at DESC, r.match_id DESC
        LIMIT ?`,
@@ -251,7 +254,7 @@ export function listMatchHistory(db: DatabaseSync, userId: string, limit = 50): 
       opponent,
       result: winner === null ? 'draw' : winner === seat ? 'win' : 'loss',
       endedAt: row.endedAt,
-      ratingDelta: null,
+      ratingDelta: row.ratingDelta,
       replayId: row.matchId,
     };
   });

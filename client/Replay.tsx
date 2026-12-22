@@ -6,6 +6,7 @@ import type { AnalyticsTimelineEntry } from '../shared/analytics';
 import type { ReplayPayload, ReplaySeat } from '../shared/competitive';
 import type { CardId, PlayerIndex } from '../shared/types';
 import { CardView } from './cards';
+import { formatDuration } from './time';
 import './replay.css';
 
 export interface ReplayProps {
@@ -33,16 +34,6 @@ const cardIdOf = (value: string | null): CardId | null =>
 
 function seatName(seats: [ReplaySeat, ReplaySeat], seat: number): string {
   return seat === 1 ? seats[1].name : seats[0].name;
-}
-
-function formatElapsed(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor(total / 60) % 60;
-  const seconds = total % 60;
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-    : `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
 function reasonLabel(reason: unknown): string {
@@ -514,9 +505,13 @@ const transportIcons = {
 };
 
 function replayUrl(matchId: string): string {
-  const url = new URL(window.location.href);
-  url.searchParams.set('replay', matchId);
-  return url.toString();
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('replay', matchId);
+    return url.toString();
+  } catch {
+    return matchId;
+  }
 }
 
 export function Replay({ matchId, onExit }: ReplayProps) {
@@ -555,6 +550,18 @@ export function Replay({ matchId, onExit }: ReplayProps) {
   const board = useMemo(() => (payload ? foldReplay(payload, step) : null), [payload, step]);
   const groups = useMemo(() => (payload ? groupTimeline(payload.timeline) : []), [payload]);
   const roundMarks = useMemo(() => (payload ? roundMarksFor(payload.timeline) : []), [payload]);
+  const stepRef = useRef(step);
+  const playingRef = useRef(playing);
+  const totalRef = useRef(total);
+  stepRef.current = step;
+  playingRef.current = playing;
+  totalRef.current = total;
+
+  useEffect(() => {
+    if (!copied) return;
+    const id = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(id);
+  }, [copied]);
 
   useEffect(() => {
     if (!playing || !payload) return;
@@ -588,18 +595,18 @@ export function Replay({ matchId, onExit }: ReplayProps) {
         case 'ArrowRight':
           event.preventDefault();
           setPlaying(false);
-          setStep(value => Math.min(total, value + 1));
+          setStep(value => Math.min(totalRef.current, value + 1));
           break;
         case ' ':
           event.preventDefault();
-          if (!playing && step >= total) setStep(0);
+          if (!playingRef.current && stepRef.current >= totalRef.current) setStep(0);
           setPlaying(value => !value);
           break;
         case 'Home':
           setStep(0);
           break;
         case 'End':
-          setStep(total);
+          setStep(totalRef.current);
           break;
         default:
           break;
@@ -607,7 +614,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [total, step, playing]);
+  }, []);
 
   const copyLink = async () => {
     try {
@@ -637,7 +644,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
           <h1>Replay</h1>
           <p>
             {payload
-              ? `${MODE_INFO[payload.mode].name} · ${new Date(payload.startedAt).toLocaleString()} · ${formatElapsed(payload.endedAt - payload.startedAt)} · v${payload.version}`
+              ? `${MODE_INFO[payload.mode].name} · ${new Date(payload.startedAt).toLocaleString()} · ${formatDuration(payload.endedAt - payload.startedAt)} · v${payload.version}`
               : `Match ${matchId}`}
           </p>
         </div>
@@ -717,7 +724,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
                       >
                         <span className="replay-event__dot" aria-hidden="true" />
                         <span className="replay-event__text">{describeEntry(entry, payload.seats)}</span>
-                        <span className="replay-event__time">{formatElapsed(entry.atMs - payload.startedAt)}</span>
+                        <span className="replay-event__time">{formatDuration(entry.atMs - payload.startedAt)}</span>
                       </button>
                     ))}
                   </div>

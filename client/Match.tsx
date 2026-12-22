@@ -24,6 +24,7 @@ import {
 } from './fx';
 import { formatLog, LogIcon } from './log';
 import type { ConnectionStatus } from './net';
+import { formatDuration } from './time';
 
 interface MatchProps {
   snapshot: GameSnapshot;
@@ -50,16 +51,6 @@ interface MatchProps {
 const MAX_MANA_PIPS = 12;
 /** A match clock turns red below this many milliseconds. */
 const LOW_CLOCK_MS = 30_000;
-
-/** mm:ss, or hh:mm:ss once the clock is over an hour (marathon matches). */
-function formatClock(ms: number): string {
-  const total = Math.max(0, Math.ceil(ms / 1000));
-  const seconds = total % 60;
-  const minutes = Math.floor(total / 60) % 60;
-  const hours = Math.floor(total / 3600);
-  const mmss = `${minutes}:${String(seconds).padStart(2, '0')}`;
-  return hours > 0 ? `${String(hours).padStart(2, '0')}:${mmss.padStart(5, '0')}` : mmss;
-}
 
 function endTextFor(reason: MatchEndReason | null, won: boolean, winnerName: string, loserName: string): string {
   switch (reason) {
@@ -116,19 +107,40 @@ function MatchClocks({
   ];
   return (
     <span className="match-clocks" role="group" aria-label="Match clocks">
-      {entries.map(({ seat, label, ms }) => (
-        <span
-          key={seat}
-          className={`match-clock${clock.running === seat ? ' is-running' : ''}${ms < LOW_CLOCK_MS ? ' is-low' : ''}`}
-        >
-          <span className="match-clock__dot" aria-hidden="true" />
-          <span className="match-clock__who">{label}</span>
-          <span className="match-clock__time" role="timer" aria-label={`${label} clock: ${formatClock(ms)} remaining`}>
-            {formatClock(ms)}
+      {entries.map(({ seat, label, ms }) => {
+        const time = formatDuration(ms, 'ceil');
+        return (
+          <span
+            key={seat}
+            className={`match-clock${clock.running === seat ? ' is-running' : ''}${ms < LOW_CLOCK_MS ? ' is-low' : ''}`}
+          >
+            <span className="match-clock__dot" aria-hidden="true" />
+            <span className="match-clock__who">{label}</span>
+            <span className="match-clock__time" role="timer" aria-label={`${label} clock: ${time} remaining`}>
+              {time}
+            </span>
           </span>
-        </span>
-      ))}
+        );
+      })}
     </span>
+  );
+}
+
+function VsStats({ view }: { view: PlayerView }) {
+  return (
+    <p className="vs-intro__stats">
+      {view.winsRank != null ? (
+        <>
+          LEADERBOARD #{view.winsRank}
+          <span>
+            {' '}
+            · {view.wins} {view.wins === 1 ? 'WIN' : 'WINS'}
+          </span>
+        </>
+      ) : (
+        'UNRANKED'
+      )}
+    </p>
   );
 }
 
@@ -1540,13 +1552,7 @@ export function Match({
                 )}
               </div>
               <h2 className="vs-intro__name">{foeView.name}</h2>
-              <p className="vs-intro__stats">
-                {foeView.winsRank != null ? `LEADERBOARD #${foeView.winsRank}` : 'UNRANKED'}
-                <span>
-                  {' '}
-                  · {foeView.wins} {foeView.wins === 1 ? 'WIN' : 'WINS'}
-                </span>
-              </p>
+              <VsStats view={foeView} />
             </section>
 
             <span className="vs-intro__vs">VS</span>
@@ -1560,13 +1566,7 @@ export function Match({
                 )}
               </div>
               <h2 className="vs-intro__name">{myView.name}</h2>
-              <p className="vs-intro__stats">
-                {myView.winsRank != null ? `LEADERBOARD #${myView.winsRank}` : 'UNRANKED'}
-                <span>
-                  {' '}
-                  · {myView.wins} {myView.wins === 1 ? 'WIN' : 'WINS'}
-                </span>
-              </p>
+              <VsStats view={myView} />
             </section>
           </div>
         </div>

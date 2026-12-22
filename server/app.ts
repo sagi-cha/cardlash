@@ -8,7 +8,7 @@ import { getMigrations } from 'better-auth/db/migration';
 import sharp from 'sharp';
 import { WebSocketServer } from 'ws';
 
-import { createAuth, type Auth } from './auth';
+import { createAuth, isUsernameTaken, USERNAME_TAKEN_MESSAGE, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
 import { clearAvatar, ensureAdmin, getAdminOverview, isAdmin } from './admin';
 import { BOT_EASY_USER_ID, BOT_USER_ID, ensureBotUser, isBotUserId } from './bot';
@@ -21,10 +21,12 @@ import {
   getDeck,
   getDecksPayload,
   listPublicDecks,
+  parseDeckVisibility,
   parseDeckWrite,
   setActiveDeck,
   toDeckSummary,
   updateDeck,
+  updateDeckVisibility,
 } from './decks';
 import { getDailyBest, getDailyBoard, getDailyConfig, utcDateKey } from './daily';
 import { deleteCardIdea, isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
@@ -38,6 +40,7 @@ import {
   listAnalyticsMatches,
 } from './analytics';
 import { getMeta } from './meta';
+import { createPlayerIdentityIndexes } from './migrations/14-player-identity';
 import { QUEUE_LOCK_MESSAGE } from './queue';
 import { SlidingWindowRateLimiter } from './rateLimit';
 import {
@@ -295,6 +298,20 @@ function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
   });
 }
 
+/**
+ * Read a JSON body and replay it for a downstream handler. Better Auth's node
+ * adapter falls back to `req.body` once the stream is consumed.
+ */
+async function peekJsonBody(req: IncomingMessage, maxBytes: number): Promise<unknown> {
+  const raw = (await readBody(req, maxBytes)).toString('utf8');
+  (req as IncomingMessage & { body?: string }).body = raw;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 /** CSRF guard: state-changing browser requests must carry a matching Origin header. */
 function sameOrigin(req: IncomingMessage, baseURL?: string): boolean {
   const origin = req.headers.origin;
@@ -357,10 +374,10 @@ interface NamedUser {
   name: string;
 }
 
-/** One account by display name, case-insensitively (earliest account wins a duplicate). */
+/** One account by display name, case-insensitively (names are unique). */
 function findUserByName(db: DatabaseSync, username: string): NamedUser | null {
   const row = db
-    .prepare('SELECT id, name FROM user WHERE name = ? COLLATE NOCASE ORDER BY createdAt ASC, id ASC LIMIT 1')
+    .prepare('SELECT id, name FROM user WHERE name = ? COLLATE NOCASE LIMIT 1')
     .get(username) as NamedUser | undefined;
   return row ?? null;
 }
@@ -449,6 +466,9 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
   const ready = (async () => {
     const migrations = await getMigrations(auth.options);
     await migrations.runMigrations();
+    // The name indexes live on Better Auth's user table, which only exists
+    // after its migrations (our migration 14 covers existing databases).
+    createPlayerIdentityIndexes(db);
     ensureBotUser(db);
     ensureAdmin(db);
     // Email verification is disabled: clear legacy verified flags so changeEmail works without a mailer.
@@ -466,8 +486,15 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     } catch {
       // table absent on a fresh database before rate limiting is used
     }
+    // Verification and session rows store their expiry as an ISO timestamp.
+    const nowIso = new Date().toISOString();
     try {
-      db.prepare('DELETE FROM verification WHERE expiresAt < ?').run(Date.now());
+      db.prepare('DELETE FROM verification WHERE expiresAt < ?').run(nowIso);
+    } catch {
+      // best effort
+    }
+    try {
+      db.prepare('DELETE FROM session WHERE expiresAt < ?').run(nowIso);
     } catch {
       // best effort
     }
@@ -492,7 +519,13 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       }
     },
     avatarUrl: userId => avatarUrlFor(db, userId),
-    playerRank: (userId, mode) => getWinsRank(db, userId, mode),
+    playerRank: (userId, mode) => {
+      try {
+        return getWinsRank(db, userId, mode);
+      } catch {
+        return null;
+      }
+    },
     playerRating: userId => getCurrentRating(db, userId).rating,
     seatHistory: {
       lastFirst: (userA, userB) => getSeatHistory(db, userA, userB),
@@ -863,6 +896,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 400, { error: 'You cannot delete your own admin account here.' });
           return true;
         }
+        rooms.purgeUser(userId);
         if (!deleteAccount(db, userId)) {
           sendJson(res, 404, { error: 'User not found' });
           return true;
@@ -1132,7 +1166,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 200, { deck: toDeckSummary(deck) });
           return true;
         }
-        if (req.method !== 'PUT' && req.method !== 'DELETE') {
+        if (req.method !== 'PUT' && req.method !== 'PATCH' && req.method !== 'DELETE') {
           sendJson(res, 405, { error: 'Method not allowed' });
           return true;
         }
@@ -1147,6 +1181,25 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
             return true;
           }
           sendJson(res, 200, { ok: true });
+          return true;
+        }
+        if (req.method === 'PATCH') {
+          const raw = await readJson(16 * 1024);
+          if (raw === undefined) {
+            sendJson(res, 400, { error: 'Invalid deck payload.' });
+            return true;
+          }
+          const parsed = parseDeckVisibility(raw);
+          if (!parsed.ok) {
+            sendJson(res, 400, { errors: parsed.errors });
+            return true;
+          }
+          const result = updateDeckVisibility(db, userId, deckId, parsed.isPublic);
+          if (!result.ok) {
+            sendJson(res, 404, { errors: result.errors });
+            return true;
+          }
+          sendJson(res, 200, { ok: true, deck: toDeckSummary(result.deck) });
           return true;
         }
         const raw = await readJson(DECK_BODY_LIMIT_BYTES);
@@ -1287,17 +1340,15 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           return true;
         }
         const date = utcDateKey(Date.now());
-        const entries: LeaderboardEntry[] = getDailyBoard(db, date)
-          .filter(row => !isBotUserId(row.userId))
-          .map(row => ({
-            rank: row.rank,
-            userId: row.userId,
-            username: row.name,
-            avatarUrl: avatarUrlForVersion(row.userId, row.avatarVersion),
-            value: row.score,
-            gamesPlayed: getDailyBest(db, row.userId, date).attempts,
-            season: null,
-          }));
+        const entries: LeaderboardEntry[] = getDailyBoard(db, date).map(row => ({
+          rank: row.rank,
+          userId: row.userId,
+          username: row.name,
+          avatarUrl: avatarUrlForVersion(row.userId, row.avatarVersion),
+          value: row.score,
+          gamesPlayed: row.attempts,
+          season: null,
+        }));
         sendJson(res, 200, { type: typeParam, mode: null, season: null, entries } satisfies LeaderboardPayload);
         return true;
       }
@@ -1597,7 +1648,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           return true;
         }
         if (enforceRateLimit(res, accountExportLimiter, session.user.id)) return true;
-        const data = exportAccount(db, session.user.id);
+        const data = exportAccount(db, session.user.id, rooms.activeMatchExportFor(session.user.id));
         if (!data) {
           sendJson(res, 404, { error: 'Account not found' });
           return true;
@@ -1620,8 +1671,8 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 403, { error: 'Cross-origin request rejected' });
         return true;
       }
-      if (rejectWhenQueued(res, session.user.id)) return true;
       if (enforceRateLimit(res, accountDeleteLimiter, session.user.id)) return true;
+      rooms.purgeUser(session.user.id);
       if (!deleteAccount(db, session.user.id)) {
         sendJson(res, 404, { error: 'Account not found' });
         return true;
@@ -1739,6 +1790,22 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
             if (session?.user && rooms.isQueued(session.user.id)) {
               sendJson(res, 409, { error: QUEUE_LOCK_MESSAGE });
               return;
+            }
+            // Display names identify accounts, so a rename must not take
+            // another account's name. The body is replayed for Better Auth.
+            if (url.pathname === '/api/auth/update-user' && session?.user) {
+              let body: unknown;
+              try {
+                body = await peekJsonBody(req, 16 * 1024);
+              } catch {
+                sendJson(res, 400, { error: 'Invalid request body' });
+                return;
+              }
+              const name = typeof body === 'object' && body !== null ? (body as { name?: unknown }).name : undefined;
+              if (typeof name === 'string' && name !== '' && isUsernameTaken(db, name, session.user.id)) {
+                sendJson(res, 409, { error: USERNAME_TAKEN_MESSAGE });
+                return;
+              }
             }
           }
           toNodeHandler(auth)(req, res);

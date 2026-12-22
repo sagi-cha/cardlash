@@ -1,8 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { DatabaseSync } from 'node:sqlite';
 import type { WebSocket } from 'ws';
+import { CARDS } from '../shared/cards';
+import { CLASS_CARDS } from '../shared/classes';
 import { createMatch } from '../shared/engine';
+import { MODE_INFO } from '../shared/modes';
+import { STANDARD_POOL } from '../shared/pools';
 import type { ServerMessage } from '../shared/protocol';
+import type { ClassId } from '../shared/types';
+import { openDatabase } from '../server/db';
+import { createDeck, setActiveDeck } from '../server/decks';
 import { RoomManager } from '../server/rooms';
+import { setActiveClass } from '../server/stats';
 import {
   clockRemainingMs,
   clockStateFor,
@@ -86,6 +95,18 @@ describe('match clock', () => {
   });
 });
 
+describe('explicit custom decks', () => {
+  it('builds a match in the real mode from the given decks', () => {
+    const deck = Array.from({ length: 40 }, () => 'strike' as const);
+    const state = createMatch({ seed: 1, names: ['A', 'B'], mode: 'ranked', decks: [deck, deck] });
+    expect(state.mode).toBe('ranked');
+    expect(state.players.map(player => player.maxHp)).toEqual([MODE_INFO.ranked.maxHp, MODE_INFO.ranked.maxHp]);
+    const dealt = [...state.players[0].draw, ...state.players[0].hand].map(card => card.cardId);
+    expect(dealt).toHaveLength(40);
+    expect(dealt.every(cardId => cardId === 'strike')).toBe(true);
+  });
+});
+
 type Handler = (...args: unknown[]) => void;
 
 /** Minimal WebSocket stand-in for driving the room manager without a network. */
@@ -142,10 +163,29 @@ class FakeSocket {
 }
 
 describe('clocked match in the room manager', () => {
+  function seedDeck(db: DatabaseSync, userId: string, classId: ClassId): void {
+    db.prepare('INSERT OR IGNORE INTO user (id, name) VALUES (?, ?)').run(userId, userId);
+    setActiveClass(db, userId, classId);
+    const classCards = [...CLASS_CARDS[classId]].sort((a, b) => CARDS[a].cost - CARDS[b].cost);
+    const pool = [...STANDARD_POOL].sort((a, b) => CARDS[a].cost - CARDS[b].cost).slice(0, 18);
+    const cards = [
+      ...pool.map(cardId => ({ cardId, copies: 2 })),
+      { cardId: classCards[0]!, copies: 2 },
+      { cardId: classCards[1]!, copies: 2 },
+    ];
+    const created = createDeck(db, userId, { name: 'Clock deck', classId, cards, isPublic: false });
+    if (!created.ok) throw new Error(`test deck rejected: ${created.errors.map(error => error.message).join(', ')}`);
+    setActiveDeck(db, userId, created.deck.id);
+  }
+
   it('runs the chosen clock and ends the match with reason timeout', () => {
     vi.useFakeTimers();
     try {
-      const rooms = new RoomManager({ seed: () => 12345, queueRandom: () => 0 });
+      const { db } = openDatabase(':memory:');
+      db.exec('CREATE TABLE user (id TEXT PRIMARY KEY, name TEXT NOT NULL)');
+      seedDeck(db, 'alice', 'warden');
+      seedDeck(db, 'bob', 'warden');
+      const rooms = new RoomManager({ db, seed: () => 12345, queueRandom: () => 0 });
       const alice = new FakeSocket();
       const bob = new FakeSocket();
       rooms.connect(alice as unknown as WebSocket, { id: 'alice', name: 'Alice' });

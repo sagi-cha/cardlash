@@ -174,6 +174,11 @@ export interface DeckWritePayload {
   code?: string;
 }
 
+/** PATCH /api/decks/:id - visibility only, so a toggle never rewrites the whole deck. */
+export interface DeckVisibilityPayload {
+  isPublic: boolean;
+}
+
 /** Deck-code import/export body. */
 export interface DeckCodePayload {
   code: string;
