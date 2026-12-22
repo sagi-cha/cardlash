@@ -90,6 +90,7 @@ export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: Snapshot
     you: viewer,
     mode: state.mode,
     ruleset: state.ruleset,
+    firstSeat: state.firstSeat,
     turn: state.turn,
     active: state.active,
     planning: state.planning,

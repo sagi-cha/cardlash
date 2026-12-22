@@ -92,6 +92,7 @@ export function forecastStateFromSnapshot(snapshot: GameSnapshot, me: PlayerInde
     rngState: 0,
     mode: snapshot.mode,
     ruleset: snapshot.ruleset,
+    firstSeat: snapshot.firstSeat,
     nextUid: 1_000_000,
     turn: snapshot.turn,
     active: snapshot.active,

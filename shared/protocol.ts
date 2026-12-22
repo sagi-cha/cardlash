@@ -1,12 +1,12 @@
-import type { GameEvent, GameMode, GameSnapshot, PlayerIndex } from './types';
+import type { ClassId, GameEvent, GameMode, GameSnapshot, PlayerIndex } from './types';
 
 /** WebSocket message protocol shared by browser client and server. */
 
 export type BotDifficulty = 'easy' | 'hard';
 
 export type ClientMessage =
-  | { type: 'createRoom'; name: string }
-  | { type: 'joinRoom'; code: string; name: string; token?: string }
+  | { type: 'createRoom'; name: string; classId?: ClassId }
+  | { type: 'joinRoom'; code: string; name: string; token?: string; classId?: ClassId }
   | { type: 'placeCard'; cardUid: string }
   | { type: 'unplaceCard'; cardUid: string }
   | { type: 'moveQueued'; cardUid: string; toIndex: number }
@@ -15,9 +15,9 @@ export type ClientMessage =
   | { type: 'surrender' }
   | { type: 'leaveRoom' }
   | { type: 'rematch' }
-  | { type: 'queueJoin'; mode?: GameMode }
+  | { type: 'queueJoin'; mode?: GameMode; classId?: ClassId }
   | { type: 'queueLeave' }
-  | { type: 'playBot'; difficulty?: BotDifficulty; mode?: GameMode }
+  | { type: 'playBot'; difficulty?: BotDifficulty; mode?: GameMode; classId?: ClassId }
   | { type: 'pauseBot' }
   | { type: 'resumeBot' }
   | { type: 'draftPick'; cardIds: string[] };

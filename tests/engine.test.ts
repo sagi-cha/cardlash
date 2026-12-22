@@ -1483,6 +1483,34 @@ describe('classes', () => {
     expect(quick.players.map(p => p.maxHp)).toEqual([90, 70]);
   });
 
+  it('applies the experimental HP offset', () => {
+    const classic = createMatch({ seed: 1, names: ['A', 'B'], classes: ['warden', 'assassin'] });
+    expect(classic.players.map(p => p.maxHp)).toEqual([MAX_HP + 10, MAX_HP - 10]);
+
+    const experimental = createMatch({ seed: 1, names: ['A', 'B'], ruleset: 'experimental', classes: ['warden', 'assassin'] });
+    expect(experimental.players.map(p => p.maxHp)).toEqual([MAX_HP, MAX_HP - 20]);
+    expect(experimental.players.map(p => p.hand.length)).toEqual([HAND_SIZE, HAND_SIZE]);
+  });
+
+  it('rolls the first seat for experimental matches only', () => {
+    const seats = new Set(
+      Array.from({ length: 16 }, (_, i) => createMatch({ seed: i + 1, names: ['A', 'B'], ruleset: 'experimental' }).firstSeat),
+    );
+    expect(seats).toEqual(new Set([0, 1]));
+    expect(createMatch({ seed: 5, names: ['A', 'B'] }).firstSeat).toBe(0);
+  });
+
+  it('collapses the arena after the experimental round cap', () => {
+    const s = craft({ ruleset: 'experimental', active: 1, p0Hp: 50, p1Hp: 50 });
+    s.firstSeat = 0;
+    s.turn = 15;
+    expect(endTurn(s, 1).state.players.map(p => p.hp)).toEqual([48, 48]);
+
+    const classic = craft({ active: 1, p0Hp: 50, p1Hp: 50 });
+    classic.turn = 15;
+    expect(endTurn(classic, 1).state.players.map(p => p.hp)).toEqual([50, 50]);
+  });
+
   it('keeps a classless match on the baseline', () => {
     const s = createMatch({ seed: 1, names: ['A', 'B'] });
     expect(s.players.map(p => p.handSize)).toEqual([HAND_SIZE, HAND_SIZE]);
@@ -1646,7 +1674,7 @@ describe('procs', () => {
     const out = endTurn(cur, 0);
     expect(reactionIds(out.events)).toEqual(['explosion']);
     expect(out.events.find(e => e.type === 'reaction')).toMatchObject({ depth: 1, amount: 2 });
-    expect(out.state.players[1]!.hp).toBe(MAX_HP - 4 - 7);
+    expect(out.state.players[1]!.hp).toBe(out.state.players[1]!.maxHp - 4 - 7);
   });
 
   it('chains at most two reactions per card', () => {
@@ -1666,14 +1694,14 @@ describe('procs', () => {
   });
 
   it('permanent listeners trigger on their event', () => {
-    const s = craft({ p0: ['vampiric', 'strike'], p0Hp: 90, ruleset: 'experimental' });
+    const s = craft({ p0: ['vampiric', 'strike'], p0Hp: 80, ruleset: 'experimental' });
     const power = s.players[0]!.hand.find(c => c.cardId === 'vampiric')!;
     const strike = s.players[0]!.hand.find(c => c.cardId === 'strike')!;
     let cur = place(s, 0, power).state;
     cur = place(cur, 0, strike).state;
     const out = endTurn(cur, 0);
     expect(out.events.some(e => e.type === 'listenerTriggered')).toBe(true);
-    expect(out.state.players[0]!.hp).toBe(91);
+    expect(out.state.players[0]!.hp).toBe(81);
   });
 
   it('mark asides feed reactions', () => {
@@ -1684,31 +1712,31 @@ describe('procs', () => {
   });
 
   it('listener asides fire while they last', () => {
-    const s = craft({ p0: ['bloodlust', 'strike'], p0Hp: 90, ruleset: 'experimental' });
+    const s = craft({ p0: ['bloodlust', 'strike'], p0Hp: 80, ruleset: 'experimental' });
     let cur = place(s, 0, s.players[0]!.hand.find(c => c.cardId === 'bloodlust')!).state;
     cur = place(cur, 0, cur.players[0]!.hand.find(c => c.cardId === 'strike')!).state;
     const out = endTurn(cur, 0);
     expect(out.events.some(e => e.type === 'listenerTriggered')).toBe(true);
-    expect(out.state.players[0]!.hp).toBe(91);
+    expect(out.state.players[0]!.hp).toBe(81);
   });
 
   it('turn-start and card-played listeners fire under the experimental ruleset', () => {
-    let s = craft({ p0: ['packleader', 'strike'], p0Hp: 90, ruleset: 'experimental' });
+    let s = craft({ p0: ['packleader', 'strike'], p0Hp: 80, ruleset: 'experimental' });
     for (const id of ['packleader', 'strike'] as const) {
       s = place(s, 0, s.players[0]!.hand.find(c => c.cardId === id)!).state;
     }
     s = endTurn(s, 0).state;
     expect(s.players[0]!.strength).toBe(1);
 
-    let r = craft({ p0: ['regeneration'], p0Hp: 90, ruleset: 'experimental' });
+    let r = craft({ p0: ['regeneration'], p0Hp: 80, ruleset: 'experimental' });
     r = place(r, 0, r.players[0]!.hand[0]!).state;
     r = endTurn(r, 0).state;
     r = endTurn(r, 1).state;
-    expect(r.players[0]!.hp).toBe(92);
+    expect(r.players[0]!.hp).toBe(82);
   });
 
   it('chance listeners roll on the seeded RNG', () => {
-    const s = craft({ p0: ['wardsong', 'tonic'], p0Hp: 90, ruleset: 'experimental' });
+    const s = craft({ p0: ['wardsong', 'tonic'], p0Hp: 80, ruleset: 'experimental' });
     let st = s.rngState;
     while (nextRandom(st).value >= 0.25) st = nextRandom(st).state;
     s.rngState = st;

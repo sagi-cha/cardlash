@@ -144,6 +144,8 @@ export interface GameState {
   mode: GameMode;
   /** Rules version pinned when the match was created; never changes mid-match. */
   ruleset: RulesetId;
+  /** Seat that moves first this match. Classic always gives it to seat 0; experimental rolls it from the seed. */
+  firstSeat: PlayerIndex;
   nextUid: number;
   /** Duel round: 1 on the first player's turn, increments when that player's turn comes around again. */
   turn: number;
@@ -327,6 +329,8 @@ export interface GameSnapshot {
   mode: GameMode;
   /** Rules version pinned when the match was created. */
   ruleset: RulesetId;
+  /** Seat that moved first this match. */
+  firstSeat: PlayerIndex;
   turn: number;
   active: PlayerIndex;
   planning: boolean;

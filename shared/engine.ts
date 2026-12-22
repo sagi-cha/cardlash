@@ -1,6 +1,6 @@
-import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
+import { ARENA_COLLAPSE_ROUND, CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
 import { CLASSES } from './classes';
-import { buildQuickDeck, MODE_INFO } from './modes';
+import { buildQuickDeck, EXPERIMENTAL_HP_OFFSET, MODE_INFO } from './modes';
 import { buildExperimentalDuelDeck, buildExperimentalQuickDeck } from './pools';
 import {
   MAX_CHAIN_DEPTH,
@@ -179,13 +179,24 @@ export interface CreateMatchConfig {
   ruleset?: RulesetId;
 }
 
-/** Mode HP plus the seat's class modifier, never below 1. */
-function maxHpFor(mode: GameMode, classId: ClassId | null): number {
-  return Math.max(1, MODE_INFO[mode].maxHp + (classId ? CLASSES[classId].hpMod : 0));
+/** Mode HP (with the experimental offset) plus the seat's class modifier, never below 1. */
+function maxHpFor(mode: GameMode, classId: ClassId | null, ruleset: RulesetId): number {
+  const base = MODE_INFO[mode].maxHp + (ruleset === 'experimental' ? EXPERIMENTAL_HP_OFFSET : 0);
+  return Math.max(1, base + (classId ? CLASSES[classId].hpMod : 0));
 }
 
 function seatClasses(classes?: readonly [ClassId | null, ClassId | null]): [ClassId | null, ClassId | null] {
   return [classes?.[0] ?? null, classes?.[1] ?? null];
+}
+
+/**
+ * Who moves first. Classic always gives it to seat 0 (frozen rules). The
+ * experimental ruleset rolls it from the seed, so neither player is favoured
+ * by seat and the long-run first-seat advantage is split 50/50.
+ */
+function firstSeatFor(seed: number, ruleset: RulesetId): PlayerIndex {
+  if (ruleset === 'classic') return 0;
+  return nextRandom((seed ^ 0x9e3779b9) >>> 0).value < 0.5 ? 0 : 1;
 }
 
 /** Table state granted by a class at match start (currently the Warden's opening ward). */
@@ -221,6 +232,7 @@ export function createMatch(config: CreateMatchConfig): GameState {
     rngState: seed,
     mode,
     ruleset,
+    firstSeat: firstSeatFor(seed, ruleset),
     nextUid: 1,
     turn: 1,
     active: 0,
@@ -230,13 +242,14 @@ export function createMatch(config: CreateMatchConfig): GameState {
     winner: null,
     reason: null,
     players: [
-      newPlayer(config.names[0], classes[0], maxHpFor(mode, classes[0])),
-      newPlayer(config.names[1], classes[1], maxHpFor(mode, classes[1])),
+      newPlayer(config.names[0], classes[0], maxHpFor(mode, classes[0], ruleset)),
+      newPlayer(config.names[1], classes[1], maxHpFor(mode, classes[1], ruleset)),
     ],
     log: [{ kind: 'system', code: 'start' }],
     procCounts: {},
     listenerTriggers: 0,
   };
+  state.active = state.firstSeat;
 
   const ignore: GameEvent[] = [];
   applyClassSetup(state, ignore);
@@ -263,11 +276,13 @@ export interface DraftMatchConfig {
 export function createDraftMatch(config: DraftMatchConfig): GameState {
   const seed = config.seed >>> 0;
   const classes = seatClasses(config.classes);
+  const ruleset: RulesetId = config.ruleset ?? 'classic';
   const state: GameState = {
     seed,
     rngState: seed,
     mode: 'drafts',
-    ruleset: config.ruleset ?? 'classic',
+    ruleset,
+    firstSeat: firstSeatFor(seed, ruleset),
     nextUid: 1,
     turn: 1,
     active: 0,
@@ -277,14 +292,15 @@ export function createDraftMatch(config: DraftMatchConfig): GameState {
     winner: null,
     reason: null,
     players: [
-      newPlayer(config.names[0], classes[0], maxHpFor('drafts', classes[0])),
-      newPlayer(config.names[1], classes[1], maxHpFor('drafts', classes[1])),
+      newPlayer(config.names[0], classes[0], maxHpFor('drafts', classes[0], ruleset)),
+      newPlayer(config.names[1], classes[1], maxHpFor('drafts', classes[1], ruleset)),
     ],
     log: [{ kind: 'system', code: 'start' }],
     procCounts: {},
     listenerTriggers: 0,
   };
   const ignore: GameEvent[] = [];
+  state.active = state.firstSeat;
   applyClassSetup(state, ignore);
   for (const seat of [0, 1] as const) {
     state.players[seat].draw = makeDeck(state, config.decks[seat]);
@@ -907,17 +923,29 @@ function tickStatusesFor(state: GameState, player: PlayerIndex, events: GameEven
 
 /** Start `player`'s turn: tick poison/asides, refill energy, draw to a full hand. Wards persist until destroyed. */
 function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): void {
-  // The duel round advances whenever seat 0 begins a turn again.
-  if (player === 0) state.turn += 1;
+  // The duel round advances whenever the first seat begins a turn again.
+  if (player === state.firstSeat) state.turn += 1;
   state.active = player;
   events.push({ type: 'turnStart', player, turn: state.turn });
+  // Arena Collapse (experimental): after round 15 the arena bites both seats
+  // harder every round, so a defensive stalemate cannot run forever.
+  if (state.ruleset === 'experimental' && player === state.firstSeat && state.turn > ARENA_COLLAPSE_ROUND) {
+    const damage = 2 * (state.turn - ARENA_COLLAPSE_ROUND);
+    for (const seat of [0, 1] as const) {
+      const victim = state.players[seat];
+      const loss = Math.min(damage, victim.hp);
+      victim.hp -= loss;
+      events.push({ type: 'selfDamaged', player: seat, amount: loss, hpAfter: victim.hp, lethal: victim.hp <= 0 });
+    }
+    if (settleDeaths(state, events)) return;
+  }
   // Fresh proc budget for the new turn.
   state.procCounts = {};
   state.listenerTriggers = 0;
   for (const seat of [0, 1] as const) {
     for (const listener of state.players[seat].listeners) listener.triggersThisTurn = 0;
   }
-  if (player === 0) {
+  if (player === state.firstSeat) {
     tickStatusesFor(state, 0, events);
     tickStatusesFor(state, 1, events);
   }
@@ -1716,11 +1744,12 @@ function resolveFirstRound(state: GameState, events: GameEvent[]): void {
   state.planning = false;
   state.ready = [false, false];
 
+  const order: readonly [PlayerIndex, PlayerIndex] = state.firstSeat === 0 ? [0, 1] : [1, 0];
   while (
     state.status === 'playing' &&
     (state.players[0].queued.length > 0 || state.players[1].queued.length > 0)
   ) {
-    for (const side of [0, 1] as const) {
+    for (const side of order) {
       if (state.status !== 'playing') break;
       if (state.players[side].queued.length > 0) resolveQueuedCard(state, side, events);
     }
@@ -1738,7 +1767,9 @@ function resolveFirstRound(state: GameState, events: GameEvent[]): void {
     p.dealtDamageThisTurn = false;
   }
 
-  beginTurn(state, 0, events);
+  // The first seat keeps the first normal turn; the seat roll already splits
+  // that advantage evenly across matches.
+  beginTurn(state, state.firstSeat, events);
 }
 
 /** Resolve one normal End Turn on a draft state: queue, hand discard, then the opponent's turn start. */

@@ -21,6 +21,9 @@ export function isGameMode(value: unknown): value is GameMode {
   return typeof value === 'string' && (GAME_MODES as readonly string[]).includes(value);
 }
 
+/** The experimental ruleset starts every mode 10 HP lower to keep matches near target. */
+export const EXPERIMENTAL_HP_OFFSET = -10;
+
 export const MODE_INFO: Record<GameMode, ModeInfo> = {
   quicks: {
     id: 'quicks',

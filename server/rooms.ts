@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { WebSocket, type RawData } from 'ws';
 import { MAX_NAME_LENGTH, RECONNECT_GRACE_MS, ROOM_CODE_LENGTH } from '../shared/cards';
+import { CLASS_IDS, isClassId } from '../shared/classes';
 import { applyAction, createDraftMatch, createMatch } from '../shared/engine';
 import {
   DRAFT_PICKS_PER_ROUND,
@@ -12,7 +13,7 @@ import {
 } from '../shared/modes';
 import { redactEventsFor, toSnapshot } from '../shared/view';
 import type { BotDifficulty, ClientMessage, DraftView, ErrorCode, QueueCounts, ServerMessage } from '../shared/protocol';
-import type { CardId, GameEvent, GameMode, GameState, PlayerIndex } from '../shared/types';
+import type { CardId, ClassId, GameEvent, GameMode, GameState, PlayerIndex, RulesetId } from '../shared/types';
 import { accumulateEvents, type MatchRecord, type MatchStats } from './stats';
 import { MatchAnalytics, type AnalyticsMatchInit, type AnalyticsMatchRecord, type StoredDraftPick } from './analytics';
 import type { AnalyticsSeatType } from '../shared/analytics';
@@ -37,6 +38,8 @@ export interface RoomManagerOptions {
   playerRank?: (userId: string, mode: GameMode) => { rank: number; wins: number } | null;
   /** Delay before the bot acts (default 500ms). */
   botDelayMs?: number;
+  /** Ruleset new rooms start under (default classic). Read live so an admin toggle applies without a restart. */
+  activeRuleset?: () => RulesetId;
 }
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -63,6 +66,7 @@ interface Seat {
   disconnectTimer: NodeJS.Timeout | null;
   graceDeadline: number | null;
   isBot?: boolean;
+  classId: ClassId | null;
 }
 
 interface Conn {
@@ -81,6 +85,12 @@ interface QueueEntry {
   conn: Conn;
   userId: string;
   name: string;
+  classId: ClassId | null;
+}
+
+/** Class from a client message, ignoring anything unknown. */
+function parseClassField(value: unknown): ClassId | null {
+  return isClassId(value) ? value : null;
 }
 
 function parseModeField(value: unknown): GameMode | undefined | null {
@@ -136,6 +146,8 @@ interface Room {
   analytics: MatchAnalytics | null;
   /** Anonymous id shared by a draft's picks and the match that follows it. */
   analyticsDraftId: string | null;
+  /** Ruleset pinned when the room was created; never changes mid-game. */
+  ruleset: RulesetId;
 }
 
 /* ================= validation helpers ================= */
@@ -259,6 +271,7 @@ export class RoomManager {
   private readonly avatarUrl: ((userId: string) => string | null) | undefined;
   private readonly playerRank: ((userId: string, mode: GameMode) => { rank: number; wins: number } | null) | undefined;
   private readonly botDelayMs: number;
+  private readonly activeRuleset: () => RulesetId;
 
   constructor(options: RoomManagerOptions = {}) {
     this.turnTimeForMode = options.turnTimeMs != null
@@ -272,6 +285,7 @@ export class RoomManager {
     this.avatarUrl = options.avatarUrl;
     this.playerRank = options.playerRank;
     this.botDelayMs = options.botDelayMs ?? 500;
+    this.activeRuleset = options.activeRuleset ?? (() => 'classic');
   }
 
   /** Turn timer for a mode: an explicit override wins; otherwise the mode's own timer. */
@@ -310,6 +324,7 @@ export class RoomManager {
       statsRecorded: false,
       analytics: null,
       analyticsDraftId: null,
+      ruleset: this.activeRuleset(),
     };
   }
 
@@ -411,10 +426,10 @@ export class RoomManager {
     }
     switch (msg.type) {
       case 'createRoom':
-        this.onCreateRoom(conn, msg.name);
+        this.onCreateRoom(conn, msg.name, msg.classId);
         return;
       case 'joinRoom':
-        this.onJoinRoom(conn, msg.code, msg.name, msg.token);
+        this.onJoinRoom(conn, msg.code, msg.name, msg.token, msg.classId);
         return;
       case 'placeCard':
         this.onPlaceCard(conn, msg.cardUid);
@@ -441,13 +456,13 @@ export class RoomManager {
         this.onRematch(conn);
         return;
       case 'queueJoin':
-        this.onQueueJoin(conn, msg.mode ?? 'duels');
+        this.onQueueJoin(conn, msg.mode ?? 'duels', msg.classId);
         return;
       case 'queueLeave':
         this.onQueueLeave(conn);
         return;
       case 'playBot':
-        this.onPlayBot(conn, msg.difficulty ?? 'hard', msg.mode ?? 'duels');
+        this.onPlayBot(conn, msg.difficulty ?? 'hard', msg.mode ?? 'duels', msg.classId);
         return;
       case 'pauseBot':
         this.onPauseBot(conn);
@@ -484,7 +499,7 @@ export class RoomManager {
     this.sendError(conn, code, message);
   }
 
-  private onCreateRoom(conn: Conn, rawName: string): void {
+  private onCreateRoom(conn: Conn, rawName: string, rawClass?: unknown): void {
     if (conn.roomCode) {
       this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
       return;
@@ -508,6 +523,7 @@ export class RoomManager {
       conn: null,
       disconnectTimer: null,
       graceDeadline: null,
+      classId: parseClassField(rawClass),
     };
     const room = this.emptyRoom(code, 'duels', 'waiting', [seat0, null]);
     this.rooms.set(code, room);
@@ -516,7 +532,7 @@ export class RoomManager {
     this.send(conn, { type: 'waiting', code, you: 0 });
   }
 
-  private onJoinRoom(conn: Conn, rawCode: string, rawName: string, token?: string): void {
+  private onJoinRoom(conn: Conn, rawCode: string, rawName: string, token?: string, rawClass?: unknown): void {
     if (conn.roomCode) {
       this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
       return;
@@ -584,6 +600,7 @@ export class RoomManager {
       conn: null,
       disconnectTimer: null,
       graceDeadline: null,
+      classId: parseClassField(rawClass),
     };
     room.seats[1] = seat1;
     conn.failedJoins = 0;
@@ -598,7 +615,7 @@ export class RoomManager {
     return { type: 'queueState', inQueue, waiting, mode: inQueue ? mode : null, queues: this.queueCounts() };
   }
 
-  private onQueueJoin(conn: Conn, mode: GameMode = 'duels'): void {
+  private onQueueJoin(conn: Conn, mode: GameMode = 'duels', rawClass?: unknown): void {
     if (!conn.userId) {
       this.sendError(conn, 'NOT_AUTHENTICATED', 'Sign in to join the queue.');
       return;
@@ -625,7 +642,7 @@ export class RoomManager {
         this.send(existing.conn, this.queueStateFor(m, false, 0));
       }
     }
-    this.queues[mode].push({ conn, userId: conn.userId, name: conn.userName || 'Player' });
+    this.queues[mode].push({ conn, userId: conn.userId, name: conn.userName || 'Player', classId: parseClassField(rawClass) });
     this.tryMatchQueue(mode);
     this.broadcastQueueState();
   }
@@ -686,6 +703,7 @@ export class RoomManager {
       conn: null,
       disconnectTimer: null,
       graceDeadline: null,
+      classId: entry.classId,
     });
     const seat0 = makeSeat(a);
     const seat1 = makeSeat(b);
@@ -709,7 +727,7 @@ export class RoomManager {
     }
   }
 
-  private onPlayBot(conn: Conn, difficulty: BotDifficulty, mode: GameMode = 'duels'): void {
+  private onPlayBot(conn: Conn, difficulty: BotDifficulty, mode: GameMode = 'duels', rawClass?: unknown): void {
     if (!conn.userId) {
       this.sendError(conn, 'NOT_AUTHENTICATED', 'Sign in to play the bot.');
       return;
@@ -736,6 +754,7 @@ export class RoomManager {
       conn: null,
       disconnectTimer: null,
       graceDeadline: null,
+      classId: parseClassField(rawClass),
     };
     const botSeat: Seat = {
       token: randomUUID(),
@@ -746,6 +765,7 @@ export class RoomManager {
       disconnectTimer: null,
       graceDeadline: null,
       isBot: true,
+      classId: null,
     };
     const room = this.emptyRoom(code, mode, 'waiting', [humanSeat, botSeat], difficulty);
     this.rooms.set(code, room);
@@ -1196,11 +1216,14 @@ export class RoomManager {
     if (!draft || !seat0 || !seat1) return;
     this.clearDraftTimer(room);
     room.draft = null;
+    const seed = this.seed() >>> 0;
     room.state = createDraftMatch({
-      seed: this.seed() >>> 0,
+      seed,
       names: [seat0.name, seat1.name],
       decks: [draft.decks[0], draft.decks[1]],
       firstRound: true,
+      classes: this.matchClasses(room, seed),
+      ruleset: room.ruleset,
     });
     room.analyticsDraftId = room.analyticsDraftId ?? randomUUID();
     this.startAnalytics(room, room.state, room.analyticsDraftId, true);
@@ -1250,17 +1273,34 @@ export class RoomManager {
     this.send(conn, { type: 'draftState', draft });
   }
 
+  /**
+   * Classes for a match. Classic always plays classless so its frozen rules are
+   * untouched; experimental gives every seat one (a missing choice falls back
+   * deterministically from the seed).
+   */
+  private matchClasses(room: Room, seed: number): [ClassId | null, ClassId | null] {
+    if (room.ruleset !== 'experimental') return [null, null];
+    const pick = (seat: Seat | null, index: PlayerIndex): ClassId | null => {
+      if (!seat) return null;
+      return seat.classId ?? CLASS_IDS[(seed + index) % CLASS_IDS.length]!;
+    };
+    return [pick(room.seats[0], 0), pick(room.seats[1], 1)];
+  }
+
   private startMatch(room: Room): void {
     const seat0 = room.seats[0];
     const seat1 = room.seats[1];
     if (!seat0 || !seat1) return;
     this.clearDraftTimer(room);
     room.draft = null;
+    const seed = this.seed() >>> 0;
     room.state = createMatch({
-      seed: this.seed() >>> 0,
+      seed,
       names: [seat0.name, seat1.name],
       firstRound: true,
       mode: room.mode,
+      classes: this.matchClasses(room, seed),
+      ruleset: room.ruleset,
     });
     room.analyticsDraftId = null;
     this.startAnalytics(room, room.state, randomUUID(), false);

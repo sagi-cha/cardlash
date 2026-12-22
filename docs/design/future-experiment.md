@@ -102,6 +102,8 @@ experimental ruleset (classic stays frozen):
 - Median match length near the middle of each target band at the simulator's 40s-per-turn
   assumption: Quick play ~5 min, Duels ~10 min, Drafts ~8 min. If 40s was meant per full round,
   halve these.
+- HP is a coarse knob only. Prefer card-level levers (damage/healing density, ward density, deck
+  repeats, energy) and the arena collapse; do not keep shaving mode HP to hit the band.
 
 ## Ruleset switch (added after approval)
 
