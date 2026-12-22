@@ -829,7 +829,7 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
     <section className="lb-section" key={ruleset} aria-label={`${ruleset} leaderboard`}>
       <h3 className="lb-section__title">
         {ruleset === 'classic' ? 'Classic' : 'Experimental'}
-        {ruleset === 'experimental' && <span className="lb-badge">Experimental</span>}
+        {ruleset === 'experimental' && <span className="lb-badge">New</span>}
       </h3>
       {entries.length === 0 ? (
         <div className="home-panel__sub">No completed {MODE_INFO[mode].name} games in this ruleset yet.</div>
