@@ -17,9 +17,10 @@ function simulate(seed: number, seatTypes: ['human' | 'guest' | 'bot', 'human' |
     {
       id: `m-${seed}`,
       mode: 'duels',
+      ruleset: 'classic',
       seats: [
-        { type: seatTypes[0], deck: deckOf(state, 0) },
-        { type: seatTypes[1], deck: deckOf(state, 1) },
+        { type: seatTypes[0], classId: null, deck: deckOf(state, 0) },
+        { type: seatTypes[1], classId: null, deck: deckOf(state, 1) },
       ],
       draft: false,
       firstRound: true,
@@ -197,9 +198,10 @@ describe('analytics edge cases', () => {
       {
         id: 'm-17',
         mode: 'quicks',
+        ruleset: 'classic',
         seats: [
-          { type: 'human', deck: deckOf(state, 0) },
-          { type: 'human', deck: deckOf(state, 1) },
+          { type: 'human', classId: null, deck: deckOf(state, 0) },
+          { type: 'human', classId: null, deck: deckOf(state, 1) },
         ],
         draft: false,
         firstRound: true,
@@ -246,9 +248,10 @@ describe('analytics events sanitisation', () => {
       {
         id: 'm-13',
         mode: 'quicks',
+        ruleset: 'classic',
         seats: [
-          { type: 'human', deck: deckOf(state, 0) },
-          { type: 'human', deck: deckOf(state, 1) },
+          { type: 'human', classId: null, deck: deckOf(state, 0) },
+          { type: 'human', classId: null, deck: deckOf(state, 1) },
         ],
         draft: false,
         firstRound: true,

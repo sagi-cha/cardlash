@@ -1596,10 +1596,18 @@ export class RoomManager {
       const type: AnalyticsSeatType = seat?.isBot ? 'bot' : seat?.userId ? 'human' : 'guest';
       const p = state.players[i];
       const deck: CardId[] = [...p.draw, ...p.hand, ...p.discard, ...p.queued].map(c => c.cardId);
-      return { type, deck };
+      return { type, classId: p.classId, deck };
     };
     room.analytics = new MatchAnalytics(
-      { id, mode: room.mode, seats: [seatFor(0), seatFor(1)], draft, firstRound: state.planning, startedAt: Date.now() },
+      {
+        id,
+        mode: room.mode,
+        ruleset: state.ruleset,
+        seats: [seatFor(0), seatFor(1)],
+        draft,
+        firstRound: state.planning,
+        startedAt: Date.now(),
+      },
       state,
     );
   }

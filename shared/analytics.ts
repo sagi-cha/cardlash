@@ -1,4 +1,4 @@
-import type { CardId, CardType, GameMode, MatchEndReason } from './types';
+import type { CardId, CardType, ClassId, GameMode, MatchEndReason, RulesetId } from './types';
 
 /** How a seat was filled, from the analytics point of view. */
 export type AnalyticsSeatType = 'human' | 'guest' | 'bot';
@@ -67,6 +67,7 @@ export interface AnalyticsMatchRow {
   endedAt: number;
   version: string;
   mode: GameMode;
+  ruleset: RulesetId;
   durationMs: number;
   rounds: number;
   turns: number;
@@ -84,6 +85,7 @@ export interface AnalyticsMatchRow {
 export interface AnalyticsSeatSummary {
   type: AnalyticsSeatType;
   recorded: boolean;
+  classId: ClassId | null;
   maxHp: number;
   hp: number;
   cardsPlayed: number;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { CARDS } from '../shared/cards';
+import { CLASSES } from '../shared/classes';
 import type {
   AnalyticsCardRow,
   AnalyticsDraftCardRow,
@@ -468,7 +469,7 @@ function MatchDetailView({ id }: { id: string }) {
       <div className="an-detail__head">
         <div>
           <div className="an-detail__title">
-            {modeLabel(match.mode)} · {fmtDuration(match.durationMs)} · {match.rounds} rounds · {match.version}
+            {modeLabel(match.mode)} · {match.ruleset === 'experimental' ? 'Experimental' : 'Classic'} · {fmtDuration(match.durationMs)} · {match.rounds} rounds · {match.version}
           </div>
           <div className="an-detail__sub">
             {new Date(match.endedAt).toLocaleString()} · ended by {REASON_LABELS[match.endReason] ?? match.endReason} · winner{' '}
@@ -478,7 +479,11 @@ function MatchDetailView({ id }: { id: string }) {
         <div className="an-detail__seats">
           {match.seats.map((s, i) => (
             <div key={i} className="an-detail__seat">
-              <div className="an-detail__seatname">{seatName(i)}{s.recorded ? '' : ' · not counted'}</div>
+              <div className="an-detail__seatname">
+                {seatName(i)}
+                {s.classId ? ` · ${CLASSES[s.classId].name}` : ''}
+                {s.recorded ? '' : ' · not counted'}
+              </div>
               <div>{s.hp}/{s.maxHp} HP · {s.cardsPlayed} cards · {s.damageDealt} dmg · {s.energySpent} energy</div>
             </div>
           ))}
@@ -1101,7 +1106,7 @@ export function AdminAnalytics() {
                     {(matches?.matches ?? []).map(m => (
                       <tr key={m.id} className={`an-row${selectedMatch === m.id ? ' is-selected' : ''}`} onClick={() => setSelectedMatch(m.id)}>
                         <td>{new Date(m.endedAt).toLocaleString()}</td>
-                        <td>{modeLabel(m.mode)}</td>
+                        <td>{modeLabel(m.mode)}{m.ruleset === 'experimental' ? ' · Exp' : ''}</td>
                         <td>{m.version}</td>
                         <td>{fmtDuration(m.durationMs)}</td>
                         <td>{m.rounds}</td>

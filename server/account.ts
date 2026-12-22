@@ -1,7 +1,17 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import type { RulesetId } from '../shared/types';
 import { listUserBugReports, type BugReportView } from './reports';
-import { getAvatar, getUserModeStats, getUserStats, type ModeStats, type PlayerStats } from './stats';
+import {
+  getAvatar,
+  getUserClassStats,
+  getUserModeStats,
+  getUserRulesetStats,
+  getUserStats,
+  type ClassStats,
+  type ModeStats,
+  type PlayerStats,
+} from './stats';
 
 interface SurveyExport {
   skipped: boolean;
@@ -48,6 +58,8 @@ export interface AccountExport {
     updatedAt: string;
   };
   stats: PlayerStats;
+  rulesetStats: Record<RulesetId, PlayerStats>;
+  classStats: ClassStats[];
   survey: SurveyExport | null;
   avatar: string | null;
   cardIdeas: CardIdeaExport[];
@@ -112,6 +124,8 @@ export function exportAccount(db: DatabaseSync, userId: string): AccountExport |
     },
     stats: getUserStats(db, userId),
     modeStats: getUserModeStats(db, userId).modes,
+    rulesetStats: getUserRulesetStats(db, userId),
+    classStats: getUserClassStats(db, userId),
     survey: survey ? { ...survey, skipped: survey.skipped === 1 } : null,
     avatar: avatar ? `data:image/webp;base64,${Buffer.from(avatar.data).toString('base64')}` : null,
     cardIdeas,
