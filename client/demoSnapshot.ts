@@ -52,6 +52,7 @@ function view(partial: Partial<PlayerView>): PlayerView {
     classId: 'warden',
     bleed: 0,
     listeners: [],
+    powerCards: [],
     ...partial,
   };
 }

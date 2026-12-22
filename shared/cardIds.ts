@@ -30,6 +30,13 @@ export const CARD_ID_LIST = [
   'bloodlust', 'guardianangel', 'vengeance', 'study', 'battlerhythm', 'arcanecho',
   'readtheroom', 'hexsnap', 'smokestep', 'arcanespark', 'invigorate', 'cleansepulse', 'battlefocus',
   'dash', 'venomsnap', 'frostsnap', 'embersnap', 'frostward', 'soulspark', 'duelistsgambit', 'channel',
+  // Class cards
+  'shieldline', 'ironretort', 'stoneborn', 'wardensresolve', 'wardensoath', 'crushingwall', 'reprieve', 'unyielding',
+  'cutthroat', 'exsanguinate', 'thousandcuts', 'shadowstep', 'markedfordeath', 'assassinspoise', 'deathmark', 'lethaltempo',
+  'bloodoffering', 'recklesscharge', 'lastgasp', 'bloodrage', 'painengine', 'ragebound', 'crimsonsurge', 'undying',
+  'sigilofpower', 'arcanemissile', 'runicbarrier', 'manaburn', 'spellweave', 'insight', 'arcanemark', 'counterspell',
+  'foresight', 'hexweaver', 'eternalflame', 'omen', 'temporalecho', 'cursedveil', 'doomsight', 'fatesealer',
+  'perfecttiming', 'bladedance', 'quickwits', 'perfectform', 'fencerspoise', 'counterplay', 'ripostecut', 'finalflourish',
 ] as const;
 
 export type CardId = (typeof CARD_ID_LIST)[number];

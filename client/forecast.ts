@@ -76,6 +76,7 @@ function clonePlayer(view: PlayerView, own: boolean): GameState['players'][numbe
     discountCardUid: null,
     bleed: view.bleed,
     listeners: [],
+    powerCards: [],
   };
 }
 

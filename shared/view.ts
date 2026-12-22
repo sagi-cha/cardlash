@@ -71,6 +71,7 @@ function toPlayerView(
     classId: p.classId,
     bleed: p.bleed,
     listeners: p.listeners.map(l => ({ ...l })),
+    powerCards: p.powerCards.slice(),
   };
 }
 

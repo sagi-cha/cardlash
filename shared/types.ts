@@ -124,6 +124,8 @@ export interface PlayerState {
   bleed: number;
   /** Permanent listener cards from Powers. Aside listeners are derived from `asides`. */
   listeners: ListenerState[];
+  /** Every Power card resolved this match, in order (for Power-count payoffs and the effects panel). */
+  powerCards: CardId[];
 }
 
 export type LogEntry =
@@ -314,6 +316,8 @@ export interface PlayerView {
   bleed: number;
   /** Permanent listener cards active for this player. */
   listeners: ListenerState[];
+  /** Power cards resolved this match. */
+  powerCards: CardId[];
 }
 
 export interface GameSnapshot {

@@ -1,4 +1,4 @@
-import type { CardType, ClassId } from './types';
+import type { CardId, CardType, ClassId } from './types';
 
 /** Static identity and rules of one arena class. Numbers are tuned by simulation. */
 export interface ClassDef {
@@ -79,3 +79,13 @@ export function isClassId(value: unknown): value is ClassId {
 
 /** The four of eight class cards shuffled into a non-draft deck, deterministic per seed. */
 export const CLASS_CARDS_PER_DECK = 4;
+
+/** The eight signature cards of each class, outside the 150-card global pool. */
+export const CLASS_CARDS: Record<ClassId, readonly CardId[]> = {
+  warden: ['shieldline', 'ironretort', 'stoneborn', 'wardensresolve', 'wardensoath', 'crushingwall', 'reprieve', 'unyielding'],
+  assassin: ['cutthroat', 'exsanguinate', 'thousandcuts', 'shadowstep', 'markedfordeath', 'assassinspoise', 'deathmark', 'lethaltempo'],
+  berserker: ['bloodoffering', 'recklesscharge', 'lastgasp', 'bloodfrenzy', 'painengine', 'ragebound', 'crimsonsurge', 'undying'],
+  arcanist: ['sigilofpower', 'arcanemissile', 'runicbarrier', 'manaburn', 'spellweave', 'insight', 'arcanemark', 'counterspell'],
+  oracle: ['foresight', 'hexweaver', 'eternalflame', 'omen', 'temporalecho', 'cursedveil', 'doomsight', 'fatesealer'],
+  duelist: ['perfecttiming', 'bladedance', 'quickwits', 'perfectform', 'fencerspoise', 'counterplay', 'ripostecut', 'finalflourish'],
+};

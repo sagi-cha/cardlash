@@ -48,6 +48,7 @@ export interface ProcContext {
   drawCards(amount: number): number;
   gainEnergy(amount: number): void;
   reinforceOldestWard(amount: number): number;
+  loseHpSelf(amount: number): void;
 }
 
 /** Longest chain of reactions one card may start (A -> B -> C is depth 2). */

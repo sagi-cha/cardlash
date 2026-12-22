@@ -76,6 +76,7 @@ function newPlayer(name: string, classId: ClassId | null, maxHp: number = MAX_HP
     turnPlays: [],
     mulligansLeft: MAX_MULLIGANS_PER_MATCH,
     listeners: [],
+    powerCards: [],
   };
 }
 
@@ -98,6 +99,7 @@ function clonePlayer(p: PlayerState): PlayerState {
     turnPlays: p.turnPlays.slice(),
     lastAside: p.lastAside ? { ...p.lastAside } : null,
     listeners: p.listeners.map(l => ({ ...l })),
+    powerCards: p.powerCards.slice(),
   };
 }
 
@@ -775,6 +777,12 @@ function makeProcContext(
     reinforceOldestWard(block) {
       return reinforceWard(state, self, block, events);
     },
+    loseHpSelf(loss) {
+      const p = state.players[self];
+      const amount = Math.min(loss, p.hp);
+      p.hp -= amount;
+      events.push({ type: 'selfDamaged', player: self, amount, hpAfter: p.hp, lethal: p.hp <= 0 });
+    },
   };
 }
 
@@ -1176,6 +1184,7 @@ function resolveCard(
     get targetWeak() { return state.players[target].weak; },
     get selfWardCount() { return state.players[side].wards.length; },
     get selfOldestWardHp() { return state.players[side].wards[0]?.hp ?? 0; },
+    get selfWardTotal() { return state.players[side].wards.reduce((sum, w) => sum + w.hp, 0); },
     get selfMaxHp() { return state.players[side].maxHp; },
     get selfStrength() { return state.players[side].strength; },
     get targetMaxHp() { return state.players[target].maxHp; },
@@ -1198,6 +1207,10 @@ function resolveCard(
     get targetAsideCount() { return state.players[target].asides.length; },
     get handCount() { return state.players[side].hand.length; },
     get handTypes() { return state.players[side].hand.map(c => CARDS[c.cardId].type); },
+    get selfPowerCount() { return state.players[side].powerCards.length; },
+    get selfHandSize() { return state.players[side].handSize; },
+    get selfAsideCount() { return state.players[side].asides.length; },
+    get playedTypesThisTurn() { return state.players[side].turnPlays.map(id => CARDS[id].type); },
     get queuedCount() { return state.players[side].queued.length; },
     get cardsPlayedThisTurn() { return state.players[side].turnPlays.length; },
     get targetDealtDamageLastTurn() {
@@ -1386,6 +1399,21 @@ function resolveCard(
       return hp;
     },
 
+    consumeBleed(): number {
+      const t = state.players[target];
+      const stacks = t.bleed;
+      if (stacks <= 0) return 0;
+      const res = dealDamage(state, side, target, stacks, events, { addStrength: false, applyWeak: false });
+      state.players[target].bleed = 0;
+      return res.hpLoss;
+    },
+
+    removeNewestEnemyAside(): void {
+      const t = state.players[target];
+      const aside = t.asides[t.asides.length - 1];
+      if (aside) expireAside(state, target, aside, events);
+    },
+
     removeBleed(amount: number): void {
       const s = state.players[side];
       s.bleed = Math.max(0, s.bleed - amount);
@@ -1541,10 +1569,11 @@ function resolveCard(
     events.push({ type: 'vulnApplied', source: side, target, amount: pendingAttackVuln, vulnAfter: t.vuln, absorbed: 0 });
   }
 
-  // A Power carrying a listener registers it permanently.
-  if (def.listener && def.type === 'power') {
-    p.listeners.push({ uid: `c${state.nextUid++}`, cardId: def.id, triggersThisTurn: 0 });
+  if (def.type === 'power') {
+    p.powerCards.push(def.id);
     outcome.powerApplied = true;
+    // A Power carrying a listener registers it permanently.
+    if (def.listener) p.listeners.push({ uid: `c${state.nextUid++}`, cardId: def.id, triggersThisTurn: 0 });
   }
   fireListeners(state, 'cardPlayed', side, 1, events, def.type);
 
