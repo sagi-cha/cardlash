@@ -24,6 +24,9 @@ export function isGameMode(value: unknown): value is GameMode {
 /** The experimental ruleset starts every mode 10 HP lower to keep matches near target. */
 export const EXPERIMENTAL_HP_OFFSET = -10;
 
+/** After this round the experimental arena collapses, damaging both seats more each round. */
+export const ARENA_COLLAPSE_ROUND = 15;
+
 export const MODE_INFO: Record<GameMode, ModeInfo> = {
   quicks: {
     id: 'quicks',

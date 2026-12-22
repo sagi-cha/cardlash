@@ -71,11 +71,11 @@ function clonePlayer(view: PlayerView, own: boolean): GameState['players'][numbe
     turnPlays: [],
     mulligansLeft: view.mulligansLeft,
     classId: view.classId,
-    handSize: 6,
+    handSize: view.handSize,
     overspendCardUid: null,
     discountCardUid: null,
     bleed: view.bleed,
-    listeners: [],
+    listeners: view.listeners.map(l => ({ ...l })),
     powerCards: [],
   };
 }

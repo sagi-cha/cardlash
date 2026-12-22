@@ -1629,14 +1629,18 @@ describe('card pool smoke tests', () => {
 
   it('keeps every classic card definition frozen', () => {
     const frozen = CLASSIC_CARD_IDS
-      .map(id => [id, CARDS[id].name, CARDS[id].cost, CARDS[id].type, CARDS[id].text].join('|'))
+      .map(id => {
+        const def = CARDS[id];
+        const listener = def.listener ? [def.listener.on, def.listener.chance ?? '', String(def.listener.effect)].join(',') : '';
+        return [id, def.name, def.cost, def.type, def.text, (def.tags ?? []).join(','), listener, String(def.play)].join('|');
+      })
       .join('\n');
     let hash = 0x811c9dc5;
     for (let i = 0; i < frozen.length; i++) {
       hash ^= frozen.charCodeAt(i);
       hash = Math.imul(hash, 0x01000193) >>> 0;
     }
-    expect(hash).toBe(2735158795);
+    expect(hash).toBe(3192374575);
   });
 
   it('poison payoffs see poison already on the enemy', () => {

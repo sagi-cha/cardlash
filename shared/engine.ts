@@ -1,6 +1,6 @@
-import { ARENA_COLLAPSE_ROUND, CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
-import { CLASSES } from './classes';
-import { buildQuickDeck, EXPERIMENTAL_HP_OFFSET, MODE_INFO } from './modes';
+import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP, MAX_MULLIGANS_PER_MATCH, CLASSIC_STARTER_DECK, asideCardIdForKind, type CardContext, type DamageResult } from './cards';
+import { CLASSES, type ClassDef } from './classes';
+import { ARENA_COLLAPSE_ROUND, buildQuickDeck, EXPERIMENTAL_HP_OFFSET, MODE_INFO } from './modes';
 import { buildExperimentalDuelDeck, buildExperimentalQuickDeck } from './pools';
 import {
   MAX_CHAIN_DEPTH,
@@ -41,11 +41,16 @@ const MAX_SPIKE_DEPTH = 32;
 
 export const otherPlayer = (side: PlayerIndex): PlayerIndex => (side === 0 ? 1 : 0);
 
+/** Class data for a seat, or null for a classless match. */
+function classDef(classId: ClassId | null): ClassDef | null {
+  return classId ? CLASSES[classId] : null;
+}
+
 function newPlayer(name: string, classId: ClassId | null, maxHp: number = MAX_HP): PlayerState {
   return {
     name,
     classId,
-    handSize: classId === 'duelist' ? HAND_SIZE + 1 : HAND_SIZE,
+    handSize: HAND_SIZE + (classDef(classId)?.handBonus ?? 0),
     overspendCardUid: null,
     discountCardUid: null,
     bleed: 0,
@@ -202,9 +207,8 @@ function firstSeatFor(seed: number, ruleset: RulesetId): PlayerIndex {
 /** Table state granted by a class at match start (currently the Warden's opening ward). */
 function applyClassSetup(state: GameState, events: GameEvent[]): void {
   for (const seat of [0, 1] as const) {
-    if (state.players[seat].classId === 'warden') {
-      addWard(state, seat, 'defend', 4, `c${state.nextUid++}`, events, undefined, true);
-    }
+    const opening = classDef(state.players[seat].classId)?.openingWard ?? 0;
+    if (opening > 0) addWard(state, seat, 'defend', opening, `c${state.nextUid++}`, events, undefined, true);
   }
 }
 
@@ -442,7 +446,7 @@ function addWard(
   listenerDepth = 0,
 ): Ward {
   const p = state.players[player];
-  const bonus = p.bulwark + (p.classId === 'warden' ? 1 : 0);
+  const bonus = p.bulwark + (classDef(p.classId)?.wardBonus ?? 0);
   const hp = Math.max(0, baseHp + bonus);
   const ward: Ward = {
     uid,
@@ -811,62 +815,60 @@ function makeProcContext(
   };
 }
 
-function hasMark(state: GameState, target: PlayerIndex, mark: ReactionMark): boolean {
-  if (mark.kind === 'asideTag') {
-    return state.players[target].asides.some(a => (CARDS[a.cardId].tags ?? []).includes(mark.tag));
-  }
-  if (mark.kind === 'status') {
-    const p = state.players[target];
-    if (mark.status === 'bleed') return p.bleed > 0;
-    if (mark.status === 'vulnerable') return p.vuln > 0;
-    return p.weak > 0;
-  }
-  return state.players[target].wards.length > 0;
+interface MarkInstance {
+  /** Remove the mark and return its magnitude. */
+  consume(source: PlayerIndex, events: GameEvent[]): number;
 }
 
-/** Stable identity of the mark instance a reaction would consume (for the per-turn ledger). */
-function markKey(state: GameState, target: PlayerIndex, mark: ReactionMark): string {
-  if (mark.kind === 'asideTag') {
-    const aside = state.players[target].asides.find(a => (CARDS[a.cardId].tags ?? []).includes(mark.tag));
-    return aside ? aside.uid : `none:${mark.tag}`;
-  }
-  if (mark.kind === 'status') return `status:${mark.status}`;
-  return state.players[target].wards[0]?.uid ?? 'none:ward';
-}
-
-/** Remove the mark a reaction consumes and return its magnitude. */
-function consumeMark(state: GameState, target: PlayerIndex, mark: ReactionMark, source: PlayerIndex, events: GameEvent[]): number {
+/** Locate the mark a reaction would consume, or null when it is absent. */
+function findMark(state: GameState, target: PlayerIndex, mark: ReactionMark): MarkInstance | null {
   const t = state.players[target];
   if (mark.kind === 'asideTag') {
     const aside = t.asides.find(a => (CARDS[a.cardId].tags ?? []).includes(mark.tag));
-    if (!aside) return 0;
-    const amount = aside.amount;
-    expireAside(state, target, aside, events);
-    return amount;
+    if (!aside) return null;
+    return {
+      consume: (_source, events) => {
+        const amount = aside.amount;
+        expireAside(state, target, aside, events);
+        return amount;
+      },
+    };
   }
   if (mark.kind === 'status') {
     if (mark.status === 'bleed') {
-      const amount = t.bleed;
-      t.bleed = 0;
-      return amount;
+      if (t.bleed <= 0) return null;
+      return {
+        consume: () => {
+          const amount = t.bleed;
+          t.bleed = 0;
+          return amount;
+        },
+      };
     }
     if (mark.status === 'vulnerable') {
-      if (t.vuln <= 0) return 0;
-      t.vuln -= 1;
-      return 1;
+      if (t.vuln <= 0) return null;
+      return {
+        consume: () => {
+          t.vuln -= 1;
+          return 1;
+        },
+      };
     }
-    if (t.weak <= 0) return 0;
-    t.weak -= 1;
-    return 1;
+    if (t.weak <= 0) return null;
+    return {
+      consume: () => {
+        t.weak -= 1;
+        return 1;
+      },
+    };
   }
-  if (t.wards.length === 0) return 0;
-  return shatterWardAt(state, target, 0, source, events);
+  if (t.wards.length === 0) return null;
+  return { consume: (source, events) => shatterWardAt(state, target, 0, source, events) };
 }
 
 /**
  * Resolve tag reactions after a card resolves: at most MAX_PROCS_PER_CARD proc
- * events per card, chains of at most MAX_CHAIN_DEPTH, and each reaction/mark
- * pair at most MAX_PROCS_PER_CARD times per turn.
+ * events per card and chains of at most MAX_CHAIN_DEPTH.
  */
 function triggerReactions(state: GameState, side: PlayerIndex, cardId: CardId, events: GameEvent[]): void {
   if (state.ruleset !== 'experimental' || state.status !== 'playing') return;
@@ -879,20 +881,22 @@ function triggerReactions(state: GameState, side: PlayerIndex, cardId: CardId, e
     let depth = 0;
     while (chainTag && depth < MAX_CHAIN_DEPTH && budget > 0) {
       const current: CardTag = chainTag;
-      const reaction: ReactionDef | undefined = REACTIONS.find(r =>
-        r.trigger === current &&
-        hasMark(state, target, r.mark) &&
-        (state.procCounts[`${r.id}:${markKey(state, target, r.mark)}`] ?? 0) < MAX_PROCS_PER_CARD,
-      );
-      if (!reaction) break;
-      const key = `${reaction.id}:${markKey(state, target, reaction.mark)}`;
-      state.procCounts[key] = (state.procCounts[key] ?? 0) + 1;
+      let proc: { reaction: ReactionDef; mark: MarkInstance } | null = null;
+      for (const reaction of REACTIONS) {
+        if (reaction.trigger !== current) continue;
+        const mark = findMark(state, target, reaction.mark);
+        if (mark) {
+          proc = { reaction, mark };
+          break;
+        }
+      }
+      if (!proc) break;
       budget -= 1;
       depth += 1;
-      const amount = consumeMark(state, target, reaction.mark, side, events);
-      events.push({ type: 'reaction', player: side, reactionId: reaction.id, name: reaction.name, depth, amount });
-      reaction.effect(makeProcContext(state, side, target, amount, events, 0));
-      chainTag = reaction.produces ?? null;
+      const amount = proc.mark.consume(side, events);
+      events.push({ type: 'reaction', player: side, reactionId: proc.reaction.id, name: proc.reaction.name, depth, amount });
+      proc.reaction.effect(makeProcContext(state, side, target, amount, events, 0));
+      chainTag = proc.reaction.produces ?? null;
     }
   }
 }
@@ -1012,11 +1016,9 @@ function reducePlaceCard(state: GameState, side: PlayerIndex, cardUid: string, e
   if (!card) return fail('CARD_NOT_IN_HAND', 'That card is not in your hand.');
   const def = CARDS[card.cardId];
   if (!def) return fail('BAD_ACTION', 'Unknown card.');
-  // Arcanist: the first Power each turn costs 1 less.
-  const discount = def.type === 'power' && p.classId === 'arcanist' && p.discountCardUid === null ? 1 : 0;
+  const discount = def.type === 'power' && p.discountCardUid === null ? (classDef(p.classId)?.firstPowerDiscount ?? 0) : 0;
   const cost = Math.max(0, def.cost - discount);
-  // Berserker: may go to -1 Energy once per turn, paying 2 HP for the last point.
-  const canOverspend = p.classId === 'berserker' && p.overspendCardUid === null && cost > 0 && p.energy === cost - 1;
+  const canOverspend = (classDef(p.classId)?.canOverspend ?? false) && p.overspendCardUid === null && cost > 0 && p.energy === cost - 1;
   if (cost > p.energy && !canOverspend) return fail('NOT_ENOUGH_ENERGY', 'Not enough energy.');
   p.hand = p.hand.filter(c => c.uid !== cardUid);
   p.energy -= cost;
@@ -1135,7 +1137,7 @@ function placeAside(
   child?: boolean,
 ): Aside {
   // Oracle: every aside she creates ticks one extra round.
-  const totalRounds = rounds + (state.players[owner].classId === 'oracle' ? 1 : 0);
+  const totalRounds = rounds + (classDef(state.players[owner].classId)?.asideRoundBonus ?? 0);
   const aside: Aside = {
     uid: cardUid,
     cardId,
@@ -1614,14 +1616,10 @@ function resolveCard(
   }
   fireListeners(state, 'cardPlayed', side, 1, events, def.type);
 
-  // Assassin: attacks that connect can open a Bleed.
-  if (p.classId === 'assassin' && def.type === 'attack' && state.status === 'playing' && state.players[target].hp > 0) {
+  const bleedChance = classDef(p.classId)?.attackBleedChance ?? 0;
+  if (bleedChance > 0 && def.type === 'attack' && state.status === 'playing' && state.players[target].hp > 0) {
     const dealt = outcome.damage !== null && (outcome.damage.hpLoss > 0 || outcome.damage.absorbed > 0);
-    if (dealt) {
-      const roll = nextRandom(state.rngState);
-      state.rngState = roll.state;
-      if (roll.value < 0.3) applyBleed(state, side, target, 1, events);
-    }
+    if (dealt && chance(state, bleedChance)) applyBleed(state, side, target, 1, events);
   }
 
   // Tag reactions run after the card's own effect and class riders.

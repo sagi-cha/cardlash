@@ -5,7 +5,7 @@ import sharp from 'sharp';
 
 import { createAppServer, type CardlashServer } from '../server/app';
 import { BOT_EASY_NAME, BOT_NAME, botPlan } from '../server/bot';
-import { accumulateEvents, recordMatch } from '../server/stats';
+import { accumulateEvents, getUserModeStats, recordMatch } from '../server/stats';
 import { CARDS } from '../shared/cards';
 import { CLASS_CARDS } from '../shared/classes';
 import { createMatch } from '../shared/engine';
@@ -457,6 +457,29 @@ describe('stats and leaderboards', () => {
 
     const bad = await fetch(`${h.httpUrl}/api/leaderboard?metric=drop_table`);
     expect(bad.status).toBe(400);
+  });
+
+  it('sums per-mode stats across rulesets instead of keeping only one', async () => {
+    const h = await startServer();
+    const alice = await signUp(h, 'alice@example.com', 'Alice');
+    const seat = (mode: 'duels' | 'quicks', ruleset: 'classic' | 'experimental', won: boolean, damageDealt: number, damageBlocked: number) => ({
+      userId: alice.user.id,
+      mode,
+      ruleset,
+      classId: null,
+      won,
+      damageDealt,
+      damageBlocked,
+    });
+    recordMatch(h.app.db, [seat('duels', 'classic', true, 10, 2)]);
+    recordMatch(h.app.db, [seat('duels', 'experimental', false, 4, 1)]);
+    recordMatch(h.app.db, [seat('quicks', 'experimental', true, 6, 3)]);
+
+    const { overall, modes } = getUserModeStats(h.app.db, alice.user.id);
+    expect(modes.duels).toEqual({ gamesPlayed: 2, wins: 1, damageDealt: 14, damageBlocked: 3 });
+    expect(modes.quicks).toEqual({ gamesPlayed: 1, wins: 1, damageDealt: 6, damageBlocked: 3 });
+    expect(modes.drafts).toEqual({ gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 });
+    expect(overall).toEqual({ gamesPlayed: 3, wins: 2, damageDealt: 20, damageBlocked: 6 });
   });
 
   it('records damage dealt and blocked from a real match', async () => {

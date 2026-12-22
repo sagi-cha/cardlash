@@ -154,7 +154,11 @@ export function getUserModeStats(db: DatabaseSync, userId: string): { overall: P
       damageDealt: row.damage_dealt,
       damageBlocked: row.damage_blocked,
     };
-    modes[row.mode] = stats;
+    const mode = modes[row.mode];
+    mode.gamesPlayed += stats.gamesPlayed;
+    mode.wins += stats.wins;
+    mode.damageDealt += stats.damageDealt;
+    mode.damageBlocked += stats.damageBlocked;
     overall.gamesPlayed += stats.gamesPlayed;
     overall.wins += stats.wins;
     overall.damageDealt += stats.damageDealt;

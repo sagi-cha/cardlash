@@ -1,4 +1,4 @@
-import type { CardId, CardType, ClassId } from './types';
+import type { CardId, ClassId } from './types';
 
 /** Static identity and rules of one arena class. Numbers are tuned by simulation. */
 export interface ClassDef {
@@ -10,11 +10,21 @@ export interface ClassDef {
   readonly hpMod: number;
   /** One-line passive shown on the class picker and in the match HUD. */
   readonly passive: string;
-  /** Card types this class naturally leans on (flavour and deck weighting). */
-  readonly affinity: readonly CardType[];
+  /** Block on the ward this class starts every match with (0 = none). */
+  readonly openingWard?: number;
+  /** Extra Block on every ward this class creates. */
+  readonly wardBonus?: number;
+  /** Extra cards in the turn-start hand top-up. */
+  readonly handBonus?: number;
+  /** Energy off the first Power played each turn. */
+  readonly firstPowerDiscount?: number;
+  /** May pay 1 Energy with HP once per turn. */
+  readonly canOverspend?: boolean;
+  /** Extra rounds on asides this class leaves. */
+  readonly asideRoundBonus?: number;
+  /** Percent chance for a connecting attack to apply 1 Bleed. */
+  readonly attackBleedChance?: number;
 }
-
-export const CLASS_IDS: readonly ClassId[] = ['warden', 'assassin', 'berserker', 'arcanist', 'oracle', 'duelist'];
 
 export const CLASSES: Record<ClassId, ClassDef> = {
   warden: {
@@ -24,7 +34,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     blurb: 'Stands behind the wall until the wall starts hitting back.',
     hpMod: 6,
     passive: 'Start with a 4 Block ward. Wards you create gain +1 Block.',
-    affinity: ['skill'],
+    openingWard: 4,
+    wardBonus: 1,
   },
   assassin: {
     id: 'assassin',
@@ -33,7 +44,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     blurb: 'Trades a margin of health for openings nobody else sees.',
     hpMod: -6,
     passive: 'Your attacks have a 30% chance to cause 1 Bleed.',
-    affinity: ['attack', 'instant'],
+    attackBleedChance: 30,
   },
   berserker: {
     id: 'berserker',
@@ -42,7 +53,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     blurb: 'Pays in blood when the energy runs dry.',
     hpMod: 5,
     passive: 'Once per turn you may overspend 1 Energy for 2 HP.',
-    affinity: ['attack', 'power'],
+    canOverspend: true,
   },
   arcanist: {
     id: 'arcanist',
@@ -51,7 +62,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     blurb: 'Reads the shape of a power before it lands.',
     hpMod: 0,
     passive: 'Your first Power each turn costs 1 less.',
-    affinity: ['power'],
+    firstPowerDiscount: 1,
   },
   oracle: {
     id: 'oracle',
@@ -60,7 +71,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     blurb: 'Nothing she leaves behind expires on time.',
     hpMod: -2,
     passive: 'Asides you create last one extra round.',
-    affinity: ['aside'],
+    asideRoundBonus: 1,
   },
   duelist: {
     id: 'duelist',
@@ -69,9 +80,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     blurb: 'Always has one more answer than the opponent has questions.',
     hpMod: -5,
     passive: 'Your hand tops up to 7 cards.',
-    affinity: ['instant'],
+    handBonus: 1,
   },
 };
+
+export const CLASS_IDS = Object.keys(CLASSES) as readonly ClassId[];
 
 export function isClassId(value: unknown): value is ClassId {
   return typeof value === 'string' && (CLASS_IDS as readonly string[]).includes(value);

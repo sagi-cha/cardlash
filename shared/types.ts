@@ -316,6 +316,8 @@ export interface PlayerView {
 
   /** Chosen class, or null for a classless baseline match. */
   classId: ClassId | null;
+  /** Cards the hand tops up to at turn start. */
+  handSize: number;
   /** Bleed stacks on this player. */
   bleed: number;
   /** Permanent listener cards active for this player. */

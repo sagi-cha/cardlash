@@ -50,6 +50,7 @@ function view(partial: Partial<PlayerView>): PlayerView {
     wards: [],
     mulligansLeft: 2,
     classId: 'warden',
+    handSize: 6,
     bleed: 0,
     listeners: [],
     powerCards: [],

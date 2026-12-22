@@ -10,7 +10,6 @@ export const RECONNECT_GRACE_MS = 60_000;
 export const MAX_NAME_LENGTH = 16;
 export const ROOM_CODE_LENGTH = 5;
 /** Experimental only: from this round on, the arena itself damages both seats each round. */
-export const ARENA_COLLAPSE_ROUND = 15;
 
 export interface DamageResult {
   amount: number;

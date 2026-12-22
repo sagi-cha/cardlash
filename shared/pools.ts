@@ -54,9 +54,10 @@ export function buildExperimentalQuickDeck(seed: number, classId: ClassId | null
   let rngState = (seed ^ 0x9e3779b9) >>> 0;
   const deck: CardId[] = [...classCards];
   for (const type of TYPE_ORDER) {
+    if (quotas[type] < 0) throw new Error(`Experimental Quick quota for ${type} went negative: ${quotas[type]}`);
     const shuffled = shuffleWithRng(byType[type], rngState);
     rngState = shuffled.rngState;
-    deck.push(...shuffled.items.slice(0, Math.max(0, quotas[type])));
+    deck.push(...shuffled.items.slice(0, quotas[type]));
   }
   if (deck.length !== QUICK_DECK_SIZE) {
     throw new Error(`Experimental Quick deck must have ${QUICK_DECK_SIZE} cards, got ${deck.length}`);

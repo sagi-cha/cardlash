@@ -69,6 +69,7 @@ function toPlayerView(
     wards: p.wards.map(w => ({ ...w })),
     mulligansLeft: own ? p.mulligansLeft : 0,
     classId: p.classId,
+    handSize: p.handSize,
     bleed: p.bleed,
     listeners: p.listeners.map(l => ({ ...l })),
     powerCards: p.powerCards.slice(),

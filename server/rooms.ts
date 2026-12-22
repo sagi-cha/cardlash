@@ -157,8 +157,8 @@ function draftOfferFor(draft: RoomDraft, seat: PlayerIndex, round: number): Card
       const classId = draft.classes[seat];
       return classId ? [...CLASS_CARDS[classId]] : [];
     }
-    const start = (round - 1) * EXPERIMENTAL_DRAFT_OFFER_SIZE;
-    return draft.globalOrder.slice(start, start + EXPERIMENTAL_DRAFT_OFFER_SIZE);
+    const start = (round - 1) * cfg.offer;
+    return draft.globalOrder.slice(start, start + cfg.offer);
   }
   return dealDraftOffer(draft.seeds.slice(0, round - 1), draft.seeds[round - 1] ?? 0);
 }
