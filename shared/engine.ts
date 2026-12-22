@@ -1620,7 +1620,7 @@ function resolveCard(
     if (dealt) {
       const roll = nextRandom(state.rngState);
       state.rngState = roll.state;
-      if (roll.value < 0.2) applyBleed(state, side, target, 1, events);
+      if (roll.value < 0.3) applyBleed(state, side, target, 1, events);
     }
   }
 

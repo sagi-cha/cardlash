@@ -69,7 +69,7 @@ export function buildExperimentalQuickDeck(seed: number, classId: ClassId | null
  * Tuned by the pacing simulation.
  */
 function duelRepeats(): CardId[] {
-  return EXPERIMENTAL_POOL.filter(id => CARDS[id].cost <= 1 && (CARDS[id].type === 'attack' || CARDS[id].type === 'skill'));
+  return EXPERIMENTAL_POOL.filter(id => CARDS[id].cost <= 1 && CARDS[id].type === 'attack');
 }
 
 /** Experimental Duels: every global card, 4 class cards, plus cheap-staple repeats. */

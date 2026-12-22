@@ -1478,17 +1478,17 @@ describe('Echo targets the opponent for poison (regression)', () => {
 describe('classes', () => {
   it('applies HP modifiers on top of the mode base', () => {
     const duel = createMatch({ seed: 1, names: ['A', 'B'], classes: ['warden', 'assassin'] });
-    expect(duel.players.map(p => p.maxHp)).toEqual([MAX_HP + 10, MAX_HP - 10]);
+    expect(duel.players.map(p => p.maxHp)).toEqual([MAX_HP + 6, MAX_HP - 6]);
     const quick = createMatch({ seed: 1, names: ['A', 'B'], mode: 'quicks', classes: ['warden', 'assassin'] });
-    expect(quick.players.map(p => p.maxHp)).toEqual([90, 70]);
+    expect(quick.players.map(p => p.maxHp)).toEqual([86, 74]);
   });
 
   it('applies the experimental HP offset', () => {
     const classic = createMatch({ seed: 1, names: ['A', 'B'], classes: ['warden', 'assassin'] });
-    expect(classic.players.map(p => p.maxHp)).toEqual([MAX_HP + 10, MAX_HP - 10]);
+    expect(classic.players.map(p => p.maxHp)).toEqual([MAX_HP + 6, MAX_HP - 6]);
 
     const experimental = createMatch({ seed: 1, names: ['A', 'B'], ruleset: 'experimental', classes: ['warden', 'assassin'] });
-    expect(experimental.players.map(p => p.maxHp)).toEqual([MAX_HP, MAX_HP - 20]);
+    expect(experimental.players.map(p => p.maxHp)).toEqual([MAX_HP - 4, MAX_HP - 16]);
     expect(experimental.players.map(p => p.hand.length)).toEqual([HAND_SIZE, HAND_SIZE]);
   });
 
