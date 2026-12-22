@@ -49,6 +49,8 @@ function view(partial: Partial<PlayerView>): PlayerView {
     discardCount: 4,
     wards: [],
     mulligansLeft: 2,
+    classId: 'warden',
+    bleed: 0,
     ...partial,
   };
 }

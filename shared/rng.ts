@@ -10,7 +10,7 @@ interface RngStep {
   state: number;
 }
 
-function nextRandom(state: number): RngStep {
+export function nextRandom(state: number): RngStep {
   const next = (state + 0x6d2b79f5) >>> 0;
   let t = next;
   t = Math.imul(t ^ (t >>> 15), t | 1);

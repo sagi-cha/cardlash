@@ -67,6 +67,8 @@ function toPlayerView(
     discardCount: p.discard.length,
     wards: p.wards.map(w => ({ ...w })),
     mulligansLeft: own ? p.mulligansLeft : 0,
+    classId: p.classId,
+    bleed: p.bleed,
   };
 }
 

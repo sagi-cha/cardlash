@@ -1,6 +1,9 @@
 /** Core Cardlash types. Pure data — no DOM or Node APIs. */
 
 export type PlayerIndex = 0 | 1;
+
+/** Playable arena classes. The rules for each live in shared/classes.ts. */
+export type ClassId = 'warden' | 'assassin' | 'berserker' | 'arcanist' | 'oracle' | 'duelist';
 export type CardId =
   | 'strike' | 'sunder' | 'defend' | 'sharpen' | 'venom' | 'regrowth'
   | 'cleave' | 'executioner' | 'flurry' | 'lunge' | 'bloodletting' | 'venomstrike' | 'doomstrike' | 'sabotage' | 'ruin'
@@ -102,6 +105,17 @@ export interface PlayerState {
 
   /** Mulligan/discards remaining for the whole match (never refills). */
   mulligansLeft: number;
+
+  /** Chosen class, or null for a classless baseline match (tests, tutorials). */
+  classId: ClassId | null;
+  /** Cards the hand tops up to at turn start (Duelist keeps one extra). */
+  handSize: number;
+  /** Berserker: queued card that was paid for with this turn's 1-Energy overspend. */
+  overspendCardUid: string | null;
+  /** Arcanist: queued Power that used this turn's once-per-turn discount. */
+  discountCardUid: string | null;
+  /** Bleed stacks: at the end of your turn lose this much HP, then the stacks decay by one. */
+  bleed: number;
 }
 
 export type LogEntry =
@@ -193,6 +207,8 @@ export type GameEvent =
   | { type: 'handDiscarded'; player: PlayerIndex; count: number }
   | { type: 'handMulliganed'; player: PlayerIndex; cards: CardInstance[]; drawn: number }
   | { type: 'vulnTicked'; player: PlayerIndex; from: number; to: number }
+  | { type: 'bleedApplied'; source: PlayerIndex; target: PlayerIndex; amount: number; bleedAfter: number }
+  | { type: 'bleedTicked'; player: PlayerIndex; amount: number; hpAfter: number; lethal: boolean }
   | { type: 'turnStart'; player: PlayerIndex; turn: number }
   | { type: 'playerReady'; player: PlayerIndex }
   | { type: 'shuffle'; player: PlayerIndex; count: number }
@@ -275,6 +291,11 @@ export interface PlayerView {
 
   /** Mulligans remaining for this player across the whole match (own seat only). */
   mulligansLeft: number;
+
+  /** Chosen class, or null for a classless baseline match. */
+  classId: ClassId | null;
+  /** Bleed stacks on this player. */
+  bleed: number;
 }
 
 export interface GameSnapshot {

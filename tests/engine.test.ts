@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS, DECK_SIZE, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
 import { applyAction, createMatch, otherPlayer } from '../shared/engine';
+import { nextRandom } from '../shared/rng';
 import { queuedAsideEffect, queuedAsideHolderSeat, redactEventsFor, toSnapshot } from '../shared/view';
 import type {
   ActionResult,
   CardId,
   CardInstance,
+  ClassId,
   GameEvent,
   GameState,
   PlayerIndex,
@@ -43,11 +45,12 @@ interface CraftOptions {
   p1Vuln?: number;
   p0Wards?: number[];
   p1Wards?: number[];
+  classes?: [ClassId | null, ClassId | null];
 }
 
 /** Hand-craft a state on top of a real match for focused rules tests. */
 function craft(opts: CraftOptions = {}): GameState {
-  const s = createMatch({ seed: 7, names: ['Aeloria', 'Malakor'] });
+  const s = createMatch({ seed: 7, names: ['Aeloria', 'Malakor'], classes: opts.classes });
   s.active = opts.active ?? 0;
   const cards = (ids: CardId[] = []): CardInstance[] =>
     ids.map(cardId => ({ uid: `h${craftCounter++}`, cardId }));
@@ -1467,5 +1470,89 @@ describe('Echo targets the opponent for poison (regression)', () => {
     const last = { kind: 'poisonTarget' as const, amount: 2, rounds: 2, onTarget: true };
     expect(queuedAsideEffect([{ cardId: 'echo' as const }], 0, last)).toEqual(last);
     expect(queuedAsideHolderSeat([{ cardId: 'echo' as const }], 0, 0, last)).toBe(1);
+  });
+});
+
+describe('classes', () => {
+  it('applies HP modifiers on top of the mode base', () => {
+    const duel = createMatch({ seed: 1, names: ['A', 'B'], classes: ['warden', 'assassin'] });
+    expect(duel.players.map(p => p.maxHp)).toEqual([MAX_HP + 10, MAX_HP - 10]);
+    const quick = createMatch({ seed: 1, names: ['A', 'B'], mode: 'quicks', classes: ['warden', 'assassin'] });
+    expect(quick.players.map(p => p.maxHp)).toEqual([90, 70]);
+  });
+
+  it('keeps a classless match on the baseline', () => {
+    const s = createMatch({ seed: 1, names: ['A', 'B'] });
+    expect(s.players.map(p => p.handSize)).toEqual([HAND_SIZE, HAND_SIZE]);
+    expect(s.players[0]!.wards).toEqual([]);
+    expect(s.players[0]!.classId).toBeNull();
+  });
+
+  it('Warden starts with a 5 Block ward and adds +1 to every ward', () => {
+    const s = createMatch({ seed: 1, names: ['A', 'B'], classes: ['warden', 'duelist'] });
+    expect(s.players[0]!.wards).toHaveLength(1);
+    expect(s.players[0]!.wards[0]!.hp).toBe(5);
+
+    let c = craft({ classes: ['warden', null], p0: ['defend'] });
+    const defend = c.players[0]!.hand[0]!;
+    c = place(c, 0, defend).state;
+    const out = endTurn(c, 0);
+    expect(out.state.players[0]!.wards[0]!.hp).toBe(6);
+  });
+
+  it('Duelist draws one extra card', () => {
+    const s = createMatch({ seed: 1, names: ['A', 'B'], classes: ['duelist', 'duelist'] });
+    expect(s.players.map(p => p.hand.length)).toEqual([HAND_SIZE + 1, HAND_SIZE + 1]);
+  });
+
+  it('Berserker may overspend one Energy for 2 HP, and unplacing refunds both', () => {
+    const s = craft({ classes: ['berserker', null], p0: ['strike'], p0Energy: 0 });
+    const strike = s.players[0]!.hand[0]!;
+    const placed = place(s, 0, strike);
+    expect(placed.state.players[0]!.energy).toBe(-1);
+    expect(placed.state.players[0]!.hp).toBe(MAX_HP + 5 - 2);
+    expect(placed.events.some(e => e.type === 'selfDamaged')).toBe(true);
+    const un = must(applyAction(placed.state, { type: 'unplaceCard', side: 0, cardUid: strike.uid }));
+    expect(un.state.players[0]!.energy).toBe(0);
+    expect(un.state.players[0]!.hp).toBe(MAX_HP + 5);
+  });
+
+  it('Berserker cannot overspend more than one Energy or twice in a turn', () => {
+    const one = craft({ classes: ['berserker', null], p0: ['barrage'], p0Energy: 0 });
+    expectErr(applyAction(one, { type: 'placeCard', side: 0, cardUid: one.players[0]!.hand[0]!.uid }), 'NOT_ENOUGH_ENERGY');
+
+    let twice = craft({ classes: ['berserker', null], p0: ['strike', 'strike'], p0Energy: 0 });
+    const [a, b] = twice.players[0]!.hand;
+    twice = place(twice, 0, a!).state;
+    expectErr(applyAction(twice, { type: 'placeCard', side: 0, cardUid: b!.uid }), 'NOT_ENOUGH_ENERGY');
+  });
+
+  it('Arcanist gets one Power discount per turn', () => {
+    const s = craft({ classes: ['arcanist', null], p0: ['sharpen', 'sharpen'], p0Energy: 0 });
+    const [a, b] = s.players[0]!.hand;
+    const placed = place(s, 0, a!);
+    expect(placed.state.players[0]!.energy).toBe(0);
+    expectErr(applyAction(placed.state, { type: 'placeCard', side: 0, cardUid: b!.uid }), 'NOT_ENOUGH_ENERGY');
+  });
+
+  it('Oracle asides tick one extra round', () => {
+    const s = craft({ classes: ['oracle', null], p0: ['venom'] });
+    const venom = s.players[0]!.hand[0]!;
+    const out = playAndResolve(s, 0, venom);
+    const placed = out.events.find(e => e.type === 'asidePlaced');
+    expect(placed && placed.type === 'asidePlaced' ? placed.aside.roundsLeft : -1).toBe(3);
+  });
+
+  it('Assassin bleed procs on a seeded attack and bites at end of turn', () => {
+    let s = craft({ classes: ['assassin', null], p0: ['strike'] });
+    let st = s.rngState;
+    while (nextRandom(st).value >= 0.2) st = nextRandom(st).state;
+    s.rngState = st;
+    const strike = s.players[0]!.hand[0]!;
+    const out = playAndResolve(s, 0, strike);
+    expect(out.state.players[1]!.bleed).toBe(1);
+    const after = endTurn(out.state, 1);
+    expect(after.state.players[1]!.bleed).toBe(0);
+    expect(after.state.players[1]!.hp).toBe(MAX_HP - 6 - 1);
   });
 });
