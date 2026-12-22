@@ -3,14 +3,14 @@
  * every shuffle is reproducible from the match seed and the action history.
  */
 
-export interface RngStep {
+interface RngStep {
   /** Uniform value in [0, 1). */
   value: number;
   /** Next RNG state. */
   state: number;
 }
 
-export function nextRandom(state: number): RngStep {
+function nextRandom(state: number): RngStep {
   const next = (state + 0x6d2b79f5) >>> 0;
   let t = next;
   t = Math.imul(t ^ (t >>> 15), t | 1);

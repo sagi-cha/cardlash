@@ -51,19 +51,12 @@ export const QUICK_DECK_SIZE = 32;
 
 const TYPE_ORDER: readonly CardType[] = ['attack', 'skill', 'power', 'aside', 'instant'];
 
-/** How many copies of each card type the full starter deck contains. */
-export function starterDeckTypeCounts(): Record<CardType, number> {
-  const counts: Record<CardType, number> = { attack: 0, skill: 0, power: 0, aside: 0, instant: 0 };
-  for (const id of STARTER_DECK) counts[CARDS[id].type] += 1;
-  return counts;
-}
-
 /**
  * Quick play gets a fixed attack-heavy mix: half the 32-card deck is attacks so
  * games are damage-focused, with the remaining cards spread across the other
  * types (at least one of each).
  */
-export const QUICK_TYPE_QUOTAS: Record<CardType, number> = {
+const QUICK_TYPE_QUOTAS: Record<CardType, number> = {
   attack: 16,
   skill: 6,
   power: 3,
@@ -107,7 +100,7 @@ export const DRAFT_ROUNDS = 8;
 export const DRAFT_DECK_SIZE = DRAFT_PICKS_PER_ROUND * DRAFT_ROUNDS;
 
 /** Draft offers are dealt from the full starter deck, copies included. */
-export const DRAFT_POOL: readonly CardId[] = STARTER_DECK;
+const DRAFT_POOL: readonly CardId[] = STARTER_DECK;
 
 /**
  * Deal the offers for a sequence of round seeds. Each round offers 9 distinct

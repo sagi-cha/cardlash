@@ -57,7 +57,7 @@ export interface DraftView {
   foePicked: boolean;
 }
 
-export interface QueueStateMessage {
+interface QueueStateMessage {
   type: 'queueState';
   inQueue: boolean;
   waiting: number;

@@ -1,8 +1,6 @@
 import { CARDS, asideCardIdForKind } from './cards';
 import type { AsideKind, CardId, GameEvent, GameSnapshot, GameState, PlayerIndex, PlayerState, PlayerView } from './types';
 
-export { asideCardIdForKind } from './cards';
-
 export interface SnapshotMeta {
   seq: number;
   deadline: number | null;

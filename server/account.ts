@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { listUserBugReports, type BugReportView } from './reports';
 import { getAvatar, getUserModeStats, getUserStats, type ModeStats, type PlayerStats } from './stats';
 
-export interface SurveyExport {
+interface SurveyExport {
   skipped: boolean;
   completedAt: number | null;
   q1: number | null;
@@ -18,7 +18,7 @@ export interface SurveyExport {
   updatedAt: number;
 }
 
-export interface CardIdeaExport {
+interface CardIdeaExport {
   id: number;
   name: string | null;
   type: string | null;
@@ -30,7 +30,7 @@ export interface CardIdeaExport {
   createdAt: number;
 }
 
-export interface CardIdeaVoteExport {
+interface CardIdeaVoteExport {
   ideaId: number;
   value: number;
   createdAt: number;

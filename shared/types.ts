@@ -15,7 +15,7 @@ export type CardId =
   | 'adrenaline' | 'flashward' | 'taunt' | 'focus';
 export type CardType = 'attack' | 'skill' | 'power' | 'aside' | 'instant';
 export type GameMode = 'quicks' | 'duels' | 'drafts';
-export type GameStatus = 'playing' | 'over';
+type GameStatus = 'playing' | 'over';
 export type MatchEndReason = 'hp' | 'surrender' | 'forfeit';
 
 export interface CardInstance {

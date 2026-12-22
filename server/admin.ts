@@ -3,9 +3,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { BOT_EASY_USER_ID, BOT_USER_ID } from './bot';
 import { getUserCount } from './stats';
 
-export type SurveyQuestionId = 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'q9';
+type SurveyQuestionId = 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'q9';
 
-export const SURVEY_QUESTIONS: ReadonlyArray<{ id: SurveyQuestionId; label: string; type: 'rating' | 'freehand' }> = [
+const SURVEY_QUESTIONS: ReadonlyArray<{ id: SurveyQuestionId; label: string; type: 'rating' | 'freehand' }> = [
   { id: 'q1', label: 'How much did you enjoy Cardlash so far?', type: 'rating' },
   {
     id: 'q2',
@@ -24,7 +24,7 @@ export const SURVEY_QUESTIONS: ReadonlyArray<{ id: SurveyQuestionId; label: stri
 
 const RATING_IDS: ReadonlyArray<'q1' | 'q2' | 'q7'> = ['q1', 'q2', 'q7'];
 
-export interface AdminUserRow {
+interface AdminUserRow {
   id: string;
   name: string;
   email: string;
@@ -38,7 +38,7 @@ export interface AdminUserRow {
   avatarUrl: string | null;
 }
 
-export interface AdminSurveyAnswer {
+interface AdminSurveyAnswer {
   userId: string;
   name: string;
   value: number | string;

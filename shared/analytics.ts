@@ -102,7 +102,7 @@ export interface AnalyticsSeatSummary {
   deck: CardId[];
 }
 
-export interface AnalyticsTimelineEntry {
+interface AnalyticsTimelineEntry {
   seq: number;
   round: number;
   seat: number;
@@ -112,7 +112,7 @@ export interface AnalyticsTimelineEntry {
   data: Record<string, unknown>;
 }
 
-export interface AnalyticsPlayDetail {
+interface AnalyticsPlayDetail {
   round: number;
   seat: number;
   cardId: string;

@@ -306,10 +306,6 @@ export const CARDS: Record<CardId, CardDef> = {
 
 export const CARD_IDS = Object.keys(CARDS) as CardId[];
 
-export function isCardId(value: unknown): value is CardId {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(CARDS, value);
-}
-
 /**
  * Fixed starter deck: one copy of every unique card, plus second copies of
  * Strike and Defend and extra copies of Sunder, Cleave, Flurry, Bulwark,

@@ -6,7 +6,7 @@ import type { GameEvent, GameMode } from '../shared/types';
 import { BOT_EASY_USER_ID, BOT_USER_ID } from './bot';
 
 /** Only wins are ranked; damage/games leaderboards were removed. */
-export const LEADERBOARD_METRICS = ['wins'] as const;
+const LEADERBOARD_METRICS = ['wins'] as const;
 export type LeaderboardMetric = (typeof LEADERBOARD_METRICS)[number];
 
 export function isLeaderboardMetric(value: unknown): value is LeaderboardMetric {
@@ -30,11 +30,11 @@ export interface PlayerStats {
 /** Per-mode stats for a player, keyed by game mode. */
 export type ModeStats = Record<GameMode, PlayerStats>;
 
-export function emptyStats(): PlayerStats {
+function emptyStats(): PlayerStats {
   return { gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 };
 }
 
-export function emptyModeStats(): ModeStats {
+function emptyModeStats(): ModeStats {
   return {
     quicks: emptyStats(),
     duels: emptyStats(),
@@ -188,7 +188,7 @@ export function getLeaderboard(db: DatabaseSync, mode: GameMode, limit = 50): Le
   return rows;
 }
 
-export function getAvatarVersion(db: DatabaseSync, userId: string): number | null {
+function getAvatarVersion(db: DatabaseSync, userId: string): number | null {
   const row = db.prepare('SELECT version FROM user_avatar WHERE user_id = ?').get(userId) as
     | { version: number }
     | undefined;

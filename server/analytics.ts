@@ -21,7 +21,7 @@ import type { GameEvent } from '../shared/types';
 
 /* ================= collector ================= */
 
-export interface AnalyticsSeatInit {
+interface AnalyticsSeatInit {
   type: AnalyticsSeatType;
   deck: readonly CardId[];
 }
@@ -142,7 +142,7 @@ export interface AnalyticsMatchRecord {
 
 const MAX_TIMELINE = 6000;
 /** Schema version for the stored seat summaries and timeline event payloads. */
-export const ANALYTICS_SCHEMA_VERSION = 2;
+const ANALYTICS_SCHEMA_VERSION = 2;
 const MAX_EXPORT_MATCHES = 2000;
 const MAX_EXPORT_PLAYS = 50_000;
 const MAX_EXPORT_DRAFT_PICKS = 20_000;

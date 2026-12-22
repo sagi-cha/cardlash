@@ -2,9 +2,9 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { getUserStats } from './stats';
 
-export const SURVEY_MIN_GAMES = 2;
-export const SURVEY_MANDATORY_GAMES = 4;
-export const SURVEY_MAX_FREEHAND = 2000;
+const SURVEY_MIN_GAMES = 2;
+const SURVEY_MANDATORY_GAMES = 4;
+const SURVEY_MAX_FREEHAND = 2000;
 
 export interface SurveyAnswers {
   q1: number | null;

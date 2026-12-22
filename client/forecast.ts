@@ -13,7 +13,7 @@ import type { GameSnapshot, GameState, PlayerIndex, PlayerView } from '../shared
  * HP or statuses.
  */
 
-export interface ForecastStatus {
+interface ForecastStatus {
   strength: number;
   vuln: number;
   weak: number;
