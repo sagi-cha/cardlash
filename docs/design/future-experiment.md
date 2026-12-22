@@ -105,6 +105,12 @@ experimental ruleset (classic stays frozen):
 - HP is a coarse knob only. Prefer card-level levers (damage/healing density, ward density, deck
   repeats, energy) and the arena collapse; do not keep shaving mode HP to hit the band.
 
+### Results
+
+Final simulator medians at 40s/turn: Quick play 5.3 min (+6%), Duels 9.3 min (-7%),
+Drafts 8.0 min (0%). Seat 0 wins 51.3% / 49.7% / 55.1%, and class win rates sit in 44-54%.
+Full pass history, class table and caveats: [balance-report.md](balance-report.md).
+
 ## Ruleset switch (added after approval)
 
 The new rules must ship behind a live admin toggle, with classic and experimental co-existing.
