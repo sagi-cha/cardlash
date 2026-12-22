@@ -41,8 +41,10 @@ import {
   GAME_MODES,
   getAvatar,
   getLeaderboard,
+  getUserClassStats,
   getUserCount,
   getUserModeStats,
+  getUserRulesetStats,
   getUserStats,
   getWinsRank,
   isGameMode,
@@ -51,6 +53,7 @@ import {
   saveAvatar,
 } from './stats';
 import { getSurveyStatus, parseSurveyAnswers, skipSurvey, submitSurvey } from './survey';
+import { RULESETS } from '../shared/types';
 
 export interface AppServerOptions extends RoomManagerOptions {
   /** Directory containing the built client (index.html + assets). Defaults to `dist/client`. */
@@ -348,7 +351,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       }
     },
     avatarUrl: userId => avatarUrlFor(db, userId),
-    playerRank: (userId, mode) => getWinsRank(db, userId, mode),
+    playerRank: (userId, mode, ruleset) => getWinsRank(db, userId, mode, ruleset),
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const maxUploadBytes = options.maxAvatarUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
@@ -764,6 +767,8 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         user: { id: session.user.id, name: session.user.name, email: session.user.email },
         stats: getUserStats(db, session.user.id),
         modeStats: modeStats.modes,
+        rulesetStats: getUserRulesetStats(db, session.user.id),
+        classStats: getUserClassStats(db, session.user.id),
         avatarUrl: avatarUrlFor(db, session.user.id),
         isAdmin: isAdmin(db, session.user.id),
       });
@@ -785,10 +790,17 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 400, { error: 'Unknown game mode' });
         return true;
       }
-      const rows = getLeaderboard(db, modeParam, 50);
+      const rulesetParam = url.searchParams.get('ruleset') ?? 'classic';
+      if (rulesetParam !== 'classic' && rulesetParam !== 'experimental') {
+        sendJson(res, 400, { error: 'Unknown ruleset' });
+        return true;
+      }
+      const rows = getLeaderboard(db, modeParam, rulesetParam, 50);
       sendJson(res, 200, {
         metric,
         mode: modeParam,
+        ruleset: rulesetParam,
+        rulesets: RULESETS,
         modes: GAME_MODES,
         entries: rows.map(row => ({
           rank: row.rank,

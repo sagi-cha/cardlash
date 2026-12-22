@@ -2408,3 +2408,7 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
   padding:50px 0 58px;
 }
 
+.lb-section{margin-top:22px}
+.lb-section__title{display:flex; align-items:center; gap:8px; margin:0 0 10px; font-size:15px; font-weight:700; color:var(--h-text)}
+.lb-badge{padding:2px 8px; border:1px solid var(--h-brass); border-radius:999px; font-size:10px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:var(--h-brass)}
+

@@ -11,6 +11,8 @@ export type ClassId = 'warden' | 'assassin' | 'berserker' | 'arcanist' | 'oracle
 
 /** Rules version a match was created under. Classic is the original game, frozen. */
 export type RulesetId = 'classic' | 'experimental';
+
+export const RULESETS: readonly RulesetId[] = ['classic', 'experimental'];
 export type CardType = 'attack' | 'skill' | 'power' | 'aside' | 'instant';
 export type GameMode = 'quicks' | 'duels' | 'drafts';
 type GameStatus = 'playing' | 'over';

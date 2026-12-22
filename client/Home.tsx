@@ -2,9 +2,10 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 
 import { CARDS, CARD_IDS, DECK_SIZE, MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ChangelogEntry } from '../shared/changelog';
+import { CLASSES } from '../shared/classes';
 import { GAME_MODES, MODE_INFO } from '../shared/modes';
 import type { BotDifficulty, QueueCounts } from '../shared/protocol';
-import type { CardType, GameMode } from '../shared/types';
+import { RULESETS, type CardType, type ClassId, type GameMode } from '../shared/types';
 import { AdminPanel } from './AdminPanel';
 import { authClient } from './auth';
 import { CardView } from './cards';
@@ -27,10 +28,20 @@ interface PlayerStats {
   damageBlocked: number;
 }
 
+interface ClassStats {
+  classId: ClassId;
+  gamesPlayed: number;
+  wins: number;
+  damageDealt: number;
+  damageBlocked: number;
+}
+
 interface MeResponse {
   user: SessionUser;
   stats: PlayerStats;
   modeStats: Record<GameMode, PlayerStats>;
+  rulesetStats: Record<'classic' | 'experimental', PlayerStats>;
+  classStats: ClassStats[];
   avatarUrl: string | null;
   isAdmin: boolean;
 }
@@ -762,20 +773,21 @@ function CardsTab() {
 
 function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
   const [mode, setMode] = useState<GameMode>('duels');
-  const [entries, setEntries] = useState<LeaderboardEntry[] | null>(null);
+  const [boards, setBoards] = useState<Record<'classic' | 'experimental', LeaderboardEntry[]> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setEntries(null);
+    setBoards(null);
     setError(null);
-    void fetch(`/api/leaderboard?metric=wins&mode=${mode}`)
-      .then(async res => {
-        if (!res.ok) throw new Error('Could not load leaderboard.');
-        return (await res.json()) as { entries: LeaderboardEntry[] };
-      })
-      .then(data => {
-        if (!cancelled) setEntries(data.entries);
+    const load = async (ruleset: 'classic' | 'experimental') => {
+      const res = await fetch(`/api/leaderboard?metric=wins&mode=${mode}&ruleset=${ruleset}`);
+      if (!res.ok) throw new Error('Could not load leaderboard.');
+      return ((await res.json()) as { entries: LeaderboardEntry[] }).entries;
+    };
+    void Promise.all([load('classic'), load('experimental')])
+      .then(([classic, experimental]) => {
+        if (!cancelled) setBoards({ classic, experimental });
       })
       .catch(() => {
         if (!cancelled) setError('Could not load leaderboard.');
@@ -785,28 +797,15 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
     };
   }, [mode]);
 
-  return (
-    <section className="home-panel">
-      <h2 className="home-panel__title">Leaderboard</h2>
-      <p className="home-panel__sub">Wins only, one board per game mode. Each mode has its own matchmaking queue and ranking.</p>
-      <div className="lb-metrics" role="tablist" aria-label="Leaderboard game mode">
-        {GAME_MODES.map(m => (
-          <button
-            key={m}
-            type="button"
-            className={`lb-metric${mode === m ? ' lb-metric--active' : ''}`}
-            onClick={() => setMode(m)}
-          >
-            {MODE_INFO[m].name}
-          </button>
-        ))}
-      </div>
-      {error && <div className="lobby__error" role="alert">{error}</div>}
-      {!entries && !error && <div className="home-panel__sub">Loading…</div>}
-      {entries && entries.length === 0 && (
-        <div className="home-panel__sub">No completed {MODE_INFO[mode].name} games yet. Be the first to enter the arena.</div>
-      )}
-      {entries && entries.length > 0 && (
+  const renderBoard = (ruleset: 'classic' | 'experimental', entries: LeaderboardEntry[]) => (
+    <section className="lb-section" key={ruleset} aria-label={`${ruleset} leaderboard`}>
+      <h3 className="lb-section__title">
+        {ruleset === 'classic' ? 'Classic' : 'Experimental'}
+        {ruleset === 'experimental' && <span className="lb-badge">Experimental</span>}
+      </h3>
+      {entries.length === 0 ? (
+        <div className="home-panel__sub">No completed {MODE_INFO[mode].name} games in this ruleset yet.</div>
+      ) : (
         <div className="lb-table-wrap">
           <table className="lb-table">
             <thead>
@@ -837,6 +836,28 @@ function LeaderboardTab({ currentUserId }: { currentUserId: string | null }) {
           </table>
         </div>
       )}
+    </section>
+  );
+
+  return (
+    <section className="home-panel">
+      <h2 className="home-panel__title">Leaderboard</h2>
+      <p className="home-panel__sub">Wins only, one board per game mode and ruleset. Classic is the original game; Experimental is the new card set.</p>
+      <div className="lb-metrics" role="tablist" aria-label="Leaderboard game mode">
+        {GAME_MODES.map(m => (
+          <button
+            key={m}
+            type="button"
+            className={`lb-metric${mode === m ? ' lb-metric--active' : ''}`}
+            onClick={() => setMode(m)}
+          >
+            {MODE_INFO[m].name}
+          </button>
+        ))}
+      </div>
+      {error && <div className="lobby__error" role="alert">{error}</div>}
+      {!boards && !error && <div className="home-panel__sub">Loading…</div>}
+      {boards && RULESETS.map(ruleset => renderBoard(ruleset, boards[ruleset]))}
     </section>
   );
 }
@@ -1081,11 +1102,13 @@ function SettingsTab({
 
   const stats = me?.stats ?? { gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 };
   const winRate = stats.gamesPlayed > 0 ? Math.round((stats.wins / stats.gamesPlayed) * 100) : 0;
+  const rate = (s: { gamesPlayed: number; wins: number }) =>
+    s.gamesPlayed > 0 ? Math.round((s.wins / s.gamesPlayed) * 100) : 0;
 
   const career = (
     <section className="settings-section" aria-labelledby="settingsCareer">
       <h3 className="settings-section__title" id="settingsCareer">Career</h3>
-      <p className="settings-section__sub">Your record across all modes.</p>
+      <p className="settings-section__sub">Your record across all modes and rulesets.</p>
       <div className="profile-stats">
         <div className="stat-card"><span>Games played</span><b>{stats.gamesPlayed}</b></div>
         <div className="stat-card"><span>Wins</span><b>{stats.wins}</b></div>
@@ -1094,18 +1117,43 @@ function SettingsTab({
         <div className="stat-card"><span>Damage blocked</span><b>{stats.damageBlocked}</b></div>
       </div>
       {me && (
-        <div className="profile-modes">
-          {GAME_MODES.map(mode => {
-            const m = me.modeStats[mode];
-            return (
-              <div key={mode} className="stat-card stat-card--mode">
-                <span>{MODE_INFO[mode].name}</span>
-                <b>{m.wins} wins</b>
-                <small>{m.gamesPlayed} {m.gamesPlayed === 1 ? 'game' : 'games'}</small>
-              </div>
-            );
-          })}
-        </div>
+        <>
+          <div className="profile-modes">
+            {RULESETS.map(ruleset => {
+              const s = me.rulesetStats[ruleset];
+              return (
+                <div key={ruleset} className="stat-card stat-card--mode">
+                  <span>{ruleset === 'classic' ? 'Classic rules' : 'Experimental rules'}</span>
+                  <b>{s.wins} wins</b>
+                  <small>{s.gamesPlayed} games · {rate(s)}% win rate</small>
+                </div>
+              );
+            })}
+          </div>
+          <div className="profile-modes">
+            {GAME_MODES.map(mode => {
+              const m = me.modeStats[mode];
+              return (
+                <div key={mode} className="stat-card stat-card--mode">
+                  <span>{MODE_INFO[mode].name}</span>
+                  <b>{m.wins} wins</b>
+                  <small>{m.gamesPlayed} {m.gamesPlayed === 1 ? 'game' : 'games'}</small>
+                </div>
+              );
+            })}
+          </div>
+          {me.classStats.length > 0 && (
+            <div className="profile-modes">
+              {me.classStats.map(cs => (
+                <div key={cs.classId} className="stat-card stat-card--mode">
+                  <span>{CLASSES[cs.classId].name}</span>
+                  <b>{cs.wins} W / {cs.gamesPlayed - cs.wins} L</b>
+                  <small>{rate(cs)}% win rate</small>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </section>
   );

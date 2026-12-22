@@ -561,7 +561,7 @@ describe('stats and leaderboards', () => {
 describe('player survey', () => {
   const recordGames = (h: Harness, userId: string, count: number) => {
     for (let i = 0; i < count; i++) {
-      recordMatch(h.app.db, [{ userId, mode: 'duels', won: false, damageDealt: 0, damageBlocked: 0 }]);
+      recordMatch(h.app.db, [{ userId, mode: 'duels', ruleset: 'classic', classId: null, won: false, damageDealt: 0, damageBlocked: 0 }]);
     }
   };
 
@@ -707,8 +707,8 @@ describe('account data rights', () => {
     const h = await startServer();
     const account = await signUp(h, 'gdpr@example.com', 'GDPR User');
 
-    recordMatch(h.app.db, [{ userId: account.user.id, mode: 'duels', won: true, damageDealt: 12, damageBlocked: 4 }]);
-    recordMatch(h.app.db, [{ userId: account.user.id, mode: 'duels', won: false, damageDealt: 0, damageBlocked: 0 }]);
+    recordMatch(h.app.db, [{ userId: account.user.id, mode: 'duels', ruleset: 'classic', classId: null, won: true, damageDealt: 12, damageBlocked: 4 }]);
+    recordMatch(h.app.db, [{ userId: account.user.id, mode: 'duels', ruleset: 'classic', classId: null, won: false, damageDealt: 0, damageBlocked: 0 }]);
     await fetch(`${h.httpUrl}/api/survey/response`, {
       method: 'POST',
       headers: { cookie: account.cookie, 'content-type': 'application/json', origin: h.httpUrl },
@@ -1238,10 +1238,10 @@ describe('admin panel', () => {
     expect(forbidden.status).toBe(403);
 
     // Give both users stats and survey answers.
-    recordMatch(h.app.db, [{ userId: first.user.id, mode: 'duels', won: true, damageDealt: 10, damageBlocked: 2 }]);
-    recordMatch(h.app.db, [{ userId: first.user.id, mode: 'duels', won: false, damageDealt: 4, damageBlocked: 1 }]);
-    recordMatch(h.app.db, [{ userId: second.user.id, mode: 'duels', won: false, damageDealt: 3, damageBlocked: 0 }]);
-    recordMatch(h.app.db, [{ userId: second.user.id, mode: 'duels', won: true, damageDealt: 8, damageBlocked: 2 }]);
+    recordMatch(h.app.db, [{ userId: first.user.id, mode: 'duels', ruleset: 'classic', classId: null, won: true, damageDealt: 10, damageBlocked: 2 }]);
+    recordMatch(h.app.db, [{ userId: first.user.id, mode: 'duels', ruleset: 'classic', classId: null, won: false, damageDealt: 4, damageBlocked: 1 }]);
+    recordMatch(h.app.db, [{ userId: second.user.id, mode: 'duels', ruleset: 'classic', classId: null, won: false, damageDealt: 3, damageBlocked: 0 }]);
+    recordMatch(h.app.db, [{ userId: second.user.id, mode: 'duels', ruleset: 'classic', classId: null, won: true, damageDealt: 8, damageBlocked: 2 }]);
     await fetch(`${h.httpUrl}/api/survey/response`, {
       method: 'POST',
       headers: { cookie: first.cookie, 'content-type': 'application/json', origin: h.httpUrl },

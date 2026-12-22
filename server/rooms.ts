@@ -35,7 +35,7 @@ export interface RoomManagerOptions {
   /** Resolve a user's avatar URL for match snapshots. */
   avatarUrl?: (userId: string) => string | null;
   /** Resolve a user's wins total and wins-leaderboard placement for match snapshots. */
-  playerRank?: (userId: string, mode: GameMode) => { rank: number; wins: number } | null;
+  playerRank?: (userId: string, mode: GameMode, ruleset: RulesetId) => { rank: number; wins: number } | null;
   /** Delay before the bot acts (default 500ms). */
   botDelayMs?: number;
   /** Ruleset new rooms start under (default classic). Read live so an admin toggle applies without a restart. */
@@ -269,7 +269,7 @@ export class RoomManager {
   private readonly recordAnalytics: ((record: AnalyticsMatchRecord) => void) | undefined;
   private readonly recordDraftPick: ((pick: StoredDraftPick) => void) | undefined;
   private readonly avatarUrl: ((userId: string) => string | null) | undefined;
-  private readonly playerRank: ((userId: string, mode: GameMode) => { rank: number; wins: number } | null) | undefined;
+  private readonly playerRank: ((userId: string, mode: GameMode, ruleset: RulesetId) => { rank: number; wins: number } | null) | undefined;
   private readonly botDelayMs: number;
   private readonly activeRuleset: () => RulesetId;
 
@@ -1489,6 +1489,8 @@ export class RoomManager {
       records.push({
         userId: seat.userId,
         mode,
+        ruleset: room.ruleset,
+        classId: room.state?.players[i].classId ?? seat.classId,
         won: winSeat === i,
         damageDealt: room.stats[i].damageDealt,
         damageBlocked: room.stats[i].damageBlocked,
@@ -1565,7 +1567,7 @@ export class RoomManager {
     const state = room.state;
     if (!seat || !seat.conn || !state) return;
     const rankInfo = [room.seats[0]?.userId, room.seats[1]?.userId].map(userId =>
-      userId ? this.playerRank?.(userId, room.mode) ?? null : null,
+      userId ? this.playerRank?.(userId, room.mode, room.ruleset) ?? null : null,
     );
     const snapshot = toSnapshot(state, seatIndex, {
       seq: room.seq,

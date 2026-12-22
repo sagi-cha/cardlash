@@ -130,6 +130,7 @@ export function deleteAccount(db: DatabaseSync, userId: string): boolean {
     db.prepare('DELETE FROM account WHERE userId = ?').run(userId);
     db.prepare('DELETE FROM verification WHERE identifier = ? OR identifier LIKE ?').run(user.email, `%${user.email}%`);
     db.prepare('DELETE FROM user_mode_stats WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_class_stats WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_avatar WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_survey WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM card_idea_votes WHERE voter_key = ?').run(`user:${userId}`);
