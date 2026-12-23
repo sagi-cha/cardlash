@@ -99,7 +99,7 @@ export function CardView({
       {back ? (
         <div className="card__flipper">
           <div className="card__face card__face--front">{face}</div>
-          <div className="card__face card__face--back">
+          <div className="card__face card__face--back" aria-hidden="true">
             <div className="card__back">
               <CardBackContent cardId={cardId} />
             </div>
