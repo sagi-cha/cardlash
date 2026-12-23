@@ -10,6 +10,8 @@ export interface ClassDef {
   readonly hpMod: number;
   /** One-line passive shown on the class picker and in the match HUD. */
   readonly passive: string;
+  /** The numbers the passive leaves implicit, shown under it in the picker and match popover. */
+  readonly numbers: string;
   /** Block on the ward this class starts every match with (0 = none). */
   readonly openingWard?: number;
   /** Extra Block on every ward this class creates. */
@@ -33,7 +35,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     title: 'The Unbroken',
     blurb: 'Stands behind the wall until the wall starts hitting back.',
     hpMod: 6,
-    passive: 'Start with a 5 Block ward. Wards you leave gain +1 Block.',
+    passive: 'Start each match with a 5 Block ward. Every ward you create has 1 more Block.',
+    numbers: '+6 max HP · opens with a 5 Block ward · +1 Block on every ward you create',
     openingWard: 4,
     wardBonus: 1,
   },
@@ -43,7 +46,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     title: 'The Quiet Edge',
     blurb: 'Trades a margin of health for openings nobody else sees.',
     hpMod: -6,
-    passive: 'Your attacks have a 30% chance to cause 1 Bleed.',
+    passive: 'Your Attacks have a 30% chance to apply 1 Bleed.',
+    numbers: '−6 max HP · 30% chance of 1 Bleed when an Attack lands',
     attackBleedChance: 30,
   },
   berserker: {
@@ -52,7 +56,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     title: 'The Red Line',
     blurb: 'Pays in blood when the energy runs dry.',
     hpMod: 5,
-    passive: 'Once per turn you may overspend 1 Energy for 2 HP.',
+    passive: 'Once per turn you may pay 2 HP to play a card that costs 1 Energy more than you have.',
+    numbers: '+5 max HP · one 1-Energy overspend for 2 HP each turn',
     canOverspend: true,
   },
   arcanist: {
@@ -62,6 +67,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     blurb: 'Reads the shape of a power before it lands.',
     hpMod: 0,
     passive: 'Your first Power each turn costs 1 less.',
+    numbers: 'no HP change · first Power each turn costs 1 less',
     firstPowerDiscount: 1,
   },
   oracle: {
@@ -70,7 +76,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     title: 'The Long Look',
     blurb: 'Nothing she leaves behind expires on time.',
     hpMod: -2,
-    passive: 'Asides you create last one extra round.',
+    passive: 'Asides and marks you create last 1 round longer.',
+    numbers: '−2 max HP · +1 round on every aside and mark you create',
     asideRoundBonus: 1,
   },
   duelist: {
@@ -79,7 +86,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     title: 'The Even Hand',
     blurb: 'Always has one more answer than the opponent has questions.',
     hpMod: -5,
-    passive: 'Your hand tops up to 7 cards.',
+    passive: 'Your hand tops up to 7 cards every turn, and you open with 7.',
+    numbers: '−5 max HP · hand size 7, opening hand 7',
     handBonus: 1,
   },
 };

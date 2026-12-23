@@ -3,10 +3,13 @@ import type { ReactNode } from 'react';
 
 import { CARDS, CARD_IDS } from '../shared/cards';
 import { CLASS_CARDS, CLASSES, CLASS_IDS } from '../shared/classes';
+import { REACTIONS } from '../shared/procs';
+import type { CardTag, ReactionMark } from '../shared/procs';
 import type { CardId, CardType, ClassId } from '../shared/types';
 
 import { CardView } from './cards';
 import { CLASS_ICON_SVG } from './classIcons';
+import { RulesBlock } from './rules';
 
 const TYPE_ORDER: CardType[] = ['attack', 'skill', 'power', 'aside', 'instant'];
 
@@ -19,6 +22,29 @@ const TYPE_LABELS: Record<CardType, string> = {
 };
 
 const CLASSES_KEY = 'classes';
+const SYNERGY_KEY = 'synergies';
+
+const TAG_LABELS: Record<CardTag, string> = {
+  steel: 'Steel',
+  fire: 'Fire',
+  poison: 'Poison',
+  bleed: 'Bleed',
+  frost: 'Frost',
+  arcane: 'Arcane',
+  ward: 'Ward',
+  heal: 'Heal',
+  draw: 'Draw',
+  energy: 'Energy',
+};
+
+const titleCase = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+/** What has to be sitting on the enemy for a reaction to fire. */
+function markRequirement(mark: ReactionMark): string {
+  if (mark.kind === 'ward') return 'a ward of theirs';
+  if (mark.kind === 'status') return `${titleCase(mark.status)} on their seat`;
+  return `a ${TAG_LABELS[mark.tag]} mark on their seat`;
+}
 const typeKey = (type: CardType) => `type-${type}`;
 const classKey = (classId: ClassId) => `class-${classId}`;
 const sectionDomId = (key: string) => `cards-lib-${key}`;
@@ -139,7 +165,7 @@ export function Library() {
       scroller = scroller.parentElement;
     }
     const target: EventTarget = scroller ?? window;
-    const keys = [...TYPE_ORDER.map(typeKey), CLASSES_KEY, ...CLASS_IDS.map(classKey)];
+    const keys = [...TYPE_ORDER.map(typeKey), CLASSES_KEY, ...CLASS_IDS.map(classKey), SYNERGY_KEY];
     const update = () => {
       let current: string | null = null;
       for (const key of keys) {
@@ -155,18 +181,13 @@ export function Library() {
     return () => target.removeEventListener('scroll', update);
   }, [collapsed]);
 
-  const cardItem = (id: CardId) => {
-    const def = CARDS[id];
-    return (
-      <div key={id} className="cards-lib__item">
-        <CardView cardId={id} label={`${def.name} (${def.cost} energy): ${def.text}`} />
-        <div className="cards-lib__meta">
-          <span className="cards-lib__cost">{def.cost} energy</span>
-          <span>{def.text}</span>
-        </div>
-      </div>
-    );
-  };
+  // The face already prints the name, cost, type and rules text, so a card is the
+  // whole entry here; its back is one hover (or one tap on the corner button) away.
+  const cardItem = (id: CardId) => (
+    <div key={id} className="cards-lib__item">
+      <CardView cardId={id} label={`${CARDS[id].name} (${CARDS[id].cost} energy): ${CARDS[id].text}`} />
+    </div>
+  );
 
   return (
     <div className="cards-lib" ref={rootRef}>
@@ -203,6 +224,14 @@ export function Library() {
               ))}
             </ul>
           </li>
+          <li>
+            <NavLink
+              label="Synergies"
+              count={REACTIONS.length}
+              active={activeKey === SYNERGY_KEY}
+              onClick={() => jumpTo(SYNERGY_KEY)}
+            />
+          </li>
         </ul>
       </aside>
 
@@ -213,20 +242,7 @@ export function Library() {
             Cards are grouped by type, then by class. Every mode draws from the 150-card global pool plus
             the 48 class cards.
           </p>
-          <div className="cards-lib__rules">
-            <span><b>Energy</b> refills to 4 each turn; bonus energy stacks above the cap.</span>
-            <span><b>Wards</b> soak damage and stay on the table until destroyed; the oldest ward is the one left first.</span>
-            <span><b>Queue</b> cards on the mat, then End Turn to resolve them left to right.</span>
-            <span><b>Instants</b> resolve immediately when played.</span>
-            <span><b>Round 1</b> is simultaneous: both players lock in, then cards resolve alternating from seat 0.</span>
-            <span><b>Asides</b> sit beside a player and tick at the start of their turn for the listed rounds.</span>
-            <span><b>Powers</b> stay in play and trigger whenever their text says so.</span>
-            <span><b>Marks</b> are tags left on a seat. Playing a card with a matching tag consumes the mark and fires a combo.</span>
-            <span><b>Combos</b> are named after their pair, e.g. <b>Fire + Poison</b>; hover the chip on the table for the effect.</span>
-            <span><b>Poison</b> deals its damage at the victim’s turn start, ignoring wards.</span>
-            <span><b>Strength</b> adds +1 damage per attack hit per stack; <b>Vulnerable</b> takes 50% more, <b>Weak</b> deals 50% less. Each fades by 1 per round.</span>
-            <span><b>Bleed</b>: lose HP equal to stacks at your turn end, then lose 1 stack.</span>
-          </div>
+          <RulesBlock />
         </section>
 
         {typeSections.map(({ type, ids }) => {
@@ -279,12 +295,45 @@ export function Library() {
                   {open && (
                     <>
                       <p className="cards-lib__class-passive">{CLASSES[classId].passive}</p>
+                      <p className="cards-lib__class-numbers">{CLASSES[classId].numbers}</p>
                       <div className="cards-lib__grid">{ids.map(cardItem)}</div>
                     </>
                   )}
                 </div>
               );
             })}
+        </section>
+
+        <section
+          id={sectionDomId(SYNERGY_KEY)}
+          className="cards-lib__section"
+          aria-label="Synergies"
+        >
+          <CollapseHeading
+            label="Synergies"
+            count={REACTIONS.length}
+            open={!collapsed.has(SYNERGY_KEY)}
+            onToggle={() => toggle(SYNERGY_KEY)}
+          />
+          {!collapsed.has(SYNERGY_KEY) && (
+            <>
+              <p className="cards-lib__synergy-lead">
+                A synergy needs two halves: a card carrying its tag, and a mark already sitting on the seat it
+                hits. Playing the card consumes the mark, so each one fires once per mark.
+              </p>
+              <div className="cards-lib__synergies">
+                {REACTIONS.map(reaction => (
+                  <article key={reaction.id} className="synergy">
+                    <h3 className="synergy__name">{reaction.name}</h3>
+                    <p className="synergy__needs">
+                      Your <b>{TAG_LABELS[reaction.trigger]}</b> card + {markRequirement(reaction.mark)}
+                    </p>
+                    <p className="synergy__text">{reaction.text}</p>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
         </section>
       </div>
     </div>

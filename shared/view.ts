@@ -52,6 +52,7 @@ function toPlayerView(
     bulwark: p.bulwark,
     ironSkin: p.ironSkin,
     dealtDamageLastTurn: p.dealtDamageLastTurn,
+    turnPlays: [...p.turnPlays],
     poison: {
       amount: p.asides.filter(a => a.kind === 'poisonTarget').reduce((sum, a) => sum + a.amount, 0),
       rounds: p.asides.filter(a => a.kind === 'poisonTarget').reduce((max, a) => Math.max(max, a.roundsLeft), 0),

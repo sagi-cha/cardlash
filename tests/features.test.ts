@@ -1818,6 +1818,13 @@ describe('game modes: queues and timers', () => {
 });
 
 describe('anonymous gameplay analytics', () => {
+  /** First affordable card that goes to the queue (instants resolve on placement). */
+  function placable(me: { hand: Array<{ uid: string; cardId: string }>; energy: number }): string {
+    const card = me.hand.find(c => CARDS[c.cardId as keyof typeof CARDS].type !== 'instant' && CARDS[c.cardId as keyof typeof CARDS].cost <= me.energy);
+    if (!card) throw new Error('no placable card in hand');
+    return card.uid;
+  }
+
   it('records a bot match (human side only) and serves it to admins', async () => {
     const h = await startServer(411, 0);
     const admin = await signUp(h, 'analytics-admin@example.com', 'Analytics Admin');
@@ -1826,11 +1833,11 @@ describe('anonymous gameplay analytics', () => {
     await client.waitFor(isSession);
     const initial = await client.waitFor(isUpdate);
     await client.waitFor(isUpdateWhere(s => s.ready[1]));
-    client.send({ type: 'placeCard', cardUid: initial.snapshot.players[0].hand[0]!.uid });
+    client.send({ type: 'placeCard', cardUid: placable(initial.snapshot.players[0]) });
     await client.waitFor(isUpdateWhere(s => s.players[0].queuedCount > 0));
     client.send({ type: 'endTurn' });
     const round2 = await client.waitFor(isUpdateWhere(s => !s.planning));
-    client.send({ type: 'placeCard', cardUid: round2.snapshot.players[0].hand[0]!.uid });
+    client.send({ type: 'placeCard', cardUid: placable(round2.snapshot.players[0]) });
     await client.waitFor(isUpdateWhere(s => s.players[0].queuedCount > 0));
     client.send({ type: 'endTurn' });
     await client.waitFor(isUpdateWhere(s => s.turn === 3 && s.active === 0));

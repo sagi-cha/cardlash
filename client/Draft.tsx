@@ -60,7 +60,8 @@ export function Draft({ draft, busy, status, bugButton, onPick, onLeave }: Draft
         </div>
         <div className="draft-head__actions">
           <span className="draft-progress">
-            {roundCards} / {draft.deckSize} cards drafted
+            {roundCards} / {draft.deckSize} cards drafted ·{' '}
+            {draft.classRound ? `${draft.picksPerRound} class cards this round` : `${draft.picksPerRound} per round, ${draft.totalRounds} rounds`}
           </span>
           {confirmLeave ? (
             <>

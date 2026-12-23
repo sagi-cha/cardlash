@@ -73,6 +73,8 @@ export const MAX_LISTENER_TRIGGERS_PER_TURN = 4;
 /** A "whenever X happens, do Y" rider attached to a card. */
 export interface ListenerDef {
   readonly on: ProcEventKind;
+  /** Only react to a card of this type (checked before the trigger is spent). */
+  readonly onlyType?: CardType;
   /** Percent chance to fire (0-100); omit for always. */
   readonly chance?: number;
   /** One-line rules text shown on the card. */

@@ -5,70 +5,6 @@ import { CLASSIC_ART } from './classicArt';
 
 /** Card presentation constants: rules-text HTML, pills, cracks and type palettes (no image assets). */
 
-const CARD_DESC_HTML: Partial<Record<CardId, string>> = {
-  strike: 'Deal <b>6</b> damage.',
-  sunder: 'Deal <b>7</b> damage.<br>Apply <b>1 Vulnerable</b>.',
-  defend: 'Leave a <b>5 Block</b> ward.',
-  sharpen: 'Gain <b>2 Strength</b>.',
-  venom: 'Poison <b>2 rounds</b>:<br><b>2</b> damage at enemy turn start.',
-  regrowth: 'Heal <b>2 HP</b> at your turn start<br>for <b>3 rounds</b>.',
-  cleave: 'Deal <b>2</b> damage.<br>Shatter the enemy’s <b>oldest ward</b>.',
-  executioner: 'Deal <b>11</b> damage.<br><b>+7</b> if enemy is Vulnerable.',
-  flurry: 'Deal <b>2</b> damage <b>2 times</b>.',
-  lunge: 'Deal <b>7</b> damage.<br>Apply <b>2 Vulnerable</b> to yourself.',
-  bloodletting: 'Lose <b>3 HP</b>.<br>Gain <b>2 Energy</b>. Draw a card.',
-  venomstrike: 'Deal <b>4</b> damage.<br>Poison <b>2 rounds</b>: <b>2</b> damage<br>at enemy turn start.',
-  doomstrike: 'Deal <b>3</b> damage.<br>Poison <b>2 rounds</b>: <b>2</b> damage<br>at enemy turn start.',
-  sabotage: 'Deal <b>2</b> damage.<br>Apply <b>1 Weak</b> and <b>1 Vulnerable</b>.',
-  ruin: 'Deal <b>4</b> damage.<br>Shatter <b>all</b> enemy wards.',
-  bulwark: 'Leave a <b>3 Block</b> ward.',
-  barricade: 'Leave a <b>9 Block</b> ward.',
-  tonic: 'Heal <b>5 HP</b>.<br>Remove your Vulnerable.',
-  hearthfire: 'Heal <b>3 HP</b>.<br>Leave a <b>4 Block</b> ward.',
-  pilfer: 'Steal the enemy’s <b>oldest ward</b><br>as your own.',
-  mirrorward: 'Duplicate your <b>newest ward</b>.',
-  rally: 'Gain <b>1 Strength</b>.<br>Leave a <b>3 Block</b> ward.',
-  sap: 'Apply <b>1 Weak</b>.<br>Draw a card.',
-  whetstone: 'Gain <b>1 Strength</b>.<br>Draw a card.',
-  embercurse: 'Bargain <b>3 rounds</b>:<br>lose <b>2 HP</b> and gain <b>1 Energy</b><br>at your turn start.',
-  thornbond: '<b>3 rounds</b>: when one of your wards<br>absorbs damage, the attacker<br>loses <b>1 HP</b>.',
-  warbanner: 'Gain <b>1 Strength</b> at your turn start<br>for <b>2 rounds</b>.',
-  echo: 'Repeat your <b>last aside</b> effect<br>as a fresh aside.',
-  ricochet: 'Deal <b>2</b> damage.<br><b>+2</b> per ward you have (max <b>+6</b>).',
-  hamstring: 'Deal <b>4</b> damage.<br>Apply <b>1 Weak</b>.',
-  opportunist: 'Deal <b>4</b> damage.<br><b>+4</b> if enemy is Weak.',
-  finisher: 'Deal <b>7</b> damage.<br><b>+5</b> if enemy has <b>10 HP</b> or less.',
-  shieldbash: 'Deal damage equal to your<br>oldest ward’s <b>Block</b> (max <b>6</b>).<br>The ward stays.',
-  barrage: 'Deal <b>2</b> damage <b>3 times</b>.',
-  lifedrinker: 'Deal <b>3</b> damage.<br>Heal half the <b>HP</b> damage dealt.',
-  gambit: 'Deal <b>10</b> damage.<br>Lose <b>4 HP</b>.',
-  plaguedart: 'Deal <b>3</b> damage.<br>Poison <b>2 rounds</b>: <b>2</b> damage<br>at enemy turn start.',
-  wreckingball: 'Deal <b>4</b> damage.<br>Deals <b>double</b> damage to wards.',
-  riposte: 'Deal <b>3</b> damage.<br><b>+2</b> if the enemy hit you<br>last turn.',
-  hemorrhage: 'Deal <b>2</b> damage.<br>Poison <b>3 rounds</b>: <b>2</b> damage<br>at enemy turn start.',
-  phalanx: 'Leave two <b>4 Block</b> wards.',
-  fortifyline: 'Leave a <b>3 Block</b> ward.<br><b>+2 Block</b> per ward you have<br>(max <b>9 Block</b>).',
-  reinforce: 'Reinforce your <b>oldest ward</b><br>by <b>4</b>.',
-  cleanse: 'Remove your Weak and Vulnerable.<br>Leave a <b>3 Block</b> ward.',
-  siphonward: 'Shatter the enemy’s <b>newest ward</b>.<br>Heal <b>3 HP</b>.',
-  spikedward: 'Leave a <b>4 Block</b> ward.<br>When it shatters, deal <b>4</b><br>damage to the attacker.',
-  capacitor: 'Gain <b>3 Energy</b><br>next turn.',
-  bloodpact: 'At your turn start:<br>lose <b>2 HP</b> and gain <b>1 Strength</b>.',
-  bulwarkdoctrine: 'Every ward you leave<br>has <b>+1 Block</b>.',
-  glasscannon: 'Gain <b>2 Strength</b>.<br>Apply <b>2 Vulnerable</b> to yourself.',
-  ironskin: 'At your turn start,<br>leave a <b>2 Block</b> ward.',
-  wellspring: 'Gain <b>1 Energy</b> at your turn start<br>for <b>2 rounds</b>.',
-  lingeringfog: 'Apply <b>1 Weak</b> to the enemy<br>at their turn start for <b>3 rounds</b>.',
-  huntersmark: 'At your turn start, apply<br><b>1 Vulnerable</b> to the enemy<br>for <b>2 rounds</b>.',
-  rampartrite: 'Leave a <b>3 Block</b> ward at your<br>turn start for <b>2 rounds</b>.',
-  sharedpyre: 'At your turn start for <b>3 rounds</b>,<br>deal <b>2</b> damage to the enemy<br>and yourself.',
-  timebomb: 'After <b>3 rounds</b>, deal <b>15</b><br>damage to the enemy.',
-  adrenaline: 'Lose <b>2 HP</b>.<br>Draw <b>2 cards</b>.',
-  flashward: 'Leave a <b>2 Block</b> ward.<br>Draw a card.',
-  taunt: 'Apply <b>1 Vulnerable</b>.<br>Draw a card.',
-  focus: 'Your next Attack this turn<br>deals <b>+2</b> damage.<br>Draw a card.',
-};
-
 export type PillIcon =
   | 'sword'
   | 'shield'
@@ -95,7 +31,7 @@ export type PillIcon =
   | 'cleanse'
   | 'focus';
 
-const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number }>> = {
+const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number | null; label?: string }>> = {
   strike: { icon: 'sword', value: 6 },
   sunder: { icon: 'sword', value: 7 },
   defend: { icon: 'shield', value: 5 },
@@ -106,44 +42,44 @@ const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number }>> = {
   executioner: { icon: 'skull', value: 11 },
   flurry: { icon: 'multiHit', value: 2 },
   lunge: { icon: 'sword', value: 7 },
-  bloodletting: { icon: 'drop', value: 3 },
-  venomstrike: { icon: 'drop', value: 4 },
-  doomstrike: { icon: 'skull', value: 3 },
-  sabotage: { icon: 'vuln', value: 2 },
+  bloodletting: { icon: 'energy', value: 2 },
+  venomstrike: { icon: 'sword', value: 4 },
+  doomstrike: { icon: 'sword', value: 5 },
+  sabotage: { icon: 'sword', value: 2 },
   ruin: { icon: 'wardShatter', value: 4 },
   bulwark: { icon: 'shield', value: 3 },
   barricade: { icon: 'shield', value: 9 },
   tonic: { icon: 'heart', value: 5 },
-  hearthfire: { icon: 'flame', value: 3 },
-  pilfer: { icon: 'wardSteal', value: 0 },
-  mirrorward: { icon: 'wardCopy', value: 0 },
+  hearthfire: { icon: 'heart', value: 3 },
+  pilfer: { icon: 'wardSteal', value: null },
+  mirrorward: { icon: 'wardCopy', value: null },
   rally: { icon: 'banner', value: 1 },
   sap: { icon: 'weak', value: 1 },
   whetstone: { icon: 'strength', value: 1 },
-  embercurse: { icon: 'flame', value: 2 },
+  embercurse: { icon: 'energy', value: 1 },
   thornbond: { icon: 'thorn', value: 1 },
   warbanner: { icon: 'banner', value: 1 },
-  echo: { icon: 'echo', value: 0 },
-  ricochet: { icon: 'multiHit', value: 2 },
-  hamstring: { icon: 'weak', value: 4 },
+  echo: { icon: 'echo', value: null },
+  ricochet: { icon: 'sword', value: 2 },
+  hamstring: { icon: 'sword', value: 4 },
   opportunist: { icon: 'sword', value: 4 },
   finisher: { icon: 'skull', value: 7 },
   shieldbash: { icon: 'shield', value: 6 },
-  barrage: { icon: 'multiHit', value: 2 },
-  lifedrinker: { icon: 'drain', value: 3 },
+  barrage: { icon: 'multiHit', value: 3 },
+  lifedrinker: { icon: 'drain', value: 3, label: 'damage dealt' },
   gambit: { icon: 'sword', value: 10 },
-  plaguedart: { icon: 'drop', value: 3 },
+  plaguedart: { icon: 'sword', value: 3 },
   wreckingball: { icon: 'wardShatter', value: 4 },
   riposte: { icon: 'sword', value: 3 },
-  hemorrhage: { icon: 'drop', value: 2 },
-  phalanx: { icon: 'shield', value: 4 },
+  hemorrhage: { icon: 'sword', value: 2 },
+  phalanx: { icon: 'shield', value: 8 },
   fortifyline: { icon: 'shield', value: 3 },
   reinforce: { icon: 'shield', value: 4 },
-  cleanse: { icon: 'cleanse', value: 3 },
+  cleanse: { icon: 'cleanse', value: null },
   siphonward: { icon: 'drain', value: 3 },
   spikedward: { icon: 'thorn', value: 4 },
-  capacitor: { icon: 'energy', value: 3 },
-  bloodpact: { icon: 'drop', value: 2 },
+  capacitor: { icon: 'energy', value: 2 },
+  bloodpact: { icon: 'heart', value: 2, label: 'HP lost per turn' },
   bulwarkdoctrine: { icon: 'shield', value: 1 },
   glasscannon: { icon: 'strength', value: 2 },
   ironskin: { icon: 'shield', value: 2 },
@@ -153,7 +89,7 @@ const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number }>> = {
   rampartrite: { icon: 'shield', value: 3 },
   sharedpyre: { icon: 'flame', value: 2 },
   timebomb: { icon: 'bomb', value: 15 },
-  adrenaline: { icon: 'bolt', value: 2 },
+  adrenaline: { icon: 'cards', value: 2 },
   flashward: { icon: 'shield', value: 2 },
   taunt: { icon: 'vuln', value: 1 },
   focus: { icon: 'focus', value: 2 },
@@ -247,15 +183,28 @@ export function cardArtFor(cardId: CardId): string {
 }
 
 /** Cards without hand-written HTML rules text fall back to their plain text, numbers bolded. */
+/** Rules text with numbers bolded; `\n` in the card text is a line break on the face. */
 export function cardDescHtmlFor(cardId: CardId): string {
-  const bespoke = CARD_DESC_HTML[cardId];
-  if (bespoke) return bespoke;
-  return escapeHtml(CARDS[cardId].text).replace(/(\d+)/g, '<b>$1</b>');
+  return escapeHtml(CARDS[cardId].text)
+    .split('\n')
+    .map(line => line.replace(/(\d+)/g, '<b>$1</b>'))
+    .join('<br>');
 }
 
 /** Pill icon and effect value; value is null when the card has no recorded number (the pill is hidden). */
-export function pillInfoFor(cardId: CardId): { icon: PillIcon; value: number | null } {
-  return PILL_INFO[cardId] ?? { ...DEFAULT_PILL[CARDS[cardId].type], value: null };
+/** What the pill's number measures, shown as its tooltip. */
+const PILL_LABEL: Record<PillIcon, string> = {
+  sword: 'damage', shield: 'Block', strength: 'Strength', flame: 'damage', drop: 'damage per round',
+  leaf: 'HP healed per round', heart: 'HP healed', skull: 'damage', bolt: 'Energy', weak: 'Weak stacks',
+  vuln: 'Vulnerable stacks', cards: 'cards drawn', thorn: 'damage dealt back', banner: 'Strength',
+  echo: 'copied effect', wardSteal: 'ward stolen', wardCopy: 'ward copied', wardShatter: 'damage',
+  multiHit: 'hits', drain: 'HP healed', bomb: 'damage after 3 rounds', energy: 'Energy', cleanse: 'effects removed',
+  focus: 'bonus damage',
+};
+
+export function pillInfoFor(cardId: CardId): { icon: PillIcon; value: number | null; label: string } {
+  const info = PILL_INFO[cardId] ?? { ...DEFAULT_PILL[CARDS[cardId].type], value: null };
+  return { ...info, label: info.label ?? PILL_LABEL[info.icon] };
 }
 
 function escapeHtml(text: string): string {

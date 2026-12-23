@@ -31,7 +31,9 @@ export function formatLog(entries: readonly LogEntry[], names: readonly [string,
           foe: entry.actor !== me,
           node: (
             <>
-              <b>{nameOf(names, entry.actor)}:</b> {card.name} — {entry.damage} damage
+              <b>{nameOf(names, entry.actor)}:</b> {card.name} — {entry.damage} damage to{' '}
+              {nameOf(names, entry.actor === 0 ? 1 : 0)}
+              {entry.absorbed ? ` · ${entry.absorbed} caught by wards` : ''}
               {entry.vuln != null ? ` + ${entry.vuln} Vulnerable` : ''}{entry.weak != null ? ` + ${entry.weak} Weak` : ''}
             </>
           ),
@@ -80,8 +82,10 @@ export function formatLog(entries: readonly LogEntry[], names: readonly [string,
           foe: entry.actor !== me,
           node: (
             <>
-              <b>{nameOf(names, entry.actor)}:</b> {card.name} — {entry.amount} to {targetName} for{' '}
-              {entry.rounds} rounds
+              <b>{nameOf(names, entry.actor)}:</b> {card.name} —{' '}
+              {entry.amount > 0
+                ? `${entry.amount} to ${targetName} for ${entry.rounds} rounds`
+                : `leaves a ${card.name} on ${targetName} for ${entry.rounds} rounds`}
             </>
           ),
         };

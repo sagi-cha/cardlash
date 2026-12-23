@@ -1196,6 +1196,7 @@ function SeatPanel({
                     pillValue={ward.hp}
                     cracks={ward.hp >= ward.maxHp ? 0 : 0.45 + 0.55 * (1 - ward.hp / ward.maxHp)}
                     label={`${CARDS[ward.cardId].name} ward, ${ward.hp} block`}
+                    back={false}
                   />
                   {badges
                     .filter(badge => badge.anchor === 'ward' && badge.refKey === ward.key)
@@ -1224,7 +1225,13 @@ function SeatPanel({
             <div className="replay-card-row" style={{ '--card-w': '58px' } as CSSProperties}>
               {view.asides.map(aside => (
                 <div className="replay-slot" key={`${aside.key}-${aside.rounds}`}>
-                  <CardView cardId={aside.cardId} className="aside-card" pillValue={aside.amount} label={`${CARDS[aside.cardId].name} aside, ${aside.rounds} rounds left`} />
+                  <CardView
+                    cardId={aside.cardId}
+                    className="aside-card"
+                    pillValue={aside.amount}
+                    label={`${CARDS[aside.cardId].name} aside, ${aside.rounds} rounds left`}
+                    back={false}
+                  />
                   <span className="replay-aside__rounds" title="Rounds left">
                     {aside.rounds}
                   </span>

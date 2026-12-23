@@ -6,6 +6,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.15.0',
+    date: '2026-12-23',
+    changes: [
+      'Card readability pass: every card face now says what the card does in plain words — totals instead of deltas, named targets, explicit timing ("before the hit", "left in your hand", "last round"), "for N rounds: at your turn start" on every aside, and poison that admits it ignores wards.',
+      'Card text is now written once in shared/cards.ts; the second hand-formatted copy on the client is gone, so descriptions can no longer drift from the rules.',
+      'Card faces print their type (Attack, Skill, Power, Aside, Instant) and a pill badge with a tooltip, and titles wrap instead of truncating.',
+      'Thirty trigger-label card titles replaced with real names (Draw on Hit is Blood Price, Ward at Turn Start is Iron Skin, Thorns is Thorns, Ward on Ward is Ward Echo, and so on) to end the duplicate titles.',
+      'Fixed rules bugs the audit surfaced: "N rounds: at your turn start" asides fired one round short, Mana Tide and Fencer’s Poise did nothing (the turn-start energy and draw were overwritten by the refill and the hand top-up), Finisher counted Strength and Vulnerable twice, "next 2 Instants/Attacks/Powers" asides spent their triggers on unrelated cards, Ward Toss was a Skill while dealing damage, and "whenever the enemy damages you" ignored hits a ward absorbed.',
+      'Simplified cards that paid energy to give it straight back: Capacitor is 0 energy for 2 next turn, Sacrificial Shield 0 for 1, Overclock 0 with the energy line gone. Guardian Angel, Soul Harvest, Second Skin, Arcane Echo, Cleanse and Ragebound cost less, Ward Echo always fires, Shield Line and Iron Retort cost 1, Barrage and the two-cost attack tier hit harder, Gambit costs 2, Mana Burn has its own effect, and Cleanse, Mend, Smoulder and Smoke Step no longer sit strictly behind a neighbour.',
+      'New "How to play" panel with the rules legend, reachable from the lobby footer and a help button in the match HUD; the same legend sits on the Library page and now defines Block, Shatter, Reinforce, "lose HP" and the arena collapse.',
+      'Class pickers show each class’s real numbers (+6 HP, −6 HP, hand size 7 …) in the lobby, the match popover and the Library, and the mode chips render their descriptions instead of hiding them.',
+      'HUD and log clarity: Battle Focus and the arena collapse now have status chips, every status tooltip states the real decay and rounding, the combat log keeps 40 lines instead of 4, names its target, reports damage caught by wards, and the HP shield tag explains what the Block next to your health is.',
+      'Mulligan renamed to Redraw, and the draft header spells out how many picks each round takes.',
+      'Cards flip over in 3D: hover, focus or tap the corner button on a card in a match, the draft or the Library and the whole card turns to its back, which carries the long explanation and a chip for each rules word the card uses (Bleed, Vulnerable, Mark …), with the definition on hover or a tap, and the corner button pins the back open on a touch screen.',
+      'New Synergies section in the Library lists every combo by the pair that fires it, what has to be sitting on the enemy for it to go off, and what it does — so combos are documented once there instead of printed on every card face.',
+      'Card effects were brought in line with the new faces wherever the rewrite changed a number (Capacitor, Sacrificial Shield, Overclock, Barrage, Shared Pyre, Cleave, Doomstrike, Knife Toss, Twin Fang, Glacier Smash, Backstab, Vengeful Echo, Brace, Mend, Blood Toll, Guardian Angel, Smoke Step, Frost Snap, Frost Ward, Channel, Iron Retort, Reckless Charge, Crimson Surge, Overwhelm, Gather, Glass Cannon, Ward Echo), so no card advertises a number it does not deliver.',
+    ],
+  },
+  {
     version: '0.14.0',
     date: '2026-12-23',
     changes: [

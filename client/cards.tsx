@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { CARDS } from '../shared/cards';
 import type { CardId } from '../shared/types';
 import { CRACK_SVG, PILL_ICON_SVG, cardArtFor, cardDescHtmlFor, pillInfoFor } from './cardArt';
+import { CardBackContent } from './cardFlip';
 
 interface CardViewProps {
   cardId: CardId;
@@ -14,6 +16,8 @@ interface CardViewProps {
   wardUid?: string;
   style?: CSSProperties;
   label?: string;
+  /** Give the card a flippable back (off for wards, asides and tiny decorative copies). */
+  back?: boolean;
   onClick?: (event: MouseEvent<HTMLDivElement>) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
@@ -33,6 +37,7 @@ export function CardView({
   wardUid,
   style,
   label,
+  back = true,
   onClick,
   onKeyDown,
   onPointerDown,
@@ -44,8 +49,35 @@ export function CardView({
   const def = CARDS[cardId];
   const pill = pillInfoFor(cardId);
   const pillShown = pillValue ?? pill.value;
-  const classes = `card card--${def.type}${className ? ` ${className}` : ''}`;
+  /** Tapping the corner button pins the back — the only route to it on a touch screen. */
+  const [pinned, setPinned] = useState(false);
+  const classes = `card card--${def.type}${back ? ' card--flippable' : ''}${pinned ? ' is-flipped' : ''}${className ? ` ${className}` : ''}`;
   const interactive = onClick != null;
+  const face = (
+    <>
+      <div className="card__cost">{def.cost}</div>
+      <div className="card__type" title={`Card type: ${def.type}`}>{def.type}</div>
+      <div className="card__frame">
+        <div className="card__art" dangerouslySetInnerHTML={{ __html: cardArtFor(cardId) }} />
+        <div className="card__title">{def.name}</div>
+        <div className="card__desc">
+          <span dangerouslySetInnerHTML={{ __html: cardDescHtmlFor(cardId) }} />
+        </div>
+      </div>
+      {pillShown != null && (
+        <div className="card__pill" title={pillValue != null ? 'Block left' : `${pill.label} ${pillShown ?? ''}`.trim()}>
+          <span className="card__pill-icon" dangerouslySetInnerHTML={{ __html: PILL_ICON_SVG[pill.icon] }} />
+          <span className="card__pill-value">{pillShown}</span>
+        </div>
+      )}
+      <div
+        className="card__cracks"
+        style={cracks != null ? { opacity: cracks } : undefined}
+        dangerouslySetInnerHTML={{ __html: CRACK_SVG }}
+      />
+      <div className="card__flash" />
+    </>
+  );
   return (
     <div
       className={classes}
@@ -64,26 +96,38 @@ export function CardView({
       onFocus={onFocus}
       onBlur={onBlur}
     >
-      <div className="card__cost">{def.cost}</div>
-      <div className="card__frame">
-        <div className="card__art" dangerouslySetInnerHTML={{ __html: cardArtFor(cardId) }} />
-        <div className="card__title">{def.name}</div>
-        <div className="card__desc">
-          <span dangerouslySetInnerHTML={{ __html: cardDescHtmlFor(cardId) }} />
+      {back ? (
+        <div className="card__flipper">
+          <div className="card__face card__face--front">{face}</div>
+          <div className="card__face card__face--back" aria-hidden="true">
+            <div className="card__back">
+              <CardBackContent cardId={cardId} />
+            </div>
+          </div>
         </div>
-      </div>
-      {pillShown != null && (
-        <div className="card__pill">
-          <span className="card__pill-icon" dangerouslySetInnerHTML={{ __html: PILL_ICON_SVG[pill.icon] }} />
-          <span className="card__pill-value">{pillShown}</span>
-        </div>
+      ) : (
+        face
       )}
-      <div
-        className="card__cracks"
-        style={cracks != null ? { opacity: cracks } : undefined}
-        dangerouslySetInnerHTML={{ __html: CRACK_SVG }}
-      />
-      <div className="card__flash" />
+      {back && (
+        <button
+          type="button"
+          className="card__flipbtn"
+          aria-label={pinned ? `Show the face of ${def.name}` : `Show the details on ${def.name}`}
+          aria-pressed={pinned}
+          onClick={event => {
+            event.stopPropagation();
+            setPinned(value => !value);
+          }}
+          onPointerDown={event => event.stopPropagation()}
+          onPointerEnter={event => event.stopPropagation()}
+          onKeyDown={event => event.stopPropagation()}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M11.5 2.5 14 5l-2.5 2.5M14 5H5.5A2.5 2.5 0 0 0 3 7.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M4.5 13.5 2 11l2.5-2.5M2 11h8.5A2.5 2.5 0 0 0 13 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 }

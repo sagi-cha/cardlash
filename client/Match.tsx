@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FocusEvent as Rea
 import { CARDS, wardTotal } from '../shared/cards';
 import { REACTIONS } from '../shared/procs';
 import { canAffordByOverspend, CLASSES, classDiscount } from '../shared/classes';
-import { MODE_INFO } from '../shared/modes';
+import { ARENA_COLLAPSE_ROUND, MODE_INFO } from '../shared/modes';
 import { asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat, queuedAsideSourceCardId } from '../shared/view';
 import type { ClockStateMessage, MatchDeckSummary } from '../shared/competitive';
 import type { CardId, GameSnapshot, MatchEndReason, PlayerIndex, PlayerView } from '../shared/types';
@@ -25,6 +25,7 @@ import {
   rectInStage,
 } from './fx';
 import { formatLog, LogIcon } from './log';
+import { RulesPanel } from './rules';
 import type { ConnectionStatus } from './net';
 import { formatDuration } from './time';
 
@@ -186,9 +187,12 @@ function PlayerHudBlock({
   side,
   register,
   forecast = null,
+  turn,
 }: {
   view: PlayerView;
   side: 'self' | 'foe';
+  /** Duel round, for the arena-collapse chip. */
+  turn: number;
   register: {
     hud: RefCallback<HTMLDivElement>;
     hpTrack: RefCallback<HTMLDivElement>;
@@ -222,6 +226,13 @@ function PlayerHudBlock({
   const vuln = forecast?.vuln ?? view.vuln;
   const weak = forecast?.weak ?? view.weak;
   const shieldTotal = wardTotal(view.wards);
+  // Arena collapse: positive = damage taken this round, negative = rounds until it starts.
+  const collapse =
+    turn > ARENA_COLLAPSE_ROUND
+      ? 2 * (turn - ARENA_COLLAPSE_ROUND)
+      : turn > ARENA_COLLAPSE_ROUND - 3
+        ? -(ARENA_COLLAPSE_ROUND + 1 - turn)
+        : null;
   // The track represents hp + shield once shield would overflow maxHp, so both
   // segments stay visible (e.g. 30 HP + 10 shield on an 80 max-HP pool).
   const barMax = Math.max(view.maxHp, view.hp + shieldTotal);
@@ -277,29 +288,36 @@ function PlayerHudBlock({
                   <span className="class-popover__title">{CLASSES[view.classId].title}</span>
                 </span>
                 <span className="class-popover__passive">{CLASSES[view.classId].passive}</span>
+                <span className="class-popover__numbers">{CLASSES[view.classId].numbers}</span>
               </div>
             </div>
           )}
         </div>
         <div className="hud-stats">
           <div className="char-name">{view.name}</div>
-          {(weak > 0 || vuln > 0 || strength > 0 || view.nextAttackBonus > 0 || view.bloodPact > 0 || view.bulwark > 0 || view.ironSkin > 0 || view.bleed > 0 || view.listeners.length > 0 || asideListeners.length > 0) && (
+          {(weak > 0 || vuln > 0 || strength > 0 || view.nextAttackBonus > 0 || view.nextAttackVuln > 0 || view.bloodPact > 0 || view.bulwark > 0 || view.ironSkin > 0 || view.bleed > 0 || view.listeners.length > 0 || asideListeners.length > 0 || collapse !== null) && (
             <div className="char-status" aria-label="Status effects">
-              {weak > 0 && <span className="status-chip status-chip--weak" title="Weak: attacks deal 50% less damage (rounded down), then lose 1 stack per round">{weak} Weak</span>}
-              {vuln > 0 && <span className="status-chip status-chip--vuln" title="Vulnerable: attacks deal 50% more damage (rounded down), then lose 1 stack per round">{vuln} Vulnerable</span>}
-              {strength > 0 && <span className="status-chip status-chip--str" title="Strength: +1 damage per attack hit per stack, before Weak and Vulnerable">{strength} Strength</span>}
-              {view.nextAttackBonus > 0 && <span className="status-chip status-chip--str" title="Your next Attack this turn deals this much bonus damage">+{view.nextAttackBonus} Next Atk</span>}
-              {view.bleed > 0 && <span className="status-chip status-chip--vuln" title="Bleed: at your turn end, lose HP equal to stacks, then lose 1 stack">{view.bleed} Bleed</span>}
-              {view.bloodPact > 0 && <span className="status-chip status-chip--vuln" title="Blood Pact: lose 2 HP and gain 1 Strength at turn start">Blood Pact</span>}
-              {view.bulwark > 0 && <span className="status-chip status-chip--str" title="Bulwark Doctrine: wards you leave gain bonus Block">Bulwark +{view.bulwark}</span>}
-              {view.ironSkin > 0 && <span className="status-chip status-chip--str" title="Iron Skin: leave a ward at turn start">Iron Skin</span>}
+              {weak > 0 && <span className="status-chip status-chip--weak" title="Weak: damage you deal is halved (rounded down), added after Strength and before Vulnerable. Loses 1 stack per round, starting a full round after it was applied.">{weak} Weak</span>}
+              {vuln > 0 && <span className="status-chip status-chip--vuln" title="Vulnerable: damage you take is 50% higher (rounded down), combos and aside ticks included. Bleed, thorns and the arena collapse ignore it. Loses 1 stack per round, starting a full round after it was applied.">{vuln} Vulnerable</span>}
+              {strength > 0 && <span className="status-chip status-chip--str" title="Strength: +1 damage per stack to every hit you deal, added before Weak and Vulnerable. Loses 1 stack per round, starting a full round after it was gained.">{strength} Strength</span>}
+              {view.nextAttackBonus > 0 && <span className="status-chip status-chip--str" title="Your next Attack card this turn deals this much more damage. It is spent on that Attack even if a ward soaks it, and clears at the end of your turn.">Next attack +{view.nextAttackBonus}</span>}
+              {view.nextAttackVuln > 0 && <span className="status-chip status-chip--str" title="Your next Attack card this turn also applies 1 Vulnerable. It is spent on that Attack even if a ward soaks it, and clears at the end of your turn.">Next attack +{view.nextAttackVuln} Vulnerable</span>}
+              {view.bleed > 0 && <span className="status-chip status-chip--vuln" title="Bleed: at the end of your turn you lose HP equal to the stacks — wards stop nothing — then 1 stack wears off. Fire, Arcane and Poison combos can consume the stacks instead.">{view.bleed} Bleed</span>}
+              {view.bloodPact > 0 && <span className="status-chip status-chip--vuln" title={`Blood Pact: at the start of each of your turns, lose ${2 * view.bloodPact} HP and gain ${view.bloodPact} Strength. Never expires.`}>Blood Pact ×{view.bloodPact}</span>}
+              {view.bulwark > 0 && <span className="status-chip status-chip--str" title={`Bulwark Doctrine: every ward you create has +${view.bulwark} Block — ward cards, Iron Skin and duplicated wards included.`}>Bulwark +{view.bulwark} Block</span>}
+              {view.ironSkin > 0 && <span className="status-chip status-chip--str" title="Iron Skin: at the start of each of your turns, leave a 2 Block ward.">Iron Skin</span>}
+              {collapse !== null && (
+                <span className="status-chip status-chip--vuln" title={`After round ${ARENA_COLLAPSE_ROUND} the arena collapses at the start of every round and deals both duelists 2 more damage each round. It is HP loss, so wards do not absorb it.`}>
+                  {collapse > 0 ? `Arena collapse −${collapse} HP` : `Arena collapse in ${-collapse} rounds`}
+                </span>
+              )}
               {view.listeners.map(l => (
-                <span key={l.uid} className="status-chip status-chip--str" title={CARDS[l.cardId].listener?.text}>
-                  {CARDS[l.cardId].name} {l.remainingTriggers}
+                <span key={l.uid} className="status-chip status-chip--str" title={`${CARDS[l.cardId].listener?.text ?? ''} — ${l.remainingTriggers} of 2 triggers left this turn; at most 4 triggers per turn across all your cards.`}>
+                  {CARDS[l.cardId].name} · {l.remainingTriggers}
                 </span>
               ))}
               {asideListeners.map(a => (
-                <span key={a.uid} className="status-chip status-chip--str" title={CARDS[a.cardId].listener?.text}>
+                <span key={a.uid} className="status-chip status-chip--str" title={`${CARDS[a.cardId].listener?.text ?? ''} — triggers while this aside sits on the table.`}>
                   {CARDS[a.cardId].name}
                 </span>
               ))}
@@ -344,8 +362,15 @@ function PlayerHudBlock({
                     <span className="hp-after">{Math.max(0, hpAfter)}</span> <small>/ {view.maxHp} HP</small>
                   </span>
                 )}
-                <span className={`hp-shield-text${shieldTotal > 0 ? '' : ' is-empty'}`}>
-                  {shieldTotal > 0 ? `+${shieldTotal}` : '+'}
+                <span
+                  className={`hp-shield-text${shieldTotal > 0 ? '' : ' is-empty'}`}
+                  title={
+                    shieldTotal > 0
+                      ? `${view.wards.length} ward${view.wards.length === 1 ? '' : 's'} holding ${shieldTotal} Block in total. Damage hits the oldest ward first, and leftover Block never carries over.`
+                      : 'No wards. Wards are cards on the side of the table that soak damage before HP.'
+                  }
+                >
+                  {shieldTotal > 0 ? `+${shieldTotal} Block` : '+'}
                 </span>
               </span>
             </div>
@@ -415,6 +440,7 @@ export function Match({
     return () => window.clearTimeout(id);
   }, [showIntro]);
   const [confirmSurrender, setConfirmSurrender] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [showEnd, setShowEnd] = useState(false);
   const [hideLog, setHideLog] = useState<boolean>(() => {
     try {
@@ -551,6 +577,7 @@ export function Match({
           style={{ '--card-w': `${ASIDE_W}px` } as CSSProperties}
           pillValue={item.amount}
           label={`${CARDS[item.cardId].name} aside, ${item.rounds} rounds left${targetAsideUids.has(item.uid) ? '; targeted by inspected card' : ''}`}
+          back={false}
           onClick={() => toggleEnlarged(item.uid)}
         />
         <span className="aside-rounds" title="Rounds remaining until this aside expires">
@@ -973,7 +1000,7 @@ export function Match({
       dom[key] = el;
     };
 
-  const logLines = formatLog(snapshot.log, names, me).slice(-4).reverse();
+  const logLines = formatLog(snapshot.log, names, me).slice(-40).reverse();
   const oppStep = foeView.handCount > 1 ? Math.min(12, 28 / (foeView.handCount - 1)) : 0;
   const winnerName = snapshot.winner != null ? names[snapshot.winner] : '';
   const loserName = snapshot.winner != null ? names[snapshot.winner === 0 ? 1 : 0] : '';
@@ -1008,6 +1035,7 @@ export function Match({
 
             <PlayerHudBlock
               view={foeView}
+              turn={snapshot.turn}
               side="foe"
               forecast={shownForecast ? { hpAfter: shownForecast.foeHpAfter, ...shownForecast.foeStatus } : null}
               register={{
@@ -1164,6 +1192,18 @@ export function Match({
                   </svg>
                 </button>
                 <button
+                  className="sys-btn sys-btn--help"
+                  type="button"
+                  title="How to play"
+                  aria-label="How to play"
+                  aria-pressed={rulesOpen}
+                  onClick={() => setRulesOpen(open => !open)}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm.1 15.6a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm2-5.4c-.7.5-1 .9-1 1.6v.5h-1.9v-.7c0-1.2.5-1.9 1.5-2.6.8-.6 1.1-.9 1.1-1.6 0-.7-.5-1.2-1.4-1.2-.8 0-1.4.5-1.5 1.4H8.9c.1-1.9 1.4-3.1 3.4-3.1 2 0 3.3 1.1 3.3 2.8 0 1.2-.6 2-1.5 2.7z" />
+                  </svg>
+                </button>
+                <button
                   className="sys-btn sys-btn--surrender"
                   type="button"
                   title="Surrender the duel"
@@ -1260,6 +1300,7 @@ export function Match({
                       pillValue={w.hp}
                       cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
                       label={`${CARDS[w.cardId].name} ward, ${w.hp} block — click to enlarge${targetWardUids.has(w.uid) ? '; targeted by inspected card' : ''}`}
+          back={false}
                       onClick={() => toggleEnlarged(w.uid)}
                       {...wardDupProps(w)}
                     />
@@ -1352,6 +1393,7 @@ export function Match({
                     uid={`${peekItem.uid}-peek`}
                     style={{ '--card-w': '140px' } as CSSProperties}
                     pillValue={peekItem.amount}
+                    back={false}
                   />
                 </div>
               )}
@@ -1366,6 +1408,7 @@ export function Match({
                     className="duplicate-peek__card"
                     pillValue={peekItem.amount}
                     label={`Duplicating ${CARDS[peekItem.sourceCardId].name}`}
+                    back={false}
                   />
                 </div>
               )}
@@ -1410,6 +1453,7 @@ export function Match({
             <div className="player-left-group">
               <PlayerHudBlock
                 view={myView}
+                turn={snapshot.turn}
                 side="self"
                 forecast={
                   overspendPreview
@@ -1483,9 +1527,9 @@ export function Match({
                       type="button"
                       disabled={!canDiscard}
                       onClick={() => { setDiscardMode(true); setSelectedDiscardUids([]); }}
-                      title={myView.mulligansLeft === 0 ? 'No discards left this match' : 'Discard any number of cards from your hand and redraw them (uses 1 of your 2 match discards)'}
+                      title={myView.mulligansLeft === 0 ? 'No redraws left this match' : 'Swap any number of cards in your hand for fresh ones (uses 1 of your 2 match redraws)'}
                     >
-                      Discard ({myView.mulligansLeft} left)
+                      Redraw ({myView.mulligansLeft} left)
                     </button>
                   )}
                 </div>
@@ -1575,6 +1619,7 @@ export function Match({
                 className="duplicate-peek__card"
                 pillValue={duplicatePanel.pillValue}
                 label={`Duplicating ${CARDS[duplicatePanel.cardId].name}`}
+                back={false}
               />
             </div>
           )}
@@ -1661,6 +1706,19 @@ export function Match({
               <h2 className="vs-intro__name">{myView.name}</h2>
               <VsStats view={myView} />
             </section>
+          </div>
+        </div>
+      )}
+
+      {rulesOpen && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="How to play">
+          <div className="overlay__card rules-panel__card">
+            <RulesPanel />
+            <div className="modal-actions">
+              <button className="gold-btn" type="button" onClick={() => setRulesOpen(false)}>
+                Got it
+              </button>
+            </div>
           </div>
         </div>
       )}
