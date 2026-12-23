@@ -99,3 +99,20 @@ matches it is **56.5%**. Opening hands inform the match but stay below the ceili
   p95 16.0). The median matches the target; individual games still vary a lot.
 - The opening-hand figure measures the round-1 HP lead, a proxy for hand strength, not a direct
   classification of "god hands".
+
+## Custom-deck modes (Timed / Ranked) at the power ceiling
+
+The simulator's `customDeck` builder constructs a legal 40-card deck at the 52 power ceiling
+(36 pool cards + 4 class cards, max 2 copies), so these class-paired blocks exercise the exact
+deck-building constraint players queue with. Same setup: 150 matches per block, 36 blocks,
+40s per player turn, hard bot on both seats.
+
+| Mode   | Median | Seat 0 | Class range (min-max) |
+| ------ | ------ | ------ | --------------------- |
+| Timed  | 11.3   | 50.7%  | 46.9% - 51.8%         |
+| Ranked | 11.3   | 50.7%  | 46.9% - 51.8%         |
+
+Timed and Ranked share the same match rules (100 HP, no clock in the simulation), so the
+identical numbers are expected. The median sits inside the 8-12 minute target band; 35% of
+matches land inside it and 36% run long, since power-capped decks include the expensive cards.
+Seat edge (50.7%) and class spread are healthy, so the 52 ceiling does not distort balance.

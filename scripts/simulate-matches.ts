@@ -17,7 +17,8 @@
  * product goals (Quicks 4-6 min, Drafts 6-10 min, Duels 8-12 min).
  */
 import { CARDS } from '../shared/cards';
-import { CLASSES, CLASS_IDS } from '../shared/classes';
+import { CLASSES, CLASS_CARDS, CLASS_IDS } from '../shared/classes';
+import { DECK_CLASS_CARDS, DECK_POWER_CAP, DECK_SIZE } from '../shared/competitive';
 import { applyAction, createDraftMatch, createMatch, previewQueueResolution } from '../shared/engine';
 import { DRAFT_PICKS_PER_ROUND, DRAFT_ROUNDS } from '../shared/modes';
 import { STANDARD_POOL, classCardsFor } from '../shared/pools';
@@ -30,7 +31,9 @@ const N = Number(process.argv[2] ?? 300);
 const AVG_TURN_SECONDS = Number(process.argv[3] ?? 35);
 const FIRST_ROUND = true;
 const POLICIES = (['aggro', 'hard', 'easy', 'random'] as const).filter(p => !process.argv[4] || p === process.argv[4]);
-const MODES = (['quicks', 'duels', 'drafts'] as const).filter(m => !process.argv[5] || m === process.argv[5]);
+const MODES = (['quicks', 'duels', 'drafts', 'timed', 'ranked'] as const).filter(
+  m => !process.argv[5] || m === process.argv[5],
+);
 const SHARD_INDEX = Number(process.argv[6] ?? 0);
 const SHARD_COUNT = Math.max(1, Number(process.argv[7] ?? 1));
 const JSON_OUTPUT = process.env.SIM_JSON === '1';
@@ -136,6 +139,24 @@ function planFor(policy: Policy, state: GameState, side: PlayerIndex) {
   return botPlan(state, side, policy satisfies BotDifficulty);
 }
 
+/** A legal 40-card custom deck at the power ceiling: 36 pool cards + 4 class cards. */
+function customDeck(seed: number, classId: ClassId | null): CardId[] {
+  const cls = classId ?? 'warden';
+  const classCards = shuffleWithRng(CLASS_CARDS[cls], (seed ^ 0x5151) >>> 0).items.slice(0, DECK_CLASS_CARDS);
+  const classCost = classCards.reduce((sum, id) => sum + CARDS[id].cost, 0);
+  let budget = DECK_POWER_CAP - classCost;
+  const picks: CardId[] = [];
+  for (const id of shuffleWithRng([...STANDARD_POOL], seed >>> 0).items) {
+    if (picks.length >= DECK_SIZE - DECK_CLASS_CARDS) break;
+    const cost = CARDS[id].cost * 2;
+    if (cost > budget) continue;
+    picks.push(id, id);
+    budget -= cost;
+  }
+  if (picks.length < DECK_SIZE - DECK_CLASS_CARDS) throw new Error('could not fill a custom deck under the power cap');
+  return [...picks, ...classCards];
+}
+
 function runMatch(
   mode: GameMode,
   seed: number,
@@ -150,6 +171,15 @@ function runMatch(
       decks: [draftDeck(seed ^ 0x1111, classes[0]), draftDeck(seed ^ 0x2222, classes[1])],
       firstRound: FIRST_ROUND,
       classes,
+    });
+  } else if (mode === 'timed' || mode === 'ranked') {
+    state = createMatch({
+      seed,
+      names: ['A', 'B'],
+      mode,
+      firstRound: FIRST_ROUND,
+      classes,
+      decks: [customDeck(seed ^ 0x1111, classes[0]), customDeck(seed ^ 0x2222, classes[1])],
     });
   } else {
     state = createMatch({ seed, names: ['A', 'B'], mode, firstRound: FIRST_ROUND, classes });
