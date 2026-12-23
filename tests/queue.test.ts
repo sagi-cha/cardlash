@@ -122,7 +122,7 @@ describe('match queue', () => {
     const last = new MatchQueue<string>();
     last.join(entry({ modes: ['quicks', 'duels'] }));
     last.join(entry({ modes: ['quicks', 'duels'] }));
-    expect(last.tryMatch(0, () => 0.99)?.mode).toBe('duels');
+    expect(last.tryMatch(0, max => max - 1)?.mode).toBe('duels');
   });
 
   it('widens the ranked band every 30s up to the cap', () => {

@@ -44,7 +44,8 @@ import {
   isQueueMode,
   isTimedClock,
   parseQueueModes,
-  secureRandom,
+  secureRandomIndex,
+  type RandomIndex,
   type QueueEntry,
   type QueuedMatch,
 } from './queue';
@@ -76,7 +77,7 @@ export interface RoomManagerOptions {
   /** Elo lookup for ranked matchmaking (defaults to 1000). */
   playerRating?: (userId: string) => number | null;
   /** Matchmaking randomness (injectable for tests). */
-  queueRandom?: () => number;
+  queueRandom?: RandomIndex;
   /**
    * Database for live-match persistence and the competitive record hooks
    * (daily attempts, replays, ratings, saved decks). Without it the room
@@ -369,7 +370,7 @@ export class RoomManager {
   private readonly seatHistory: RoomManagerOptions['seatHistory'] | undefined;
   private readonly botDelayMs: number;
   private readonly playerRating: ((userId: string) => number | null) | undefined;
-  private readonly queueRandom: () => number;
+  private readonly queueRandom: RandomIndex;
   private readonly db: DatabaseSync | null;
   private readonly matchStore: MatchStore | null;
 
@@ -393,7 +394,7 @@ export class RoomManager {
     this.seatHistory = options.seatHistory;
     this.botDelayMs = options.botDelayMs ?? 500;
     this.playerRating = options.playerRating;
-    this.queueRandom = options.queueRandom ?? secureRandom;
+    this.queueRandom = options.queueRandom ?? secureRandomIndex;
     this.db = options.db ?? null;
     this.matchStore = this.db ? new MatchStore(this.db) : null;
     if (this.matchStore) this.rehydrateMatches();

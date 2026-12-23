@@ -1,10 +1,13 @@
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 
 import type { ClockSeconds } from '../shared/competitive';
 import type { ClassId, GameMode } from '../shared/types';
 
-/** Crypto-backed default so mode selection is never flagged as insecure randomness. */
-export const secureRandom = (): number => randomBytes(4).readUInt32BE(0) / 0x1_0000_0000;
+/** Index picker for matchmaking choices (opponent, mode); injectable in tests. */
+export type RandomIndex = (maxExclusive: number) => number;
+
+/** Crypto-backed default: randomInt is uniform, so no modulo or float bias. */
+export const secureRandomIndex: RandomIndex = maxExclusive => randomInt(maxExclusive);
 
 /** The four unranked modes that share one multi-queue. */
 export const MULTI_QUEUE_MODES: readonly GameMode[] = ['quicks', 'duels', 'drafts', 'timed'];
@@ -173,7 +176,7 @@ export class MatchQueue<TConn> {
   }
 
   /** Remove and return the next compatible pair, oldest entry first. */
-  tryMatch(now: number, random: () => number = secureRandom): QueuedMatch<TConn> | null {
+  tryMatch(now: number, random: RandomIndex = secureRandomIndex): QueuedMatch<TConn> | null {
     for (let i = 0; i < this.entries.length; i++) {
       const a = this.entries[i]!;
       const candidates: Array<{ entry: QueueEntry<TConn>; modes: GameMode[] }> = [];
@@ -189,8 +192,8 @@ export class MatchQueue<TConn> {
         candidates.push({ entry: b, modes });
       }
       if (candidates.length === 0) continue;
-      const picked = candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))]!;
-      const mode = picked.modes[Math.min(picked.modes.length - 1, Math.floor(random() * picked.modes.length))]!;
+      const picked = candidates[random(candidates.length)]!;
+      const mode = picked.modes[random(picked.modes.length)]!;
       this.entries.splice(this.entries.indexOf(picked.entry), 1);
       this.entries.splice(i, 1);
       return { mode, clock: clockForMode(mode, a), a, b: picked.entry };
