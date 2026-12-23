@@ -20,7 +20,11 @@ export function CardBackContent({ cardId }: { cardId: CardId }) {
   const body = def.detail ?? def.text;
   const weight = body.length + (def.listener ? 40 : 0) + terms.length * 12;
   const density = weight > 200 ? ' is-dense' : weight > 155 ? ' is-tight' : '';
-  const [openTerm, setOpenTerm] = useState<string | null>(null);
+  // A mouse shows a definition while it rests on the chip; a tap pins it, because
+  // a finger also fires the hover events and they would close it again immediately.
+  const [hoverTerm, setHoverTerm] = useState<string | null>(null);
+  const [pinnedTerm, setPinnedTerm] = useState<string | null>(null);
+  const openTerm = pinnedTerm ?? hoverTerm;
   const open = terms.find(term => term.key === openTerm);
   return (
     <div className={`card-back card-back--${def.type}${density}`}>
@@ -41,11 +45,11 @@ export function CardBackContent({ cardId }: { cardId: CardId }) {
               className="card-back__term"
               aria-expanded={openTerm === term.key}
               onPointerDown={event => event.stopPropagation()}
-              onPointerEnter={() => setOpenTerm(term.key)}
-              onPointerLeave={() => setOpenTerm(current => (current === term.key ? null : current))}
+              onPointerEnter={() => setHoverTerm(term.key)}
+              onPointerLeave={() => setHoverTerm(null)}
               onClick={event => {
                 event.stopPropagation();
-                setOpenTerm(current => (current === term.key ? null : term.key));
+                setPinnedTerm(current => (current === term.key ? null : term.key));
               }}
               onKeyDown={event => event.stopPropagation()}
             >

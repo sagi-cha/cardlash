@@ -44,7 +44,7 @@ export const EFFECT_GLOSSARY: readonly EffectEntry[] = [
     key: 'poison',
     label: 'Poison',
     text: 'damage at turn start that ignores wards.',
-    words: ['poison'],
+    words: ['poison', 'poisoned'],
   },
   {
     key: 'ward',
@@ -56,19 +56,19 @@ export const EFFECT_GLOSSARY: readonly EffectEntry[] = [
     key: 'shatter',
     label: 'Shatter',
     text: 'destroys a ward, Block and all.',
-    words: ['shatter', 'shatters'],
+    words: ['shatter', 'shatters', 'shattered'],
   },
   {
     key: 'reinforce',
     label: 'Reinforce',
     text: 'adds Block to an existing ward.',
-    words: ['reinforce', 'reinforces'],
+    words: ['reinforce', 'reinforces', 'reinforced'],
   },
   {
     key: 'mark',
     label: 'Mark',
     text: 'a tag a matching card consumes to fire a combo.',
-    words: ['mark', 'marks'],
+    words: ['mark', 'marked', 'marks'],
   },
 ];
 
