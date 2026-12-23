@@ -7,7 +7,6 @@ import type { CardId, CardType, ClassId } from '../shared/types';
 
 import { CardView } from './cards';
 import { CLASS_ICON_SVG } from './classIcons';
-import { CardBackContent } from './cardFlip';
 import { RulesBlock } from './rules';
 
 const TYPE_ORDER: CardType[] = ['attack', 'skill', 'power', 'aside', 'instant'];
@@ -163,13 +162,7 @@ export function Library() {
     const flipped = flippedId === id;
     return (
       <div key={id} className={`cards-lib__item${flipped ? ' is-flipped' : ''}`}>
-        {flipped ? (
-          <div className="cards-lib__back">
-            <CardBackContent cardId={id} />
-          </div>
-        ) : (
-          <CardView cardId={id} label={`${def.name} (${def.cost} energy): ${def.text}`} />
-        )}
+        <CardView cardId={id} flipped={flipped} label={`${def.name} (${def.cost} energy): ${def.text}`} />
         <div className="cards-lib__meta">
           <span className="cards-lib__cost">{def.cost} energy</span>
           <span>{def.text}</span>

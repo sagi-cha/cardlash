@@ -378,7 +378,7 @@ export const CARDS: Record<CardId, CardDef> = {
     id: 'wardecho', name: 'Ward Echo', cost: 1, type: 'power',
     text: 'Whenever you leave a ward,\nleave another 1 Block ward.',
     detail: 'Triggers at most twice a turn on this card, and four times a turn across everything you have in play. The new ward is generated, so it never returns to your discard.',
-    listener: { on: 'wardCreated', text: '50%: leave another 1 Block ward when you leave one.', effect: ctx => { ctx.leaveWard(1); } },
+    listener: { on: 'wardCreated', text: 'Leave another 1 Block ward when you leave one.', effect: ctx => { ctx.leaveWard(1); } },
     play: () => {},
   },
   regeneration: {

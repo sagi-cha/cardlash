@@ -19,7 +19,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Class pickers show each class’s real numbers (+6 HP, −6 HP, hand size 7 …) in the lobby, the match popover and the Library, and the mode chips render their descriptions instead of hiding them.',
       'HUD and log clarity: Battle Focus and the arena collapse now have status chips, every status tooltip states the real decay and rounding, the combat log keeps 40 lines instead of 4, names its target, reports damage caught by wards, and the HP shield tag explains what the Block next to your health is.',
       'Mulligan renamed to Redraw, and the draft header spells out how many picks each round takes.',
-      'Cards have a back: hover or focus any card in a match and it flips to show the full rules text, a long explanation, its tags and the combos those tags can set off. The Library has a Details toggle that pins the same panel open.',
+      'Cards flip over in 3D: hover or focus a card in a match, the draft or the Library and it turns to its back, which carries the full rules text, a long explanation, its tags and the combos those tags can set off. The Library’s Details toggle pins the back face open.',
       'Card effects were brought in line with the new faces wherever the rewrite changed a number (Capacitor, Sacrificial Shield, Overclock, Barrage, Shared Pyre, Cleave, Doomstrike, Knife Toss, Twin Fang, Glacier Smash, Backstab, Vengeful Echo, Brace, Mend, Blood Toll, Guardian Angel, Smoke Step, Frost Snap, Frost Ward, Channel, Iron Retort, Reckless Charge, Crimson Surge, Overwhelm, Gather, Glass Cannon, Ward Echo), so no card advertises a number it does not deliver.',
     ],
   },

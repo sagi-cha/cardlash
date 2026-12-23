@@ -15,8 +15,10 @@ interface CardViewProps {
   wardUid?: string;
   style?: CSSProperties;
   label?: string;
-  /** Render the hover/focus "back" side (off for tiny decorative copies). */
+  /** Give the card a flippable back (off for wards, asides and tiny decorative copies). */
   back?: boolean;
+  /** Pin the card on its back, as the Library's Details toggle does. */
+  flipped?: boolean;
   onClick?: (event: MouseEvent<HTMLDivElement>) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
@@ -37,6 +39,7 @@ export function CardView({
   style,
   label,
   back = true,
+  flipped = false,
   onClick,
   onKeyDown,
   onPointerDown,
@@ -48,8 +51,33 @@ export function CardView({
   const def = CARDS[cardId];
   const pill = pillInfoFor(cardId);
   const pillShown = pillValue ?? pill.value;
-  const classes = `card card--${def.type}${className ? ` ${className}` : ''}`;
+  const classes = `card card--${def.type}${back ? ' card--flippable' : ''}${flipped ? ' is-flipped' : ''}${className ? ` ${className}` : ''}`;
   const interactive = onClick != null;
+  const face = (
+    <>
+      <div className="card__cost">{def.cost}</div>
+      <div className="card__type" title={`Card type: ${def.type}`}>{def.type}</div>
+      <div className="card__frame">
+        <div className="card__art" dangerouslySetInnerHTML={{ __html: cardArtFor(cardId) }} />
+        <div className="card__title">{def.name}</div>
+        <div className="card__desc">
+          <span dangerouslySetInnerHTML={{ __html: cardDescHtmlFor(cardId) }} />
+        </div>
+      </div>
+      {pillShown != null && (
+        <div className="card__pill" title={pillValue != null ? 'Block left' : `${pill.label} ${pillShown ?? ''}`.trim()}>
+          <span className="card__pill-icon" dangerouslySetInnerHTML={{ __html: PILL_ICON_SVG[pill.icon] }} />
+          <span className="card__pill-value">{pillShown}</span>
+        </div>
+      )}
+      <div
+        className="card__cracks"
+        style={cracks != null ? { opacity: cracks } : undefined}
+        dangerouslySetInnerHTML={{ __html: CRACK_SVG }}
+      />
+      <div className="card__flash" />
+    </>
+  );
   return (
     <div
       className={classes}
@@ -68,32 +96,18 @@ export function CardView({
       onFocus={onFocus}
       onBlur={onBlur}
     >
-      <div className="card__cost">{def.cost}</div>
-      <div className="card__type" title={`Card type: ${def.type}`}>{def.type}</div>
-      <div className="card__frame">
-        <div className="card__art" dangerouslySetInnerHTML={{ __html: cardArtFor(cardId) }} />
-        <div className="card__title">{def.name}</div>
-        <div className="card__desc">
-          <span dangerouslySetInnerHTML={{ __html: cardDescHtmlFor(cardId) }} />
+      {back ? (
+        <div className="card__flipper">
+          <div className="card__face card__face--front">{face}</div>
+          <div className="card__face card__face--back">
+            <div className="card__back">
+              <CardBackContent cardId={cardId} />
+            </div>
+          </div>
         </div>
-      </div>
-      {pillShown != null && (
-        <div className="card__pill" title={pillValue != null ? 'Block left' : `${pill.label} ${pillShown ?? ''}`.trim()}>
-          <span className="card__pill-icon" dangerouslySetInnerHTML={{ __html: PILL_ICON_SVG[pill.icon] }} />
-          <span className="card__pill-value">{pillShown}</span>
-        </div>
+      ) : (
+        face
       )}
-      {back && (
-        <div className="card__back">
-          <CardBackContent cardId={cardId} />
-        </div>
-      )}
-      <div
-        className="card__cracks"
-        style={cracks != null ? { opacity: cracks } : undefined}
-        dangerouslySetInnerHTML={{ __html: CRACK_SVG }}
-      />
-      <div className="card__flash" />
     </div>
   );
 }

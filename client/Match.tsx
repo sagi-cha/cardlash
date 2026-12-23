@@ -577,6 +577,7 @@ export function Match({
           style={{ '--card-w': `${ASIDE_W}px` } as CSSProperties}
           pillValue={item.amount}
           label={`${CARDS[item.cardId].name} aside, ${item.rounds} rounds left${targetAsideUids.has(item.uid) ? '; targeted by inspected card' : ''}`}
+          back={false}
           onClick={() => toggleEnlarged(item.uid)}
         />
         <span className="aside-rounds" title="Rounds remaining until this aside expires">
@@ -1299,6 +1300,7 @@ export function Match({
                       pillValue={w.hp}
                       cracks={w.hp >= w.maxHp ? 0 : 0.45 + 0.55 * (1 - w.hp / w.maxHp)}
                       label={`${CARDS[w.cardId].name} ward, ${w.hp} block — click to enlarge${targetWardUids.has(w.uid) ? '; targeted by inspected card' : ''}`}
+          back={false}
                       onClick={() => toggleEnlarged(w.uid)}
                       {...wardDupProps(w)}
                     />
@@ -1391,6 +1393,7 @@ export function Match({
                     uid={`${peekItem.uid}-peek`}
                     style={{ '--card-w': '140px' } as CSSProperties}
                     pillValue={peekItem.amount}
+                    back={false}
                   />
                 </div>
               )}
@@ -1405,6 +1408,7 @@ export function Match({
                     className="duplicate-peek__card"
                     pillValue={peekItem.amount}
                     label={`Duplicating ${CARDS[peekItem.sourceCardId].name}`}
+                    back={false}
                   />
                 </div>
               )}
@@ -1615,6 +1619,7 @@ export function Match({
                 className="duplicate-peek__card"
                 pillValue={duplicatePanel.pillValue}
                 label={`Duplicating ${CARDS[duplicatePanel.cardId].name}`}
+                back={false}
               />
             </div>
           )}
