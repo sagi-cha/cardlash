@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { ROOM_CODE_LENGTH } from '../shared/cards';
-import type { ActiveMatchSummary, ClockSeconds, ClockStateMessage } from '../shared/competitive';
+import type { ActiveMatchSummary, ClockSeconds, ClockStateMessage, MatchDeckSummary } from '../shared/competitive';
 import type { LegalConfig } from '../shared/legal';
 import type { BotDifficulty, ClientMessage, DraftView, QueueCounts, ServerMessage } from '../shared/protocol';
 import { isClassId } from '../shared/classes';
@@ -87,6 +87,7 @@ export function App() {
   const [rematch, setRematch] = useState<{ offered: boolean; accepted: boolean }>({ offered: false, accepted: false });
   const [queue, setQueue] = useState<QueueState>({ inQueue: false, mode: null, queues: EMPTY_QUEUES });
   const [clock, setClock] = useState<ClockStateMessage | null>(null);
+  const [matchDecks, setMatchDecks] = useState<MatchDeckSummary[]>([]);
   const [activeMatches, setActiveMatches] = useState<ActiveMatchSummary[]>([]);
   const [replayMatchId, setReplayMatchId] = useState<string | null>(() => {
     try {
@@ -120,6 +121,7 @@ export function App() {
   const pendingRef = useRef(false);
   const busyRef = useRef(false);
   const lastQueueRef = useRef<{ modes: GameMode[]; widen?: boolean; clock?: ClockSeconds } | null>(null);
+  const lastClockRef = useRef<ClockSeconds | null>(null);
   const pendingRejoinRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const handleMessageRef = useRef<(msg: ServerMessage) => void>(() => undefined);
@@ -229,6 +231,9 @@ export function App() {
       case 'clockState':
         setClock(msg);
         break;
+      case 'matchDecks':
+        setMatchDecks(msg.decks);
+        break;
       case 'activeMatches':
         setActiveMatches(msg.matches);
         break;
@@ -248,6 +253,7 @@ export function App() {
           setRematch({ offered: false, accepted: false });
           setDraft(null);
           setClock(null);
+          setMatchDecks([]);
           setReplayMatchId(null);
           syncReplayParam(null);
         } else if (msg.snapshot.status === 'over') {
@@ -413,6 +419,7 @@ export function App() {
     }
     setError(null);
     lastQueueRef.current = { modes, widen: options.widen, clock: options.clock };
+    if (options.clock !== undefined) lastClockRef.current = options.clock;
     send({
       type: 'queueJoin',
       modes,
@@ -577,8 +584,9 @@ export function App() {
   // Re-queue: leave the finished room and join the matchmaking queue for the same game mode.
   const handleRequeue = () => {
     const mode = snapshotRef.current?.mode ?? 'duels';
+    const clock = mode === 'timed' ? (lastClockRef.current ?? undefined) : undefined;
     handleLeave();
-    handleQueueJoin(mode);
+    handleQueueJoinModes([mode], clock === undefined ? {} : { clock });
   };
 
   const handleAuthChanged = () => {
@@ -628,6 +636,7 @@ export function App() {
       presence={presence}
       rematch={rematch}
       clock={clock}
+      decks={matchDecks}
       onRematch={handleRematch}
       onRequeue={handleRequeue}
       onPlace={handlePlace}

@@ -2266,6 +2266,45 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .match-clock.is-low.is-running .match-clock__dot{background:#ff6a55}
 @keyframes clockPulse{0%,100%{opacity:1}50%{opacity:.35}}
 
+/* ---------- deck inspection (custom-deck matches) ---------- */
+.match-decks{
+  position:fixed; top:16px; right:16px; z-index:520;
+  width:min(380px, calc(100vw - 32px)); max-height:calc(100vh - 32px);
+  display:flex; flex-direction:column;
+  background:var(--h-surface); border:1px solid var(--h-line-strong); border-radius:12px;
+  box-shadow:0 24px 64px rgba(0,0,0,.6); font-family:var(--h-sans);
+}
+.match-decks__head{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:12px 14px; border-bottom:1px solid var(--h-line);
+}
+.match-decks__head h2{font-family:var(--h-serif); font-size:16px; font-weight:500; color:var(--h-text)}
+.match-decks__close{
+  width:28px; height:28px; flex:none; display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--h-line-strong); border-radius:6px; background:none; color:var(--h-text-2); cursor:pointer;
+}
+.match-decks__close:hover{color:var(--h-brass); border-color:rgba(212,162,76,.5)}
+.match-decks__body{overflow-y:auto; padding:12px 14px 16px; display:flex; flex-direction:column; gap:20px}
+.match-decks__deck h3{
+  display:flex; align-items:baseline; justify-content:space-between; gap:10px;
+  font-size:13px; font-weight:600; color:var(--h-text);
+}
+.match-decks__class{
+  font-family:var(--h-mono); font-size:9px; font-weight:400; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--h-brass);
+}
+.match-decks__meta{font-family:var(--h-mono); font-size:10px; color:var(--h-text-3); margin:3px 0 8px}
+.match-decks__cards{list-style:none; display:flex; flex-direction:column}
+.match-decks__cards li{
+  display:flex; justify-content:space-between; gap:10px; padding:4px 0;
+  font-size:12px; color:var(--h-text-2); border-bottom:1px solid var(--h-line);
+}
+.match-decks__cards li:last-child{border-bottom:0}
+.match-decks__copies{font-family:var(--h-mono); font-size:10px; color:var(--h-brass)}
+@media (max-width: 640px){
+  .match-decks{top:auto; bottom:12px; left:12px; right:12px; width:auto; max-height:min(60vh, 520px)}
+}
+
 .overlay--timeout{background:rgba(10,6,6,.82)}
 .overlay__card--timeout{border-color:rgba(229,72,77,.45); box-shadow:0 30px 70px rgba(0,0,0,.7), 0 0 44px rgba(229,72,77,.12), inset 0 1px 0 rgba(255,255,255,.08)}
 .timeout-emblem{display:flex; justify-content:center; margin-bottom:10px; color:#e07a6a}

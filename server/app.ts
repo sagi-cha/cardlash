@@ -41,7 +41,7 @@ import {
 } from './analytics';
 import { getMeta } from './meta';
 import { createPlayerIdentityIndexes } from './migrations/14-player-identity';
-import { QUEUE_LOCK_MESSAGE } from './queue';
+import { MULTI_QUEUE_MODES, QUEUE_LOCK_MESSAGE } from './queue';
 import { SlidingWindowRateLimiter } from './rateLimit';
 import {
   currentSeason,
@@ -403,7 +403,7 @@ function toModeRecord(stats: PlayerStats): ModeRecord {
 function toProfileStats(db: DatabaseSync, userId: string): PlayerProfileStats {
   const { overall, modes } = getUserModeStats(db, userId);
   const unranked: PlayerStats = { gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 };
-  for (const mode of ['quicks', 'duels', 'drafts', 'timed'] as const) {
+  for (const mode of MULTI_QUEUE_MODES) {
     unranked.gamesPlayed += modes[mode].gamesPlayed;
     unranked.wins += modes[mode].wins;
     unranked.damageDealt += modes[mode].damageDealt;

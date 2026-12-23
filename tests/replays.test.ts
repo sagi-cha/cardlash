@@ -135,6 +135,19 @@ describe('replay recording', () => {
     const count = db.prepare('SELECT COUNT(*) AS n FROM replay_owners WHERE match_id = ?').get('m1') as { n: number };
     expect(count.n).toBe(1);
   });
+
+  it('leaves an outer transaction intact when it cannot start its own', () => {
+    const db = memoryDb();
+    addUser(db, 'u1', 'Alice');
+    db.exec('BEGIN IMMEDIATE');
+    db.prepare("INSERT INTO user (id, name) VALUES ('u2', 'Bob')").run();
+    expect(() => recordReplay(db, replay())).toThrow();
+    expect(() => db.exec('COMMIT')).not.toThrow();
+    const names = db.prepare('SELECT name FROM user ORDER BY name').all() as Array<{ name: string }>;
+    expect(names.map(row => row.name)).toEqual(['Alice', 'Bob']);
+    const replays = db.prepare('SELECT COUNT(*) AS n FROM replays').get() as { n: number };
+    expect(replays.n).toBe(0);
+  });
 });
 
 describe('exact replay data', () => {

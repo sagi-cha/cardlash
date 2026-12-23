@@ -1,6 +1,7 @@
 import type {
   ActiveMatchesMessage,
   ClockStateMessage,
+  MatchDecksMessage,
   PlayDailyMessage,
   QueueJoinMessage,
   QueueStateMessage as CompetitiveQueueStateMessage,
@@ -89,6 +90,7 @@ export type ServerMessage =
   | QueueStateMessage
   | ClockStateMessage
   | RatingUpdateMessage
+  | MatchDecksMessage
   | ActiveMatchesMessage
   | { type: 'draftState'; draft: DraftView }
   | { type: 'error'; code: ErrorCode; message: string }

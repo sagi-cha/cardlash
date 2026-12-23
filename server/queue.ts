@@ -2,7 +2,7 @@ import type { ClockSeconds } from '../shared/competitive';
 import type { ClassId, GameMode } from '../shared/types';
 
 /** The four unranked modes that share one multi-queue. */
-const MULTI_QUEUE_MODES: readonly GameMode[] = ['quicks', 'duels', 'drafts', 'timed'];
+export const MULTI_QUEUE_MODES: readonly GameMode[] = ['quicks', 'duels', 'drafts', 'timed'];
 /** Ranked always queues alone and never combines with the multi-queue. */
 const RANKED_MODE: GameMode = 'ranked';
 /** Clock choices for Timed mode. */

@@ -420,6 +420,35 @@ describe('live match persistence and rejoin', () => {
     expect(history.n).toBe(2);
   });
 
+  it('sends both played decks to each seat at match start and on rejoin', () => {
+    const db = memoryDb();
+    const roomsA = makeRooms(db);
+    const alice1 = new FakeSocket();
+    const bob1 = new FakeSocket();
+    connect(db, roomsA, alice1, 'alice', 'Alice');
+    connect(db, roomsA, bob1, 'bob', 'Bob');
+    const aliceDeck = seedDeck(db, 'alice', 'warden');
+    const bobDeck = seedDeck(db, 'bob', 'assassin');
+    queueTwo(db, roomsA, alice1, bob1, ['ranked']);
+    const matchId = matchIdFor(db, 'alice');
+
+    const expected = [
+      { seat: 0, name: aliceDeck.name, classId: 'warden', cards: aliceDeck.cards, power: aliceDeck.power },
+      { seat: 1, name: bobDeck.name, classId: 'assassin', cards: bobDeck.cards, power: bobDeck.power },
+    ];
+    for (const socket of [alice1, bob1]) {
+      expect(socket.last('matchDecks')?.decks).toEqual(expected);
+      expect(Object.keys(socket.last('matchDecks')?.decks[0] ?? {}).sort()).toEqual(['cards', 'classId', 'name', 'power', 'seat']);
+    }
+
+    roomsA.dispose();
+    const roomsB = makeRooms(db);
+    const alice2 = new FakeSocket();
+    connect(db, roomsB, alice2, 'alice', 'Alice');
+    alice2.say({ type: 'rejoinMatch', matchId });
+    expect(alice2.last('matchDecks')?.decks).toEqual(expected);
+  });
+
   it('charges restart downtime to the running clock and times the match out', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-22T12:00:00Z'));

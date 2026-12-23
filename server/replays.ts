@@ -58,8 +58,10 @@ export function recordReplay(db: DatabaseSync, input: ReplayRecordInput): void {
   const validInitial = input.initialState && isGameState(input.initialState) ? input.initialState : null;
   const initialState = validInitial ? anonymizeReplayState(validInitial) : null;
   const actions = initialState && input.actions ? input.actions.filter(isReplayActionEntry) : null;
-  db.exec('BEGIN IMMEDIATE');
+  let inTransaction = false;
   try {
+    db.exec('BEGIN IMMEDIATE');
+    inTransaction = true;
     db.prepare(
       `INSERT OR IGNORE INTO replays
          (match_id, mode, version, started_at, ended_at, seed, first_seat, seats_json, timeline_json,
@@ -84,8 +86,9 @@ export function recordReplay(db: DatabaseSync, input: ReplayRecordInput): void {
       addReplayOwner(db, owner.userId, input.matchId, owner.seat, input.endedAt);
     }
     db.exec('COMMIT');
+    inTransaction = false;
   } catch (err) {
-    db.exec('ROLLBACK');
+    if (inTransaction) db.exec('ROLLBACK');
     throw err;
   }
 }

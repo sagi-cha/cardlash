@@ -16,7 +16,7 @@ import { shuffleWithRng } from '../shared/rng';
 import { anonymizeReplayState, parseReplayInitial, replayMatches } from '../shared/replayRunner';
 import { redactEventsFor, toSnapshot } from '../shared/view';
 import type { BotDifficulty, ClientMessage, DraftView, ErrorCode, QueueCounts, ServerMessage } from '../shared/protocol';
-import type { ActiveMatchSummary, ClockSeconds, QueueJoinMessage } from '../shared/competitive';
+import type { ActiveMatchSummary, ClockSeconds, MatchDeckSummary, QueueJoinMessage } from '../shared/competitive';
 import type { CardId, ClassId, GameAction, GameEvent, GameMode, GameState, PlayerIndex } from '../shared/types';
 import { accumulateEvents, getActiveClass, type MatchRecord, type MatchStats } from './stats';
 import { MatchAnalytics, type AnalyticsMatchInit, type AnalyticsMatchRecord, type StoredDraftPick } from './analytics';
@@ -1288,6 +1288,7 @@ export class RoomManager {
       this.broadcastPresence(room);
       this.sendClock(room, seatIndex);
     }
+    this.sendMatchDecks(room, seatIndex);
     // The bot may have been idle while this seat was away.
     if (room.draft) this.scheduleDraftBot(room);
     else this.maybeScheduleBot(room);
@@ -1752,6 +1753,7 @@ export class RoomManager {
     }
     this.sendUpdate(room, 0, [], true);
     this.sendUpdate(room, 1, [], true);
+    this.broadcastMatchDecks(room);
     this.broadcastPresence(room);
     this.broadcastClock(room);
     this.scheduleBot(room);
@@ -2285,6 +2287,25 @@ export class RoomManager {
 
   private broadcastUpdate(room: Room, events: GameEvent[]): void {
     for (const seat of SEAT_INDEXES) this.sendUpdate(room, seat, events, false);
+  }
+
+  /**
+   * The custom decks in play, as summaries (seat, name, class, cards, power).
+   * Both players can inspect either deck; hands and piles never travel here.
+   */
+  private sendMatchDecks(room: Room, seatIndex: PlayerIndex): void {
+    const conn = room.seats[seatIndex]?.conn;
+    if (!conn) return;
+    const decks: MatchDeckSummary[] = [];
+    for (const seat of SEAT_INDEXES) {
+      const deck = room.decks[seat];
+      if (deck) decks.push({ seat, name: deck.name, classId: deck.classId, cards: deck.cards, power: deck.power });
+    }
+    if (decks.length > 0) this.send(conn, { type: 'matchDecks', decks });
+  }
+
+  private broadcastMatchDecks(room: Room): void {
+    for (const seat of SEAT_INDEXES) this.sendMatchDecks(room, seat);
   }
 
   private broadcastPresence(room: Room): void {

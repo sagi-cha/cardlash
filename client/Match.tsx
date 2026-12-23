@@ -3,7 +3,7 @@ import { CARDS, wardTotal } from '../shared/cards';
 import { canAffordByOverspend, CLASSES, classDiscount } from '../shared/classes';
 import { MODE_INFO } from '../shared/modes';
 import { asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat, queuedAsideSourceCardId } from '../shared/view';
-import type { ClockStateMessage } from '../shared/competitive';
+import type { ClockStateMessage, MatchDeckSummary } from '../shared/competitive';
 import type { CardId, GameSnapshot, MatchEndReason, PlayerIndex, PlayerView } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
 import { buildCardEl } from './cardDom';
@@ -34,6 +34,8 @@ interface MatchProps {
   presence: { connected: [boolean, boolean]; graceDeadline: number | null } | null;
   /** Per-seat match clocks in clocked modes; absent in matches that use the turn timer. */
   clock?: ClockStateMessage | null;
+  /** Both played decks in custom-deck matches, so either player can inspect them. */
+  decks?: MatchDeckSummary[];
   rematch?: { offered: boolean; accepted: boolean };
   onRematch?: () => void;
   onRequeue?: () => void;
@@ -331,6 +333,7 @@ export function Match({
   connection,
   presence,
   clock,
+  decks,
   rematch,
   onRematch,
   onRequeue,
@@ -391,6 +394,7 @@ export function Match({
   });
   const [enlargedUid, setEnlargedUid] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showDecks, setShowDecks] = useState(false);
 
   useEffect(() => {
     const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -1086,6 +1090,21 @@ export function Match({
                     </svg>
                   </button>
                 )}
+                {decks && decks.length > 0 && (
+                  <button
+                    className="sys-btn sys-btn--decks"
+                    type="button"
+                    title="Inspect both decks"
+                    aria-label="Inspect both decks"
+                    aria-pressed={showDecks}
+                    onClick={() => setShowDecks(prev => !prev)}
+                  >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="8" y="3" width="12" height="16" rx="2" />
+                      <path d="M16 21H6a2 2 0 0 1-2-2V7" />
+                    </svg>
+                  </button>
+                )}
                 <button
                   className="sys-btn sys-btn--fullscreen"
                   type="button"
@@ -1534,6 +1553,48 @@ export function Match({
           </div>
         </div>
       </div>
+
+      {showDecks && decks && decks.length > 0 && (
+        <aside className="match-decks" role="dialog" aria-label="Decks in play">
+          <header className="match-decks__head">
+            <h2>Decks in play</h2>
+            <button
+              className="match-decks__close"
+              type="button"
+              aria-label="Close deck inspection"
+              onClick={() => setShowDecks(false)}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </header>
+          <div className="match-decks__body">
+            {decks.map(deck => {
+              const total = deck.cards.reduce((sum, card) => sum + card.copies, 0);
+              return (
+                <section className="match-decks__deck" key={deck.seat}>
+                  <h3>
+                    {deck.seat === me ? 'Your deck' : `${names[deck.seat]}'s deck`}
+                    <span className="match-decks__class">{CLASSES[deck.classId].name}</span>
+                  </h3>
+                  <p className="match-decks__meta">
+                    {deck.name} · {total} cards · {deck.power} power
+                  </p>
+                  <ul className="match-decks__cards">
+                    {deck.cards.map(card => (
+                      <li key={card.cardId}>
+                        <span>{CARDS[card.cardId].name}</span>
+                        {card.copies > 1 && <span className="match-decks__copies">×{card.copies}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        </aside>
+      )}
 
       {showIntro && !over && (
         <div className="vs-intro" role="dialog" aria-modal="true" aria-label="Match intro">

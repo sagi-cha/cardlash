@@ -75,6 +75,22 @@ export interface ActiveMatchesMessage {
   matches: ActiveMatchSummary[];
 }
 
+/** One seat's deck in play, readable by both players during the match. */
+export interface MatchDeckSummary {
+  /** Owner seat. */
+  seat: PlayerIndex;
+  name: string;
+  classId: ClassId;
+  cards: DeckCard[];
+  power: number;
+}
+
+/** The custom decks in play (timed/ranked), sent at match start and on rejoin. */
+export interface MatchDecksMessage {
+  type: 'matchDecks';
+  decks: MatchDeckSummary[];
+}
+
 export interface RejoinMatchMessage {
   type: 'rejoinMatch';
   matchId: string;
