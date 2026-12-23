@@ -1509,7 +1509,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .connection-note{font-size:12px; color:var(--h-text-3); text-align:left}
 
 /* auth */
-.auth-panel{border:1px solid var(--h-line); border-radius:12px; padding:16px; background:var(--h-tint)}
+.auth-panel{border:1px solid var(--h-line); border-radius:12px; padding:16px; background:var(--h-tint); margin-top:26px}
 .auth-panel__tabs{display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin-bottom:16px; background:var(--h-raised); border-radius:9px}
 .auth-panel__tab{
   height:32px; border:0; border-radius:6px; background:none; color:var(--h-text-3);
