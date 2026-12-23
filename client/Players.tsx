@@ -4,7 +4,7 @@ import type { PlayerSearchEntry, PlayerSearchPayload } from '../shared/competiti
 import { ClassEmblem, PlayerAvatar } from './Profile';
 import './players.css';
 
-export interface PlayersProps {
+interface PlayersProps {
   /** Signed-in account's username, marked as "You" in results. */
   currentUsername?: string | null;
   /** Pre-filled search text when the tab opens from elsewhere. */

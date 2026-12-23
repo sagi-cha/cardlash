@@ -7,7 +7,7 @@ import './QueuePopup.css';
 
 const WIDEN_AFTER_MS = 3 * 60_000;
 
-export interface QueuePopupProps {
+interface QueuePopupProps {
   /** Modes currently queued: several for the multi-queue, one for ranked. */
   modes: GameMode[];
   waiting: number;

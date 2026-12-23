@@ -2,7 +2,7 @@ import { CARDS, asideCardIdForKind } from './cards';
 import { MAX_LISTENER_TRIGGERS_PER_TURN, MAX_TRIGGERS_PER_LISTENER } from './procs';
 import type { AsideKind, CardId, GameEvent, GameSnapshot, GameState, PlayerIndex, PlayerState, PlayerView } from './types';
 
-export interface SnapshotMeta {
+interface SnapshotMeta {
   seq: number;
   deadline: number | null;
   serverNow: number;
@@ -149,9 +149,9 @@ export function asideHolderSeat(cardId: CardId, owner: PlayerIndex): PlayerIndex
   return foeKinds.has(cardId) ? (owner === 0 ? 1 : 0) : owner;
 }
 
-export type EffectiveLastAside = PlayerState['lastAside'];
+type EffectiveLastAside = PlayerState['lastAside'];
 
-export interface AsideEffect {
+interface AsideEffect {
   kind: AsideKind;
   amount: number;
   rounds: number;

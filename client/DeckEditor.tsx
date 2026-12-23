@@ -36,7 +36,7 @@ const COST_VALUES: readonly number[] = Array.from(new Set(Object.values(CARDS).m
 );
 const ALL_CLASS_CARDS: ReadonlySet<CardId> = new Set(Object.values(CLASS_CARDS).flat());
 
-export interface DeckEditorProps {
+interface DeckEditorProps {
   /** The account's active class from App state. New decks start as this class. */
   classId: ClassId;
   /** Deck storage is per account; guests only see the sign-in prompt. */

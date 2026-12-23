@@ -8,12 +8,12 @@ import { BOT_EASY_USER_ID, BOT_USER_ID } from './bot';
 
 const SEASON_NAMES: readonly SeasonName[] = ['winter', 'spring', 'summer', 'fall'];
 
-export function isSeasonName(value: unknown): value is SeasonName {
+function isSeasonName(value: unknown): value is SeasonName {
   return typeof value === 'string' && (SEASON_NAMES as readonly string[]).includes(value);
 }
 
 /** Anime-style quarters: Winter Jan-Mar, Spring Apr-Jun, Summer Jul-Sep, Fall Oct-Dec. */
-export function seasonNameForQuarter(quarter: number): SeasonName {
+function seasonNameForQuarter(quarter: number): SeasonName {
   const name = SEASON_NAMES[quarter - 1];
   if (!name) throw new Error(`Invalid season quarter: ${quarter}`);
   return name;
@@ -73,11 +73,11 @@ export function compareSeasons(a: string, b: string): number {
 /* ================= ELO ================= */
 
 export const START_RATING = 1000;
-export const FLOOR_RATING = 100;
+const FLOOR_RATING = 100;
 /** Placement games per season use the larger K factor. */
-export const PLACEMENT_GAMES = 10;
-export const PLACEMENT_K = 100;
-export const STANDARD_K = 50;
+const PLACEMENT_GAMES = 10;
+const PLACEMENT_K = 100;
+const STANDARD_K = 50;
 
 export function expectedScore(rating: number, opponentRating: number): number {
   return 1 / (1 + 10 ** ((opponentRating - rating) / 400));
@@ -112,7 +112,7 @@ export function applyElo(
 
 /* ================= SEASON RESETS ================= */
 
-export type ResetKind = 'soft' | 'hard';
+type ResetKind = 'soft' | 'hard';
 
 /** Jan 1 wipes the ladder; the other three seasons carry half of the distance from 1000. */
 export function resetKindFor(season: SeasonSummary): ResetKind {
@@ -167,7 +167,7 @@ function carriedRatings(db: DatabaseSync, target: SeasonSummary, userId?: string
 
 /* ================= STORED ROWS ================= */
 
-export interface RatingRow {
+interface RatingRow {
   userId: string;
   season: string;
   rating: number;
@@ -178,7 +178,7 @@ export interface RatingRow {
   updatedAt: number;
 }
 
-export interface SeasonMetaRow {
+interface SeasonMetaRow {
   season: string;
   resetDone: boolean;
   resetKind: ResetKind | null;
@@ -272,7 +272,7 @@ export function getRatingRow(db: DatabaseSync, userId: string, season: string): 
 }
 
 /** The account's row for a season, creating it (at its carried rating or 1000) when missing. */
-export function ensureRating(
+function ensureRating(
   db: DatabaseSync,
   userId: string,
   season: SeasonSummary,
@@ -323,7 +323,7 @@ export function getRatingHistory(db: DatabaseSync, userId: string): RatingRow[] 
   return rows.map(toRatingRow).sort((a, b) => compareSeasons(a.season, b.season));
 }
 
-export interface RatingLeaderboardRow {
+interface RatingLeaderboardRow {
   rank: number;
   userId: string;
   name: string;
@@ -353,7 +353,7 @@ export function getRatingLeaderboard(db: DatabaseSync, season: string, limit = 5
 
 /* ================= RANKED MATCHES ================= */
 
-export interface RankedMatchInput {
+interface RankedMatchInput {
   matchId: string;
   winnerId: string;
   loserId: string;
@@ -425,7 +425,7 @@ export function recordRankedMatch(db: DatabaseSync, input: RankedMatchInput): Ra
 
 /* ================= SEASON BADGES ================= */
 
-export interface BadgePlacement {
+interface BadgePlacement {
   label: string;
   rank: number | null;
   percentile: number;
@@ -444,7 +444,7 @@ export function badgePlacement(rank: number, total: number): BadgePlacement | nu
   return null;
 }
 
-export interface SeasonBadgeAward {
+interface SeasonBadgeAward {
   userId: string;
   season: string;
   label: string;

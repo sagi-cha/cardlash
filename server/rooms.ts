@@ -126,7 +126,7 @@ interface Conn {
 }
 
 /** One active match as shown in an account export (GDPR), with its clocks. */
-export interface ActiveMatchExport {
+interface ActiveMatchExport {
   matchId: string;
   mode: GameMode;
   opponent: string;

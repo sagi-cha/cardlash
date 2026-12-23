@@ -90,14 +90,6 @@ export interface PlayDailyMessage {
   type: 'playDaily';
 }
 
-export type CompetitiveClientMessage = QueueJoinMessage | RejoinMatchMessage | ResignMatchMessage | PlayDailyMessage;
-
-export type CompetitiveServerMessage =
-  | QueueStateMessage
-  | ClockStateMessage
-  | RatingUpdateMessage
-  | ActiveMatchesMessage;
-
 /* ================= HTTP PAYLOADS ================= */
 
 /** GET /api/season */
@@ -108,7 +100,7 @@ export interface SeasonPayload {
 }
 
 /** GET /api/rating/:username */
-export interface RatingHistoryEntry {
+interface RatingHistoryEntry {
   season: string;
   rating: number;
   peak: number;
@@ -215,7 +207,7 @@ export interface PlayerProfileStats {
   unranked: ModeRecord;
 }
 
-export interface ClassRecord {
+interface ClassRecord {
   classId: ClassId;
   gamesPlayed: number;
   wins: number;

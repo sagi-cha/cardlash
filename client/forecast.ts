@@ -20,7 +20,7 @@ interface ForecastStatus {
   weak: number;
 }
 
-export interface Forecast {
+interface Forecast {
   /** HP the foe will lose by the time my End Turn finishes. */
   hpLoss: number;
   /** Foe HP after my End Turn (my queue + their turn-start aside ticks), clamped 0..maxHp. */

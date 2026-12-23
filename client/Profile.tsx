@@ -88,7 +88,7 @@ function CrownIcon() {
   );
 }
 
-export function SeasonBadgeChip({ badge, showSeason = false }: { badge: SeasonBadge; showSeason?: boolean }) {
+function SeasonBadgeChip({ badge, showSeason = false }: { badge: SeasonBadge; showSeason?: boolean }) {
   const placement = badge.rank != null;
   return (
     <span
@@ -113,7 +113,7 @@ function recordWinRate(record: { gamesPlayed: number; wins: number }): string {
 
 /* ================= PROFILE PAGE ================= */
 
-export interface ProfileProps {
+interface ProfileProps {
   /** Player whose public profile is shown. */
   username: string;
   /** Signed-in account's id; owner-only controls appear when it matches. */

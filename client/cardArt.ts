@@ -5,7 +5,7 @@ import { CLASSIC_ART } from './classicArt';
 
 /** Card presentation constants: rules-text HTML, pills, cracks and type palettes (no image assets). */
 
-export const CARD_DESC_HTML: Partial<Record<CardId, string>> = {
+const CARD_DESC_HTML: Partial<Record<CardId, string>> = {
   strike: 'Deal <b>6</b> damage.',
   sunder: 'Deal <b>7</b> damage.<br>Apply <b>1 Vulnerable</b>.',
   defend: 'Leave a <b>5 Block</b> ward.',
@@ -95,7 +95,7 @@ export type PillIcon =
   | 'cleanse'
   | 'focus';
 
-export const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number }>> = {
+const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number }>> = {
   strike: { icon: 'sword', value: 6 },
   sunder: { icon: 'sword', value: 7 },
   defend: { icon: 'shield', value: 5 },

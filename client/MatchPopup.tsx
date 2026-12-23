@@ -5,7 +5,7 @@ import { MODE_INFO } from '../shared/modes';
 import { formatAgo } from './QueuePopup';
 import './MatchPopup.css';
 
-export interface MatchPopupProps {
+interface MatchPopupProps {
   /** Active matches for this account, from the activeMatches message. */
   matches: ActiveMatchSummary[];
   onRejoin?: (matchId: string) => void;

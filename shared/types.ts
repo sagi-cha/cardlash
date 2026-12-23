@@ -73,13 +73,13 @@ export interface Aside {
 }
 
 /** A permanent listener card active for one seat (from a Power). */
-export interface ListenerState {
+interface ListenerState {
   uid: string;
   cardId: CardId;
 }
 
 /** A listener as shown to its owner, with the triggers it has left this turn. */
-export interface ListenerView extends ListenerState {
+interface ListenerView extends ListenerState {
   remainingTriggers: number;
 }
 

@@ -41,7 +41,7 @@ export interface DeckWriteInput {
   isPublic: boolean;
 }
 
-export type DeckErrorCode =
+type DeckErrorCode =
   | 'name'
   | 'class'
   | 'size'
@@ -56,14 +56,14 @@ export type DeckErrorCode =
   | 'visibility';
 
 /** One structured problem so the client can point at the right field or card. */
-export interface DeckError {
+interface DeckError {
   code: DeckErrorCode;
   message: string;
   cardId?: CardId;
 }
 
-export type DeckResult = { ok: true; deck: SavedDeck } | { ok: false; errors: DeckError[] };
-export type DeckCodeResult =
+type DeckResult = { ok: true; deck: SavedDeck } | { ok: false; errors: DeckError[] };
+type DeckCodeResult =
   | { ok: true; classId: ClassId; cards: DeckCard[] }
   | { ok: false; errors: DeckError[] };
 
@@ -100,7 +100,7 @@ function normalizeCards(cards: readonly DeckCard[]): DeckCard[] {
 }
 
 /** Total energy cost of a deck (copies included). */
-export function deckPower(cards: readonly DeckCard[]): number {
+function deckPower(cards: readonly DeckCard[]): number {
   let power = 0;
   for (const card of cards) {
     if (!CARD_INDEX.has(card.cardId)) continue;
@@ -178,7 +178,7 @@ export function validateDeck(classId: ClassId, cards: readonly DeckCard[]): Deck
 }
 
 /** Name, class and card-list validation for a create/update body. */
-export function validateDeckInput(input: DeckWriteInput): DeckError[] {
+function validateDeckInput(input: DeckWriteInput): DeckError[] {
   const errors: DeckError[] = [];
   if (normalizeDeckName(input.name) === null) {
     errors.push({ code: 'name', message: `Deck name must be 1-${DECK_NAME_MAX} characters.` });
@@ -193,7 +193,7 @@ export function validateDeckInput(input: DeckWriteInput): DeckError[] {
 
 /* ================= REQUEST BODY ================= */
 
-export type DeckWriteParse =
+type DeckWriteParse =
   | { ok: true; input: DeckWriteInput }
   | { ok: false; errors: DeckError[] };
 
@@ -246,7 +246,7 @@ export function parseDeckWrite(raw: unknown): DeckWriteParse {
   return errors.length > 0 ? { ok: false, errors } : { ok: true, input };
 }
 
-export type DeckVisibilityParse =
+type DeckVisibilityParse =
   | ({ ok: true } & DeckVisibilityPayload)
   | { ok: false; errors: DeckError[] };
 

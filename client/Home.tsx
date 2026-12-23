@@ -58,7 +58,7 @@ const CLOCK_OPTIONS: readonly { value: ClockSeconds; label: string }[] = [
   { value: 1440, label: '24 h' },
 ];
 
-/** Bot practice always runs the Duels ruleset: turn timer, no rating. */
+/** Ranked and Timed bot practice run under the Duels ruleset: turn timer, no rating. */
 function practiceModeFor(mode: GameMode): GameMode {
   return mode === 'ranked' || mode === 'timed' ? 'duels' : mode;
 }

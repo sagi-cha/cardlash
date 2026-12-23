@@ -11,7 +11,7 @@ export const BOT_NAME = 'Cardlash Bot';
 export const BOT_EASY_USER_ID = 'bot-cardlash-easy';
 export const BOT_EASY_NAME = 'Cardlash Easy Bot';
 
-export interface BotProfile {
+interface BotProfile {
   userId: string;
   name: string;
   email: string;
@@ -111,7 +111,7 @@ function easyBotPlan(state: GameState, side: PlayerIndex): BotPlan {
  * improves the score or the opponent is already dead in the preview.
  * The easy difficulty instead uses a deterministic random affordable order.
  */
-export interface BotPlan {
+interface BotPlan {
   state: GameState;
   events: GameEvent[];
   /** Engine actions applied, in order (the exact replay log). */

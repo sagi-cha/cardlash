@@ -10,7 +10,7 @@ import { CardView } from './cards';
 import { formatDuration } from './time';
 import './replay.css';
 
-export interface ReplayProps {
+interface ReplayProps {
   matchId: string;
   onExit: () => void;
 }

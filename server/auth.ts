@@ -2,7 +2,7 @@ import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import type { DatabaseSync } from 'node:sqlite';
 
-export interface AuthOptions {
+interface AuthOptions {
   secret: string;
   baseURL?: string;
 }

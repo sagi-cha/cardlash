@@ -12,14 +12,14 @@ import type { ClassId, GameMode } from '../shared/types';
  */
 
 /** Standard full-pool mode the daily match is played in. */
-export const DAILY_MODE: GameMode = 'duels';
-export const DAILY_BOT_DIFFICULTY: BotDifficulty = 'hard';
-export const DAILY_BOARD_SIZE = 10;
+const DAILY_MODE: GameMode = 'duels';
+const DAILY_BOT_DIFFICULTY: BotDifficulty = 'hard';
+const DAILY_BOARD_SIZE = 10;
 
 const MS_PER_DAY = 86_400_000;
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-export interface DailyConfig {
+interface DailyConfig {
   /** UTC date key, e.g. "2026-12-22". */
   date: string;
   /** Whole days since the Unix epoch; drives the rotating class pair. */
@@ -80,7 +80,7 @@ export function getDailyConfig(date: string): DailyConfig {
 /* ================= scoring ================= */
 
 /** Authoritative result of one daily match attempt. */
-export interface DailyMatchResult {
+interface DailyMatchResult {
   won: boolean;
   /** Rounds survived (the engine's round counter when the match ended). */
   rounds: number;
@@ -102,7 +102,7 @@ export function scoreDailyAttempt(result: DailyMatchResult): number {
 
 /* ================= persistence and queries ================= */
 
-export interface DailyAttemptInput extends DailyMatchResult {
+interface DailyAttemptInput extends DailyMatchResult {
   userId: string;
   /** UTC date key the attempt belongs to. */
   date: string;
@@ -110,7 +110,7 @@ export interface DailyAttemptInput extends DailyMatchResult {
   createdAt?: number;
 }
 
-export interface DailyAttempt {
+interface DailyAttempt {
   id: number;
   date: string;
   score: number;
@@ -193,7 +193,7 @@ export function listDailyAttempts(
   return rows.map(toAttempt);
 }
 
-export interface DailyBoardEntry {
+interface DailyBoardEntry {
   rank: number;
   userId: string;
   name: string;

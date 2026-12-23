@@ -14,9 +14,9 @@ import type { GameAction, GameState } from './types';
  */
 
 /** Trail kind for engine commits: the payload is a GameAction or GameAction[]. */
-export const REPLAY_ACTION_KIND = 'action';
+const REPLAY_ACTION_KIND = 'action';
 /** Trail kind for a chess-clock timeout: the payload is { loser: PlayerIndex }. */
-export const REPLAY_TIMEOUT_KIND = 'timeout';
+const REPLAY_TIMEOUT_KIND = 'timeout';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

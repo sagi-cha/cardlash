@@ -102,7 +102,7 @@ interface ReplayOwnershipExport {
   createdAt: number;
 }
 
-export interface AccountExport {
+interface AccountExport {
   modeStats: ModeStats;
   exportedAt: string;
   account: {

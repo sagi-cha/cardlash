@@ -7,8 +7,7 @@ import type { CardType, GameMode } from './types';
  */
 export const GAME_MODES: readonly GameMode[] = ['quicks', 'duels', 'drafts', 'timed', 'ranked'];
 
-export interface ModeInfo {
-  id: GameMode;
+interface ModeInfo {
   /** Mode name shown on the lobby card. */
   name: string;
   /** 5-10 word description shown on the lobby card. */
@@ -28,35 +27,30 @@ export const ARENA_COLLAPSE_ROUND = 15;
 
 export const MODE_INFO: Record<GameMode, ModeInfo> = {
   quicks: {
-    id: 'quicks',
     name: 'Quick play',
     description: 'Damage-heavy random decks and a brisk turn timer.',
     turnTimeMs: 90_000,
     maxHp: 80,
   },
   duels: {
-    id: 'duels',
     name: 'Duels',
     description: 'The full card pool with more HP and longer turns.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: MAX_HP,
   },
   drafts: {
-    id: 'drafts',
     name: 'Drafts',
     description: 'Draft your deck over several rounds, then duel.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: 80,
   },
   timed: {
-    id: 'timed',
     name: 'Timed',
     description: 'Custom decks on a chess clock you choose.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: MAX_HP,
   },
   ranked: {
-    id: 'ranked',
     name: 'Ranked',
     description: 'Competitive ladder play with ratings and seasons.',
     turnTimeMs: TURN_TIME_MS,

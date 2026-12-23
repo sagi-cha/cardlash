@@ -2,21 +2,21 @@ import type { ClockSeconds } from '../shared/competitive';
 import type { ClassId, GameMode } from '../shared/types';
 
 /** The four unranked modes that share one multi-queue. */
-export const MULTI_QUEUE_MODES: readonly GameMode[] = ['quicks', 'duels', 'drafts', 'timed'];
+const MULTI_QUEUE_MODES: readonly GameMode[] = ['quicks', 'duels', 'drafts', 'timed'];
 /** Ranked always queues alone and never combines with the multi-queue. */
-export const RANKED_MODE: GameMode = 'ranked';
+const RANKED_MODE: GameMode = 'ranked';
 /** Clock choices for Timed mode. */
-export const TIMED_CLOCKS: readonly ClockSeconds[] = [300, 900, 1440];
+const TIMED_CLOCKS: readonly ClockSeconds[] = [300, 900, 1440];
 /** Clock for Timed mode when neither player picked one. */
-export const DEFAULT_TIMED_CLOCK: ClockSeconds = 900;
+const DEFAULT_TIMED_CLOCK: ClockSeconds = 900;
 /** Ranked is fixed at 30 minutes per player. */
 export const RANKED_CLOCK_SECONDS: ClockSeconds = 1800;
 
 /** Ranked rating band: +-100 at first, +100 every 30s, capped at +-600 unless widened. */
-export const RATING_BAND_START = 100;
-export const RATING_BAND_STEP = 100;
-export const RATING_BAND_INTERVAL_MS = 30_000;
-export const RATING_BAND_CAP = 600;
+const RATING_BAND_START = 100;
+const RATING_BAND_STEP = 100;
+const RATING_BAND_INTERVAL_MS = 30_000;
+const RATING_BAND_CAP = 600;
 /** The widen action unlocks after this long without a match. */
 export const WIDEN_AFTER_MS = 180_000;
 /** Same text the HTTP API returns when a queued account tries to change class, deck or settings. */

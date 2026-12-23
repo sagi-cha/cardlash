@@ -8,7 +8,7 @@ import { BOT_EASY_USER_ID, BOT_USER_ID } from './bot';
 
 /** Only wins are ranked; damage/games leaderboards were removed. */
 const LEADERBOARD_METRICS = ['wins'] as const;
-export type LeaderboardMetric = (typeof LEADERBOARD_METRICS)[number];
+type LeaderboardMetric = (typeof LEADERBOARD_METRICS)[number];
 
 export function isLeaderboardMetric(value: unknown): value is LeaderboardMetric {
   return typeof value === 'string' && (LEADERBOARD_METRICS as readonly string[]).includes(value);
@@ -199,7 +199,7 @@ export function getUserClassStats(db: DatabaseSync, userId: string): ClassStats[
     }));
 }
 
-export interface LeaderboardRow {
+interface LeaderboardRow {
   userId: string;
   name: string;
   value: number;

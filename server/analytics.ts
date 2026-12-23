@@ -105,7 +105,7 @@ interface TimelineEntry {
   data: Record<string, unknown>;
 }
 
-export interface StoredPlay {
+interface StoredPlay {
   round: number;
   seat: number;
   cardId: string;
@@ -679,7 +679,7 @@ function parseFilters(raw: { mode?: string | null; version?: string | null; from
   };
 }
 
-export interface RawFilter {
+interface RawFilter {
   mode?: string | null;
   version?: string | null;
   from?: number | null;
@@ -836,7 +836,7 @@ const DURATION_BUCKETS: Array<{ from: number; to: number; label: string }> = [
   { from: 1_200_000, to: Infinity, label: '20m+' },
 ];
 
-export function getAnalyticsOptions(db: DatabaseSync): { versions: string[]; earliest: number | null; latest: number | null } {
+function getAnalyticsOptions(db: DatabaseSync): { versions: string[]; earliest: number | null; latest: number | null } {
   const versions = new Set<string>();
   for (const row of db.prepare('SELECT DISTINCT version FROM analytics_matches').all() as Array<{ version: string }>) {
     versions.add(row.version);
@@ -1498,7 +1498,7 @@ function buildInsights(input: {
 
 /* ================= matches list / detail ================= */
 
-export interface MatchListOptions {
+interface MatchListOptions {
   sort?: 'ended' | 'duration' | 'rounds';
   dir?: 'asc' | 'desc';
   page?: number;
@@ -1589,7 +1589,7 @@ export function listAnalyticsMatches(db: DatabaseSync, raw: RawFilter, opts: Mat
   return { total: totalRow.n, page, pageSize, matches: rows.map(rowToMatchRow) };
 }
 
-export interface AnalyticsExportPayload {
+interface AnalyticsExportPayload {
   exportedAt: string;
   filters: AnalyticsFilters & { timeline: boolean };
   counts: { matches: number; plays: number; draftPicks: number; timeline?: number };

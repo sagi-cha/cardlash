@@ -172,7 +172,7 @@ function makeDeck(state: GameState, deck: readonly CardId[]): CardInstance[] {
   return shufflePile(state, cards);
 }
 
-export interface CreateMatchConfig {
+interface CreateMatchConfig {
   seed: number;
   names: readonly [string, string];
   firstRound?: boolean;
@@ -264,7 +264,7 @@ export function createMatch(config: CreateMatchConfig): GameState {
   return initMatch(mode, seed, config.names, classes, config.firstRound ?? false, seatDeck);
 }
 
-export interface DraftMatchConfig {
+interface DraftMatchConfig {
   seed: number;
   names: readonly [string, string];
   /** Each seat's drafted deck (the global picks plus the class round). */

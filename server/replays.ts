@@ -20,7 +20,7 @@ export interface ReplaySeatDescriptor {
   isBot: boolean;
 }
 
-export interface ReplayOwnerInput {
+interface ReplayOwnerInput {
   userId: string;
   seat: PlayerIndex;
 }

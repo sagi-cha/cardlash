@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { MIGRATIONS } from './migrations';
 
-export interface OpenedDb {
+interface OpenedDb {
   db: DatabaseSync;
   secret: string;
 }

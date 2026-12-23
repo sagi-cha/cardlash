@@ -762,22 +762,6 @@
   color: var(--h-brass);
 }
 
-.history-row__delta {
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--h-tint-strong);
-  font-family: var(--h-mono);
-  font-size: 11px;
-}
-
-.history-row__delta--up {
-  color: var(--h-good);
-}
-
-.history-row__delta--down {
-  color: var(--h-danger-text);
-}
-
 .history-row__date {
   margin-left: auto;
   font-family: var(--h-mono);

@@ -2,7 +2,7 @@ import type { ClientMessage, ServerMessage } from '../shared/protocol';
 
 export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
-export interface SocketCallbacks {
+interface SocketCallbacks {
   onMessage: (msg: ServerMessage) => void;
   onOpen: () => void;
   onStatus: (status: ConnectionStatus) => void;

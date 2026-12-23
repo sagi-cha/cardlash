@@ -30,7 +30,7 @@ const BOARD_SUBTITLE: Record<LeaderboardType, string> = {
   daily: 'Best daily challenge scores',
 };
 
-export interface LeaderboardProps {
+interface LeaderboardProps {
   /** Signed-in account's username, highlighted in the table. */
   currentUsername?: string | null;
   /** Opens a player's public profile. */
