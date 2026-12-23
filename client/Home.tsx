@@ -33,6 +33,7 @@ import { MatchPopup } from './MatchPopup';
 import { Players } from './Players';
 import { Profile } from './Profile';
 import { QueuePopup } from './QueuePopup';
+import { RulesPanel } from './rules';
 import { formatAgo } from './time';
 import { SettingsTab } from './SettingsTab';
 import './Home.css';
@@ -170,6 +171,7 @@ export function Home({
   const [meta, setMeta] = useState<{ version: string; changelog: ChangelogEntry[] } | null>(null);
   const [instanceStats, setInstanceStats] = useState<InstanceStats | null>(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [clockSeconds, setClockSeconds] = useState<ClockSeconds>(900);
   const connected = status === 'open';
   const userId = user?.id ?? null;
@@ -382,6 +384,9 @@ export function Home({
           <button type="button" className="home-footer__link" onClick={onOpenCookieSettings}>
             Cookie settings
           </button>
+          <button type="button" className="home-footer__link" onClick={() => setRulesOpen(true)}>
+            How to play
+          </button>
           {meta && (
             <button type="button" className="home-footer__link" onClick={() => setChangelogOpen(true)}>
               Changelog
@@ -390,6 +395,19 @@ export function Home({
           {meta && <span className="home-footer__version">v{meta.version}</span>}
         </footer>
       </div>
+
+      {rulesOpen && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="How to play">
+          <div className="overlay__card rules-panel__card">
+            <RulesPanel />
+            <div className="modal-actions">
+              <button className="gold-btn" type="button" onClick={() => setRulesOpen(false)}>
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="home-float-dock">
         {(activeMatches?.length ?? 0) > 0 && (
@@ -676,6 +694,7 @@ function PlayTab({
           <p className="home-class__passive">
             <b>{CLASSES[classId].name}</b> · {CLASSES[classId].passive}
           </p>
+          <p className="home-class__numbers">{CLASSES[classId].numbers}</p>
           <div className="home-class__deck">
             <span className="home-class__deck-label">Deck</span>
             <span className="home-class__deck-name">{activeDeck ? activeDeck.name : 'No active deck'}</span>
@@ -766,6 +785,7 @@ function PlayTab({
                   type="button"
                   className={`home-mode-chip${active ? ' home-mode-chip--active' : ''}`}
                   aria-pressed={active}
+                  title={MODE_INFO[mode].description}
                   disabled={queued}
                   onClick={() => toggleMode(mode)}
                 >
@@ -786,6 +806,11 @@ function PlayTab({
             Practice vs bot
           </label>
         </div>
+        <p className="home-mode-row__desc">
+            {shownSelected.length > 0 && !practice
+              ? shownSelected.map(mode => `${MODE_INFO[mode].name}: ${MODE_INFO[mode].description}`).join('  ·  ')
+              : 'Pick a mode to see what it plays like.'}
+        </p>
 
         {!practice && (rankedSelected || timedSelected) && (
           <div className="home-play-panel__options">

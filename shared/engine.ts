@@ -400,7 +400,7 @@ function dealDamage(
     const dealt = hpLoss + absorbed;
     if (dealt > 0) {
       fireListeners(state, 'damageDealt', source, dealt, events);
-      if (hpLoss > 0) fireListeners(state, 'damageTaken', target, hpLoss, events);
+      fireListeners(state, 'damageTaken', target, dealt, events);
     }
   }
   // A listener may have healed the target back up; report the live outcome.
@@ -509,6 +509,24 @@ function expireAside(state: GameState, holder: PlayerIndex, aside: Aside, events
   events.push({ type: 'asideExpired', player: holder, aside: { ...aside, roundsLeft: 0 } });
 }
 
+/**
+ * Expire an aside whose rounds ran out, unless it carries a turn-start rider that
+ * still has to fire this turn: the rider pass runs after the tick, so the last
+ * round of an "N rounds: at your turn start" aside must survive the tick.
+ */
+function expireAsideIfDue(state: GameState, holder: PlayerIndex, aside: Aside, events: GameEvent[]): void {
+  if (aside.roundsLeft > 0) return;
+  if (CARDS[aside.cardId]?.listener?.on === 'turnStarted') return;
+  expireAside(state, holder, aside, events);
+}
+
+/** Expire every aside that was kept alive through the turn-start rider pass. */
+function expireDueAsides(state: GameState, holder: PlayerIndex, events: GameEvent[]): void {
+  for (const aside of [...state.players[holder].asides]) {
+    if (aside.roundsLeft <= 0) expireAside(state, holder, aside, events);
+  }
+}
+
 /** Tick beside-player asides at turn start: poison/curse/damage first, then statuses, wards, heals/buffs. */
 function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[]): boolean {
   const p = state.players[player];
@@ -528,7 +546,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       } else {
         events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal });
       }
-      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      expireAsideIfDue(state, player, aside, events);
       if (lethal) {
         finishMatch(state, otherPlayer(player), 'hp', events);
         return true;
@@ -544,7 +562,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
         events.push({ type: 'asideTicked', player, kind, amount: healed, roundsLeft, hpAfter: p.hp, lethal: false });
       }
       if (healed > 0) fireListeners(state, 'hpHealed', player, healed, events);
-      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      expireAsideIfDue(state, player, aside, events);
       continue;
     }
     if (kind === 'strengthSelf') {
@@ -552,12 +570,12 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       p.strengthRound = state.turn;
       events.push({ type: 'strengthGained', player, amount: aside.amount, strengthAfter: p.strength });
       events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
-      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      expireAsideIfDue(state, player, aside, events);
       continue;
     }
     if (kind === 'energySelf') {
       events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
-      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      expireAsideIfDue(state, player, aside, events);
       continue;
     }
     if (kind === 'weakHolder') {
@@ -565,7 +583,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       p.weakRound = state.turn;
       events.push({ type: 'weakApplied', source: aside.owner, target: player, amount: aside.amount, weakAfter: p.weak });
       events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
-      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      expireAsideIfDue(state, player, aside, events);
       continue;
     }
     if (kind === 'vulnTarget') {
@@ -582,13 +600,13 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
         absorbed: 0,
       });
       events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
-      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      expireAsideIfDue(state, player, aside, events);
       continue;
     }
     if (kind === 'wardSelf') {
       addWard(state, player, aside.sourceCardId ?? aside.cardId, aside.amount, `c${state.nextUid++}`, events, undefined, true);
       events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
-      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      expireAsideIfDue(state, player, aside, events);
       continue;
     }
     if (kind === 'pyreBoth') {
@@ -603,7 +621,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       }
       const lethal = p.hp <= 0;
       events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal });
-      if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+      expireAsideIfDue(state, player, aside, events);
       // If both players die together, the active/owning player loses.
       if (lethal) {
         finishMatch(state, enemy, 'hp', events);
@@ -632,7 +650,7 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       continue;
     }
     events.push({ type: 'asideTicked', player, kind, amount: aside.amount, roundsLeft, hpAfter: p.hp, lethal: false });
-    if (aside.roundsLeft <= 0) expireAside(state, player, aside, events);
+    expireAsideIfDue(state, player, aside, events);
   }
   return false;
 }
@@ -681,6 +699,7 @@ function fireListeners(
     if ((state.procCounts[key] ?? 0) >= MAX_TRIGGERS_PER_LISTENER) continue;
     const listener = CARDS[inst.cardId]?.listener;
     if (!listener || listener.on !== on) continue;
+    if (listener.onlyType != null && listener.onlyType !== cardType) continue;
     if (listener.chance != null && !chance(state, listener.chance)) continue;
     state.procCounts[key] = (state.procCounts[key] ?? 0) + 1;
     state.listenerTriggers += 1;
@@ -975,8 +994,6 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   for (let i = 0; i < p.ironSkin; i++) {
     addWard(state, player, 'ironskin', 2, `c${state.nextUid++}`, events, undefined, true);
   }
-  fireListeners(state, 'turnStarted', player, 0, events);
-  if (settleDeaths(state, events)) return;
   const bonus = p.bonusEnergy + curseBonus + wellspringBonus;
   p.energy = p.maxEnergy + bonus;
   p.bonusEnergy = 0;
@@ -990,6 +1007,12 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   p.overspendHpLost = 0;
   p.discountCardUid = null;
   drawToHandSize(state, player, events);
+  // Turn-start riders resolve after the refill and the hand top-up: energy they
+  // grant lands on top of the refill instead of being overwritten by it, and
+  // cards they draw are added instead of absorbed by the top-up.
+  fireListeners(state, 'turnStarted', player, 0, events);
+  expireDueAsides(state, player, events);
+  if (settleDeaths(state, events)) return;
 }
 
 function fail(code: RuleErrorCode, message: string): ActionResult {
@@ -1581,7 +1604,8 @@ function resolveCard(
       kind: 'attack',
       actor: side,
       cardId: def.id,
-      damage: outcome.damage ? outcome.damage.amount : 0,
+      damage: outcome.damage ? outcome.damage.hpLoss : 0,
+      ...(outcome.damage && outcome.damage.absorbed > 0 ? { absorbed: outcome.damage.absorbed } : {}),
       vuln: outcome.vulnAmount > 0 ? outcome.vulnAmount : null,
       weak: outcome.weakAmount > 0 ? outcome.weakAmount : null,
     });

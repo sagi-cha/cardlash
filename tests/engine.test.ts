@@ -1202,13 +1202,13 @@ describe('expansion cards', () => {
     expect(out.state.players[0].wards[1]).toMatchObject({ hp: 3, maxHp: 5 });
   });
 
-  it('Cleanse costs 2, removes Weak and Vulnerable, and leaves a 3 Block ward', () => {
-    expect(CARDS.cleanse.cost).toBe(2);
-    const s = craft({ p0: ['cleanse'], p0Weak: 2, p0Vuln: 2, p0Energy: 2 });
+  it('Cleanse costs 1 and removes Weak and Vulnerable', () => {
+    expect(CARDS.cleanse.cost).toBe(1);
+    const s = craft({ p0: ['cleanse'], p0Weak: 2, p0Vuln: 2, p0Energy: 1 });
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
     expect(out.state.players[0].weak).toBe(0);
     expect(out.state.players[0].vuln).toBe(0);
-    expect(out.state.players[0].wards[0]).toMatchObject({ hp: 3 });
+    expect(out.state.players[0].wards).toHaveLength(0);
   });
 
   it('Siphon Ward shatters the newest enemy ward and heals 3', () => {

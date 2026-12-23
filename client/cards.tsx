@@ -65,6 +65,7 @@ export function CardView({
       onBlur={onBlur}
     >
       <div className="card__cost">{def.cost}</div>
+      <div className="card__type" title={`Card type: ${def.type}`}>{def.type}</div>
       <div className="card__frame">
         <div className="card__art" dangerouslySetInnerHTML={{ __html: cardArtFor(cardId) }} />
         <div className="card__title">{def.name}</div>
@@ -73,7 +74,7 @@ export function CardView({
         </div>
       </div>
       {pillShown != null && (
-        <div className="card__pill">
+        <div className="card__pill" title={pillValue != null ? 'Block left' : `${pill.label} ${pillShown ?? ''}`.trim()}>
           <span className="card__pill-icon" dangerouslySetInnerHTML={{ __html: PILL_ICON_SVG[pill.icon] }} />
           <span className="card__pill-value">{pillShown}</span>
         </div>

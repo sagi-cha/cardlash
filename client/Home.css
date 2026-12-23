@@ -331,6 +331,23 @@
   font-weight: 500;
 }
 
+.home-class__numbers {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--h-text-3);
+  opacity: 0.85;
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-mode-row__desc {
+  flex: 1 1 100%;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--h-text-3);
+  margin: 0;
+}
+
 .home-class__deck {
   display: flex;
   align-items: center;

@@ -69,7 +69,7 @@ function clonePlayer(view: PlayerView, own: boolean): GameState['players'][numbe
     draw: [],
     discard: [],
     wards: view.wards.map(w => ({ ...w })),
-    turnPlays: [],
+    turnPlays: [...view.turnPlays],
     mulligansLeft: view.mulligansLeft,
     classId: view.classId,
     handSize: view.handSize,

@@ -7,6 +7,7 @@ import type { CardId, CardType, ClassId } from '../shared/types';
 
 import { CardView } from './cards';
 import { CLASS_ICON_SVG } from './classIcons';
+import { RulesBlock } from './rules';
 
 const TYPE_ORDER: CardType[] = ['attack', 'skill', 'power', 'aside', 'instant'];
 
@@ -213,20 +214,7 @@ export function Library() {
             Cards are grouped by type, then by class. Every mode draws from the 150-card global pool plus
             the 48 class cards.
           </p>
-          <div className="cards-lib__rules">
-            <span><b>Energy</b> refills to 4 each turn; bonus energy stacks above the cap.</span>
-            <span><b>Wards</b> soak damage and stay on the table until destroyed; the oldest ward is the one left first.</span>
-            <span><b>Queue</b> cards on the mat, then End Turn to resolve them left to right.</span>
-            <span><b>Instants</b> resolve immediately when played.</span>
-            <span><b>Round 1</b> is simultaneous: both players lock in, then cards resolve alternating from seat 0.</span>
-            <span><b>Asides</b> sit beside a player and tick at the start of their turn for the listed rounds.</span>
-            <span><b>Powers</b> stay in play and trigger whenever their text says so.</span>
-            <span><b>Marks</b> are tags left on a seat. Playing a card with a matching tag consumes the mark and fires a combo.</span>
-            <span><b>Combos</b> are named after their pair, e.g. <b>Fire + Poison</b>; hover the chip on the table for the effect.</span>
-            <span><b>Poison</b> deals its damage at the victim’s turn start, ignoring wards.</span>
-            <span><b>Strength</b> adds +1 damage per attack hit per stack; <b>Vulnerable</b> takes 50% more, <b>Weak</b> deals 50% less. Each fades by 1 per round.</span>
-            <span><b>Bleed</b>: lose HP equal to stacks at your turn end, then lose 1 stack.</span>
-          </div>
+          <RulesBlock />
         </section>
 
         {typeSections.map(({ type, ids }) => {
@@ -279,6 +267,7 @@ export function Library() {
                   {open && (
                     <>
                       <p className="cards-lib__class-passive">{CLASSES[classId].passive}</p>
+                      <p className="cards-lib__class-numbers">{CLASSES[classId].numbers}</p>
                       <div className="cards-lib__grid">{ids.map(cardItem)}</div>
                     </>
                   )}

@@ -38,6 +38,7 @@ function view(partial: Partial<PlayerView>): PlayerView {
     bulwark: 0,
     ironSkin: 0,
     dealtDamageLastTurn: false,
+    turnPlays: [],
     poison: { amount: 0, rounds: 0 },
     hand: [],
     handCount: 0,

@@ -298,7 +298,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     const resolved2 = must(applyAction(s2, { type: 'endTurn', side: 0 }));
     expect(resolved2.players[0].weak).toBe(0);
     expect(resolved2.players[0].vuln).toBe(0);
-    expect(resolved2.players[0].wards[0]).toMatchObject({ hp: 3 });
+    expect(resolved2.players[0].wards).toHaveLength(0);
     expect(resolved2.players[1].hp).toBe(MAX_HP - 6);
   });
 

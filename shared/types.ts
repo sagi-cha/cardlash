@@ -142,7 +142,7 @@ export interface PlayerState {
 }
 
 export type LogEntry =
-  | { kind: 'attack'; actor: PlayerIndex; cardId: CardId; damage: number; vuln: number | null; weak?: number | null }
+  | { kind: 'attack'; actor: PlayerIndex; cardId: CardId; damage: number; absorbed?: number; vuln: number | null; weak?: number | null }
   | { kind: 'skill'; actor: PlayerIndex; cardId: CardId; ward: number; healed?: number; drawn?: number; stolen?: number; shattered?: number; reinforced?: number }
   | { kind: 'power'; actor: PlayerIndex; cardId: CardId; strength: number; drawn?: number }
   | { kind: 'aside'; actor: PlayerIndex; cardId: CardId; target: PlayerIndex; amount: number; rounds: number }
@@ -301,6 +301,8 @@ export interface PlayerView {
   ironSkin: number;
   /** True if this player dealt damage to the opponent during their most recent turn (Riposte). */
   dealtDamageLastTurn: boolean;
+  /** Cards this player has resolved this turn, in order (public: the log already names them). */
+  turnPlays: readonly CardId[];
   /** Public poison status: damage taken at this player's turn start, ticks remaining. */
   poison: { amount: number; rounds: number };
   /** Only populated for the viewer's own seat. */

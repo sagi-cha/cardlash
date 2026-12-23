@@ -17,7 +17,7 @@ resolves against exactly one HP + ward pool.
 | Rules engine  | Pure, deterministic, no DOM/Node APIs. Lives in `shared/`, imported by the server.              |
 | RNG           | Seeded. Shuffles and proc chance rolls are reproducible from the match seed.                     |
 | Classes       | Six arena classes (`shared/classes.ts`): Warden (wards), Assassin (Bleed), Berserker (overspend Energy for HP), Arcanist (Power discount), Oracle (longer asides), Duelist (hand 7). Each has 8 signature cards outside the 150-card global pool. Non-draft decks shuffle in 4 random class cards; the draft's 11th round offers all 8 and the player picks 4. |
-| Procs         | Two layers (`shared/procs.ts` + engine). Tag reactions: cards and marks carry Fire/Poison/Bleed/Frost/Arcane/Physical style tags and a data-driven table fires named combos (chain depth 2, 2 procs per card per turn, no global damage cap but small proc damage). Listeners: "whenever X, do Y" riders on Powers (permanent) and Asides (while they last), at most twice per listener and four triggers per turn. Chance rolls use the seeded RNG and listener effects never chain listeners. |
+| Procs         | Two layers (`shared/procs.ts` + engine). Tag reactions: cards and marks carry Fire/Poison/Bleed/Frost/Arcane/Physical style tags and a data-driven table fires named combos (chain depth 2, 2 procs per card per turn, no global damage cap but small proc damage). Listeners: "whenever X, do Y" riders on Powers (permanent) and Asides (while they last), at most twice per listener and four triggers per turn. Chance rolls use the seeded RNG and listener effects never chain listeners. "Whenever the enemy damages you" counts any hit that reached you, ward-absorbed or not. |
 | Game modes    | Five modes. Unranked, each with its own queue and wins leaderboard: **Quick play** (4 class cards + 28 quota cards → 32-card deck, 80 HP, 90s turns), **Duels** (the whole 150-card pool + 4 class cards + repeats, 100 HP, 120s turns), **Drafts** (10 rounds of 15 offers with 3 picks plus an 11th class round (8 offered, pick 4) → 34-card deck, no draft clock; then an 80 HP, 120s-turn match) and **Timed** (custom decks on a chosen 5 min / 15 min / 24 h chess clock). **Ranked** is a separate queue: custom decks, a 30-minute clock and true Elo. Multi-queue covers any subset of the four unranked modes at once; Ranked is never combined. |
 | Deck          | One standard ruleset: the card pool is the 150-card global pool (`shared/pools.ts`) plus the 48 class cards (`shared/classes.ts`). |
 | Art           | Card art is CSS/SVG only (no image assets); profile pictures are user-uploaded WebP avatars.    |
@@ -63,6 +63,13 @@ mockups/   standalone style explorations — not shipped
 - The client never derives damage, block, or draw order. It renders what the server sent. The one
   exception is the cosmetic hand/queue damage forecast, which is display-only and never sent back.
 - Card definitions are data plus small effect functions. No effect DSL.
+- Card face text lives once, in `CARDS[id].text` (`shared/cards.ts`), with `\n` marking line breaks; the
+  client renders it (numbers bolded) and the Library and the "How to play" panel read the same strings.
+  Card faces also print the card type and a pill badge for the headline number.
+- Card text is written for a player who has never seen the game: totals instead of deltas ("Deals 12 if…"),
+  named targets, explicit timing ("before the hit", "left in your hand", "last round"), and
+  "For N rounds: at your turn start, …" for every aside. Terms the faces lean on are defined in the
+  Library rules legend and the in-match "How to play" panel.
 - Strict TypeScript, no `any`.
 - Update this file when an architectural decision changes.
 
@@ -116,6 +123,8 @@ conversation resolution, and blocks force pushes and deletion.
   cards as backs (count only, identities redacted) until they resolve. All queued cards, including wards and
   asides, stay in the middle queue row until End Turn; only then do wards move to the ward row and asides to
   their side columns.
+- **Aside riders:** an aside whose text says "at your turn start" fires on every one of its N rounds,
+  the last included; the aside expires after that final rider pass.
 - **Aside cards:** Regrowth resolves into a persistent aside beside its owner (heals 2 at the owner's turn start
   for 3 rounds, then returns to discard). Venom resolves into a persistent aside beside its *victim* (2 damage,
   bypassing wards, at the victim's turn start for 2 rounds, then returns to its owner's discard) — poison kills

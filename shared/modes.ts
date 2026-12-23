@@ -28,31 +28,31 @@ export const ARENA_COLLAPSE_ROUND = 15;
 export const MODE_INFO: Record<GameMode, ModeInfo> = {
   quicks: {
     name: 'Quick play',
-    description: 'Damage-heavy random decks and a brisk turn timer.',
+    description: 'Random 32-card deck, 80 HP, 90-second turns.',
     turnTimeMs: 90_000,
     maxHp: 80,
   },
   duels: {
     name: 'Duels',
-    description: 'The full card pool with more HP and longer turns.',
+    description: 'The full card pool, 100 HP, 120-second turns.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: MAX_HP,
   },
   drafts: {
     name: 'Drafts',
-    description: 'Draft your deck over several rounds, then duel.',
+    description: 'Draft 34 cards over 11 rounds, then duel.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: 80,
   },
   timed: {
     name: 'Timed',
-    description: 'Custom decks on a chess clock you choose.',
+    description: 'Your saved deck; the clock runs only on your turn.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: MAX_HP,
   },
   ranked: {
     name: 'Ranked',
-    description: 'Competitive ladder play with ratings and seasons.',
+    description: 'Rated 30-minute chess clock with Elo and season badges.',
     turnTimeMs: TURN_TIME_MS,
     maxHp: MAX_HP,
   },
