@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 
 const MAX_BODY = 2000;
 
@@ -145,7 +146,8 @@ export function BugReportLauncher({ user }: { user: { id: string; name: string }
       >
         <BugIcon />
       </button>
-      {open && (
+      {open &&
+        createPortal(
         <div
           className="bug-overlay"
           role="dialog"
@@ -232,7 +234,8 @@ export function BugReportLauncher({ user }: { user: { id: string; name: string }
               </>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

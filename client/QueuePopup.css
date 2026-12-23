@@ -42,6 +42,12 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .queue-popup__dot {
+    animation: none;
+  }
+}
+
 .queue-popup__modes {
   flex: 1;
   min-width: 0;
