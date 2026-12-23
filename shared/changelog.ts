@@ -6,6 +6,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.14.0',
+    date: '2026-12-23',
+    changes: [
+      'One name per effect: Curse is now Poison everywhere (Doomstrike, Hemorrhage), Venom is called Poison, Regrowth is Regeneration, and Ember Curse is Ember Pact.',
+      'Opaque card names now say what they do, e.g. Ley Line is Ward on Aside, Killer Instinct is Strength on Attack, Soul Harvest is Draw on Damage, and the three Poise cards are named after their effects.',
+      'Combo chips are named after the pair that triggers them (Fire + Poison, Frost + Vulnerable...) and show their effect on hover.',
+      'The Physical tag is now Steel, so mark cards read as Fire Mark, Frost Mark, Arcane Mark, Bleed Mark and Steel Mark.',
+      'Status chips spell out their numbers: Strength adds +1 damage per hit per stack, Vulnerable takes 50% more, Weak deals 50% less, Bleed loses HP equal to stacks.',
+      'The card library has a glossary for wards, asides, powers, marks, combos, poison, Strength, Vulnerable, Weak and Bleed.',
+      'Pain Engine costs 1 and no longer gains Energy, so it never silently banks energy for next turn.',
+    ],
+  },
+  {
     version: '0.13.0',
     date: '2026-12-23',
     changes: [

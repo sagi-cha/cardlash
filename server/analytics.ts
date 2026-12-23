@@ -472,10 +472,6 @@ export class MatchAnalytics {
           break;
         }
         case 'asideTicked': {
-          if (ev.kind === 'curseTarget') {
-            const other: PlayerIndex = ev.player === 0 ? 1 : 0;
-            this.accum[other].damageDealt += ev.amount;
-          }
           this.push(ev.player, 'asideTicked', null, { kind: ev.kind, amount: ev.amount, roundsLeft: ev.roundsLeft, hpAfter: ev.hpAfter, lethal: ev.lethal });
           break;
         }

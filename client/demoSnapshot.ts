@@ -131,7 +131,7 @@ function scenario1(): GameSnapshot {
     queuedCount: 0,
     asides: [
       { uid: 'a-ven', cardId: 'venom', owner: 0, kind: 'poisonTarget', amount: 2, roundsLeft: 2 },
-      { uid: 'a-doom', cardId: 'doomstrike', owner: 0, kind: 'curseTarget', amount: 3, roundsLeft: 2 },
+      { uid: 'a-doom', cardId: 'doomstrike', owner: 0, kind: 'poisonTarget', amount: 3, roundsLeft: 2 },
       { uid: 'a-reg2', cardId: 'regrowth', owner: 1, kind: 'healSelf', amount: 2, roundsLeft: 3 },
     ],
     wards: [{ uid: 'f1', cardId: 'defend', hp: 3, maxHp: 5 }],
