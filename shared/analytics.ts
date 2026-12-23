@@ -1,4 +1,7 @@
-import type { CardId, CardType, ClassId, GameMode, MatchEndReason, RulesetId } from './types';
+import type { CardId, CardType, ClassId, GameMode, MatchEndReason } from './types';
+
+/** Rules a match was played under. Only analytics keeps this: old rows say classic/experimental. */
+export type AnalyticsRuleset = 'classic' | 'experimental' | 'standard';
 
 /** How a seat was filled, from the analytics point of view. */
 export type AnalyticsSeatType = 'human' | 'bot';
@@ -67,7 +70,7 @@ export interface AnalyticsMatchRow {
   endedAt: number;
   version: string;
   mode: GameMode;
-  ruleset: RulesetId;
+  ruleset: AnalyticsRuleset;
   durationMs: number;
   rounds: number;
   turns: number;
@@ -104,7 +107,7 @@ export interface AnalyticsSeatSummary {
   deck: CardId[];
 }
 
-interface AnalyticsTimelineEntry {
+export interface AnalyticsTimelineEntry {
   seq: number;
   round: number;
   seat: number;
@@ -196,7 +199,7 @@ export interface AnalyticsSummaryPayload {
   roundsHistogram: Array<{ rounds: number; count: number }>;
   hpRemainingHistogram: Array<{ from: number; to: number; count: number }>;
   damageHistogram: Array<{ from: number; to: number; count: number }>;
-  endReasonByMode: Array<{ mode: GameMode; hp: number; surrender: number; forfeit: number }>;
+  endReasonByMode: Array<{ mode: GameMode; hp: number; surrender: number; forfeit: number; timeout: number }>;
   surrenderRounds: Array<{ round: number; count: number }>;
   cards: AnalyticsCardRow[];
   drafts: {

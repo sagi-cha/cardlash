@@ -6,6 +6,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.10.0',
+    date: '2026-12-22',
+    changes: [
+      'One standard ruleset: the former experimental rules - six classes, procs and the 150-card pool - are now the only rules. The ruleset toggle, classic pool and split stats are gone.',
+      'Ranked mode with true Elo ratings, seasons (Winter Jan-Mar, Spring Apr-Jun, Summer Jul-Sep, Fall Oct-Dec), soft resets between seasons, a hard reset on New Year and season badges - a crown with your exact placement for the top 1%.',
+      'Chess clocks: Timed mode with a 5 minute, 15 minute or 24 hour clock, Ranked fixed at 30 minutes. The clock runs only on your turn, keeps running while you are away, and running out loses the match.',
+      'Multi-queue: wait on several unranked modes at once, with a widening search and a floating queue popup while you browse the site.',
+      'Custom decks: exactly 40 cards (36 from the pool plus 4 of your class), max 2 copies, a power ceiling of 52, 10 slots, public/private visibility and deck codes. Used by Timed and Ranked.',
+      'Players tab: search players and open public profiles with overview, statistics (win rate and per-mode records), public decks and match history.',
+      'Daily challenge: one shared seeded match per day against the hard bot with a rotating class pair, unlimited attempts and a leaderboard of the best attempt per account.',
+      'Replays: every finished match keeps an anonymous action log with a step-through viewer and share links, driven by the same rules engine as the live game.',
+      'Live matches are stored in the database: a server restart no longer drops them, and you can rejoin or resign an active match from any device.',
+      'Bots are practice only: bot matches no longer count for stats and bots are gone from every leaderboard.',
+      'Reworked homepage (profile, class and deck, daily card, play panel) and leaderboards with Rating, Wins and Daily tabs.',
+      'Unique display names, and account deletion now ends your live matches and removes every trace of your account.',
+    ],
+  },
+  {
     version: '0.9.0',
     date: '2026-12-22',
     changes: [

@@ -5,7 +5,7 @@ import { CLASSIC_ART } from './classicArt';
 
 /** Card presentation constants: rules-text HTML, pills, cracks and type palettes (no image assets). */
 
-export const CARD_DESC_HTML: Partial<Record<CardId, string>> = {
+const CARD_DESC_HTML: Partial<Record<CardId, string>> = {
   strike: 'Deal <b>6</b> damage.',
   sunder: 'Deal <b>7</b> damage.<br>Apply <b>1 Vulnerable</b>.',
   defend: 'Leave a <b>5 Block</b> ward.',
@@ -29,9 +29,7 @@ export const CARD_DESC_HTML: Partial<Record<CardId, string>> = {
   mirrorward: 'Duplicate your <b>newest ward</b>.',
   rally: 'Gain <b>1 Strength</b>.<br>Leave a <b>3 Block</b> ward.',
   sap: 'Apply <b>1 Weak</b>.<br>Draw a card.',
-  juggernaut: 'Gain <b>2 Strength</b>.',
   whetstone: 'Gain <b>1 Strength</b>.<br>Draw a card.',
-  frenzy: 'Gain <b>1 Strength</b>.<br>Apply <b>1 Vulnerable</b> to yourself.',
   embercurse: 'Curse yourself <b>3 rounds</b>:<br>lose <b>2 HP</b> and gain <b>1 Energy</b><br>at your turn start.',
   thornbond: 'Thorns <b>3 rounds</b>:<br>when a ward absorbs damage,<br>the attacker loses <b>1 HP</b>.',
   warbanner: 'Gain <b>1 Strength</b> at your turn start<br>for <b>2 rounds</b>.',
@@ -97,7 +95,7 @@ export type PillIcon =
   | 'cleanse'
   | 'focus';
 
-export const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number }>> = {
+const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number }>> = {
   strike: { icon: 'sword', value: 6 },
   sunder: { icon: 'sword', value: 7 },
   defend: { icon: 'shield', value: 5 },
@@ -121,9 +119,7 @@ export const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number }
   mirrorward: { icon: 'wardCopy', value: 0 },
   rally: { icon: 'banner', value: 1 },
   sap: { icon: 'weak', value: 1 },
-  juggernaut: { icon: 'strength', value: 2 },
   whetstone: { icon: 'strength', value: 1 },
-  frenzy: { icon: 'flame', value: 1 },
   embercurse: { icon: 'flame', value: 2 },
   thornbond: { icon: 'thorn', value: 1 },
   warbanner: { icon: 'banner', value: 1 },

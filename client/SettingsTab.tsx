@@ -3,7 +3,6 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { MAX_NAME_LENGTH } from '../shared/cards';
 import { CLASSES } from '../shared/classes';
 import { GAME_MODES, MODE_INFO } from '../shared/modes';
-import { RULESETS } from '../shared/types';
 import { AuthPanel } from './Auth';
 import { authClient } from './auth';
 import type { MeResponse, SessionUser } from './me';
@@ -17,12 +16,15 @@ export function SettingsTab({
   onMeChange,
   onAuthChanged,
   onAccountDeleted,
+  locked = false,
 }: {
   user: SessionUser | null;
   me: MeResponse | null;
   onMeChange: (me: MeResponse | null) => void;
   onAuthChanged: () => void;
   onAccountDeleted: () => void;
+  /** True while queued: identity and account changes are locked server-side too. */
+  locked?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -255,7 +257,7 @@ export function SettingsTab({
   const career = (
     <section className="settings-section" aria-labelledby="settingsCareer">
       <h3 className="settings-section__title" id="settingsCareer">Career</h3>
-      <p className="settings-section__sub">Your record across all modes and rulesets.</p>
+      <p className="settings-section__sub">Your record across all modes.</p>
       <div className="profile-stats">
         <div className="stat-card"><span>Games played</span><b>{stats.gamesPlayed}</b></div>
         <div className="stat-card"><span>Wins</span><b>{stats.wins}</b></div>
@@ -265,18 +267,6 @@ export function SettingsTab({
       </div>
       {me && (
         <>
-          <div className="profile-modes">
-            {RULESETS.map(ruleset => {
-              const s = me.rulesetStats[ruleset];
-              return (
-                <div key={ruleset} className="stat-card stat-card--mode">
-                  <span>{ruleset === 'classic' ? 'Classic rules' : 'Experimental rules'}</span>
-                  <b>{s.wins} wins</b>
-                  <small>{s.gamesPlayed} games · {rate(s)}% win rate</small>
-                </div>
-              );
-            })}
-          </div>
           <div className="profile-modes">
             {GAME_MODES.map(mode => {
               const m = me.modeStats[mode];
@@ -323,7 +313,7 @@ export function SettingsTab({
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={e => void upload(e)}
-              disabled={busy}
+              disabled={busy || locked}
             />
           </label>
           <div className="auth-panel__hint">PNG, JPEG, WebP or GIF up to 5 MB. Automatically resized and compressed under 1 MB.</div>
@@ -337,7 +327,11 @@ export function SettingsTab({
 
       <section className="settings-section" aria-labelledby="settingsAccount">
         <h3 className="settings-section__title" id="settingsAccount">Account</h3>
-        <p className="settings-section__sub">Update how you sign in.</p>
+        <p className="settings-section__sub">
+          {locked
+            ? 'You are in the queue: identity and account changes are locked until you cancel.'
+            : 'Update how you sign in.'}
+        </p>
         <form className="profile-form" onSubmit={e => void saveName(e)}>
           <label className="lobby__label" htmlFor="profileName">Display name</label>
           <div className="profile-form__row">
@@ -347,10 +341,10 @@ export function SettingsTab({
               type="text"
               value={nameValue}
               maxLength={MAX_NAME_LENGTH}
-              disabled={fieldBusy !== null}
+              disabled={fieldBusy !== null || locked}
               onChange={e => setNameValue(e.target.value)}
             />
-            <button className="gold-btn" type="submit" disabled={fieldBusy !== null}>
+            <button className="gold-btn" type="submit" disabled={fieldBusy !== null || locked}>
               {fieldBusy === 'name' ? 'Saving…' : 'Save'}
             </button>
           </div>
@@ -365,10 +359,10 @@ export function SettingsTab({
               type="email"
               value={emailValue}
               autoComplete="email"
-              disabled={fieldBusy !== null}
+              disabled={fieldBusy !== null || locked}
               onChange={e => setEmailValue(e.target.value)}
             />
-            <button className="gold-btn" type="submit" disabled={fieldBusy !== null}>
+            <button className="gold-btn" type="submit" disabled={fieldBusy !== null || locked}>
               {fieldBusy === 'email' ? 'Saving…' : 'Save'}
             </button>
           </div>
@@ -384,7 +378,7 @@ export function SettingsTab({
               placeholder="Current password"
               autoComplete="current-password"
               value={currentPassword}
-              disabled={fieldBusy !== null}
+              disabled={fieldBusy !== null || locked}
               onChange={e => setCurrentPassword(e.target.value)}
             />
             <input
@@ -394,10 +388,10 @@ export function SettingsTab({
               autoComplete="new-password"
               minLength={8}
               value={newPassword}
-              disabled={fieldBusy !== null}
+              disabled={fieldBusy !== null || locked}
               onChange={e => setNewPassword(e.target.value)}
             />
-            <button className="gold-btn" type="submit" disabled={fieldBusy !== null}>
+            <button className="gold-btn" type="submit" disabled={fieldBusy !== null || locked}>
               {fieldBusy === 'password' ? 'Saving…' : 'Save'}
             </button>
           </div>

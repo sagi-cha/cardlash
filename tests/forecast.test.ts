@@ -88,8 +88,8 @@ describe('forecast vs actual resolution (50 random hands)', () => {
       expect(fc.selfHpAfter, `trial ${trial} self hp`).toBe(resolved.players[actor].hp);
       expect(fc.hpLoss).toBe(Math.max(0, foeHpBefore - fc.foeHpAfter));
       expect(fc.selfLoss).toBeGreaterThanOrEqual(0);
-      expect(fc.selfHpAfter).toBeLessThanOrEqual(s.players[actor].maxHp);
-      expect(fc.foeHpAfter).toBeLessThanOrEqual(s.players[foe].maxHp);
+      expect(fc.selfHpAfter).toBeLessThanOrEqual(resolved.players[actor].maxHp);
+      expect(fc.foeHpAfter).toBeLessThanOrEqual(resolved.players[foe].maxHp);
 
       expect(fc.selfStatus).toEqual({
         strength: resolved.players[actor].strength,
@@ -119,6 +119,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
 
   it('reflects instant self-damage and forecasts queued healing', () => {
     let s = createMatch({ seed: 42, names: ['A', 'B'] });
+    s.firstSeat = 0;
     s.active = 0;
     s.players[0].hp = 40;
     s.players[0].hand = [{ uid: 'bl1', cardId: 'bloodletting' }, { uid: 's1', cardId: 'strike' }];
@@ -143,6 +144,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
 
   it('accounts for Focus, Glass Cannon strength, Riposte and self-status ticks', () => {
     let s = createMatch({ seed: 142, names: ['A', 'B'] });
+    s.firstSeat = 0;
     s.active = 0;
     s.players[0].hand = [
       { uid: 'fc1', cardId: 'focus' },
@@ -170,6 +172,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
 
   it('uses ward state for Shield Bash and Wrecking Ball in the preview', () => {
     let s = createMatch({ seed: 143, names: ['A', 'B'] });
+    s.firstSeat = 0;
     s.active = 0;
     s.players[0].hand = [
       { uid: 'sb1', cardId: 'shieldbash' },
@@ -194,6 +197,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
 
   it('includes Spiked Ward reflection and Siphon Ward healing in the preview', () => {
     let s = createMatch({ seed: 144, names: ['A', 'B'] });
+    s.firstSeat = 0;
     s.active = 0;
     s.players[0].hand = [{ uid: 'st1', cardId: 'strike' }];
     s.players[0].draw = [];
@@ -209,6 +213,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     expect(resolved.players[0].hp).toBe(fc.selfHpAfter);
 
     let s2 = createMatch({ seed: 145, names: ['A', 'B'] });
+    s2.firstSeat = 0;
     s2.active = 0;
     s2.players[0].hp = 40;
     s2.players[0].hand = [{ uid: 'sw1', cardId: 'siphonward' }];
@@ -228,6 +233,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
 
   it('includes opponent turn-start Pyre, Time Bomb, Blood Pact and Lingering Fog', () => {
     let s = createMatch({ seed: 146, names: ['A', 'B'] });
+    s.firstSeat = 0;
     s.active = 0;
     s.players[0].hp = 70;
     s.players[1].hp = 70;
@@ -254,6 +260,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
 
   it('includes Bulwark Doctrine wards and Cleanse in the preview', () => {
     let s = createMatch({ seed: 147, names: ['A', 'B'] });
+    s.firstSeat = 0;
     s.active = 0;
     s.players[0].hand = [
       { uid: 'bd1', cardId: 'bulwarkdoctrine' },
@@ -273,6 +280,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     expect(resolved.players[1].hp).toBe(MAX_HP - 6);
 
     let s2 = createMatch({ seed: 148, names: ['A', 'B'] });
+    s2.firstSeat = 0;
     s2.active = 0;
     s2.players[0].weak = 2;
     s2.players[0].vuln = 2;
@@ -296,6 +304,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
 
   it('Echo repeats a new aside kind in the preview', () => {
     let s = createMatch({ seed: 149, names: ['A', 'B'] });
+    s.firstSeat = 0;
     s.active = 0;
     s.players[0].energy = 4;
     s.players[0].hand = [
@@ -315,6 +324,7 @@ describe('forecast vs actual resolution (50 random hands)', () => {
 
   it('includes foe turn-start poison ticks and queued Weak/Strength/Vulnerable', () => {
     let s = createMatch({ seed: 99, names: ['A', 'B'] });
+    s.firstSeat = 0;
     s.active = 0;
     s.players[0].energy = 4;
     s.players[0].weak = 1;

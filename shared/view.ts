@@ -2,7 +2,7 @@ import { CARDS, asideCardIdForKind } from './cards';
 import { MAX_LISTENER_TRIGGERS_PER_TURN, MAX_TRIGGERS_PER_LISTENER } from './procs';
 import type { AsideKind, CardId, GameEvent, GameSnapshot, GameState, PlayerIndex, PlayerState, PlayerView } from './types';
 
-export interface SnapshotMeta {
+interface SnapshotMeta {
   seq: number;
   deadline: number | null;
   serverNow: number;
@@ -47,6 +47,7 @@ function toPlayerView(
     vulnRound: p.vulnRound,
     weakRound: p.weakRound,
     nextAttackBonus: p.nextAttackBonus,
+    nextAttackVuln: own ? p.nextAttackVuln : 0,
     bloodPact: p.bloodPact,
     bulwark: p.bulwark,
     ironSkin: p.ironSkin,
@@ -96,7 +97,6 @@ export function toSnapshot(state: GameState, viewer: PlayerIndex, meta: Snapshot
     seq: meta.seq,
     you: viewer,
     mode: state.mode,
-    ruleset: state.ruleset,
     firstSeat: state.firstSeat,
     turn: state.turn,
     active: state.active,
@@ -149,9 +149,9 @@ export function asideHolderSeat(cardId: CardId, owner: PlayerIndex): PlayerIndex
   return foeKinds.has(cardId) ? (owner === 0 ? 1 : 0) : owner;
 }
 
-export type EffectiveLastAside = PlayerState['lastAside'];
+type EffectiveLastAside = PlayerState['lastAside'];
 
-export interface AsideEffect {
+interface AsideEffect {
   kind: AsideKind;
   amount: number;
   rounds: number;
