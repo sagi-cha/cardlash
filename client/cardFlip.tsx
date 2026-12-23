@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { CARDS } from '../shared/cards';
 import type { CardId } from '../shared/types';
@@ -20,11 +20,10 @@ export function CardBackContent({ cardId }: { cardId: CardId }) {
   const body = def.detail ?? def.text;
   const weight = body.length + (def.listener ? 40 : 0) + terms.length * 12;
   const density = weight > 200 ? ' is-dense' : weight > 155 ? ' is-tight' : '';
-  // A mouse shows a definition while it rests on the chip; a tap pins it, because
-  // a finger also fires the hover events and they would close it again immediately.
-  const [hoverTerm, setHoverTerm] = useState<string | null>(null);
-  const [pinnedTerm, setPinnedTerm] = useState<string | null>(null);
-  const openTerm = pinnedTerm ?? hoverTerm;
+  // A mouse reads a definition by resting on its chip, a finger by tapping it.
+  // The two must not share a toggle: a click would close what the hover just opened.
+  const [openTerm, setOpenTerm] = useState<string | null>(null);
+  const pointerKind = useRef('mouse');
   const open = terms.find(term => term.key === openTerm);
   return (
     <div className={`card-back card-back--${def.type}${density}`}>
@@ -44,12 +43,23 @@ export function CardBackContent({ cardId }: { cardId: CardId }) {
               tabIndex={-1}
               className="card-back__term"
               aria-expanded={openTerm === term.key}
-              onPointerDown={event => event.stopPropagation()}
-              onPointerEnter={() => setHoverTerm(term.key)}
-              onPointerLeave={() => setHoverTerm(null)}
+              onPointerDown={event => {
+                event.stopPropagation();
+                pointerKind.current = event.pointerType || 'mouse';
+              }}
+              onPointerEnter={event => {
+                if (event.pointerType === 'mouse') setOpenTerm(term.key);
+              }}
+              onPointerLeave={event => {
+                if (event.pointerType === 'mouse') {
+                  setOpenTerm(current => (current === term.key ? null : current));
+                }
+              }}
               onClick={event => {
                 event.stopPropagation();
-                setPinnedTerm(current => (current === term.key ? null : term.key));
+                if (pointerKind.current !== 'mouse') {
+                  setOpenTerm(current => (current === term.key ? null : term.key));
+                }
               }}
               onKeyDown={event => event.stopPropagation()}
             >
