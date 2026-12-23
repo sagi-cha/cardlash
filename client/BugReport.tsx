@@ -35,7 +35,13 @@ function BugIcon() {
   );
 }
 
-export function BugReportLauncher({ user }: { user: { id: string; name: string } | null }) {
+export function BugReportLauncher({
+  user,
+  showLabel = false,
+}: {
+  user: { id: string; name: string } | null;
+  showLabel?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState('');
   const [reports, setReports] = useState<BugReport[] | null>(null);
@@ -144,6 +150,7 @@ export function BugReportLauncher({ user }: { user: { id: string; name: string }
         onClick={openModal}
       >
         <BugIcon />
+        {showLabel && <span className="bug-launcher__label">Report a bug</span>}
       </button>
       {open && (
         <div
