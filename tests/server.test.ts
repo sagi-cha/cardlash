@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { CARDS, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
+import { CARDS, HAND_SIZE, MAX_ENERGY } from '../shared/cards';
 import type { ClientMessage, ServerMessage } from '../shared/protocol';
 import type { GameSnapshot } from '../shared/types';
 import { createAppServer, type AppServerOptions, type CardlashServer } from '../server/app';
@@ -159,7 +159,7 @@ interface Harness {
 }
 
 async function startServer(options: AppServerOptions = {}): Promise<Harness> {
-  const app = createAppServer({ turnTimeMs: 5000, graceMs: 5000, ...options });
+  const app = createAppServer({ turnTimeMs: 5000, graceMs: 5000, seed: () => 1, ...options });
   servers.push(app);
   await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', () => resolve()));
   const { port } = app.server.address() as AddressInfo;
@@ -851,8 +851,8 @@ describe('rematch', () => {
     expect(newHost.snapshot.seq).toBeGreaterThan(seqOver);
     expect(newHost.snapshot.you).toBe(0);
     expect(newGuest.snapshot.you).toBe(1);
-    expect(newHost.snapshot.players[0].hp).toBe(MAX_HP);
-    expect(newHost.snapshot.players[1].hp).toBe(MAX_HP);
+    expect(newHost.snapshot.players[0].hp).toBe(newHost.snapshot.players[0].maxHp);
+    expect(newHost.snapshot.players[1].hp).toBe(newHost.snapshot.players[1].maxHp);
     expect(newHost.snapshot.players[0].hand).toHaveLength(HAND_SIZE);
     // The opening seat alternates for a repeat pairing.
     expect(newHost.snapshot.firstSeat).toBe(1);
@@ -877,7 +877,7 @@ describe('rematch', () => {
   });
 });
 
-async function signUpAndGetCookie(harness: Harness, name = 'Idea Tester'): Promise<string> {
+async function signUpAndGetCookie(harness: Harness, name = `Idea Tester ${Math.random().toString(36).slice(2, 8)}`): Promise<string> {
   const email = `ideas-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
   const signUpRes = await fetch(`${harness.httpUrl}/api/auth/sign-up/email`, {
     method: 'POST',

@@ -2,13 +2,13 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { isClassId } from '../shared/classes';
 import { GAME_MODES, isGameMode } from '../shared/modes';
-import type { ClassId, GameEvent, GameMode, RulesetId } from '../shared/types';
+import type { ClassId, GameEvent, GameMode } from '../shared/types';
 
 import { BOT_EASY_USER_ID, BOT_USER_ID } from './bot';
 
 /** Only wins are ranked; damage/games leaderboards were removed. */
 const LEADERBOARD_METRICS = ['wins'] as const;
-export type LeaderboardMetric = (typeof LEADERBOARD_METRICS)[number];
+type LeaderboardMetric = (typeof LEADERBOARD_METRICS)[number];
 
 export function isLeaderboardMetric(value: unknown): value is LeaderboardMetric {
   return typeof value === 'string' && (LEADERBOARD_METRICS as readonly string[]).includes(value);
@@ -40,6 +40,8 @@ function emptyModeStats(): ModeStats {
     quicks: emptyStats(),
     duels: emptyStats(),
     drafts: emptyStats(),
+    timed: emptyStats(),
+    ranked: emptyStats(),
   };
 }
 
@@ -67,8 +69,6 @@ export interface MatchRecord {
   userId: string;
   /** Game mode the match was played in; stats and leaderboards are kept per mode. */
   mode: GameMode;
-  /** Rules version the match was played under; stats are kept separate per ruleset. */
-  ruleset: RulesetId;
   /** Class the player used, when the match had classes. */
   classId: ClassId | null;
   won: boolean;
@@ -79,9 +79,9 @@ export interface MatchRecord {
 export function recordMatch(db: DatabaseSync, records: readonly MatchRecord[]): void {
   if (records.length === 0) return;
   const modeStmt = db.prepare(`
-    INSERT INTO user_mode_stats (user_id, mode, ruleset, games_played, wins, damage_dealt, damage_blocked)
-    VALUES (?, ?, ?, 1, ?, ?, ?)
-    ON CONFLICT(user_id, mode, ruleset) DO UPDATE SET
+    INSERT INTO user_mode_stats (user_id, mode, games_played, wins, damage_dealt, damage_blocked)
+    VALUES (?, ?, 1, ?, ?, ?)
+    ON CONFLICT(user_id, mode) DO UPDATE SET
       games_played = games_played + 1,
       wins = wins + excluded.wins,
       damage_dealt = damage_dealt + excluded.damage_dealt,
@@ -99,8 +99,7 @@ export function recordMatch(db: DatabaseSync, records: readonly MatchRecord[]): 
   db.exec('BEGIN IMMEDIATE');
   try {
     for (const r of records) {
-      const ruleset = r.ruleset ?? 'classic';
-      modeStmt.run(r.userId, r.mode, ruleset, r.won ? 1 : 0, r.damageDealt, r.damageBlocked);
+      modeStmt.run(r.userId, r.mode, r.won ? 1 : 0, r.damageDealt, r.damageBlocked);
       if (r.classId) classStmt.run(r.userId, r.classId, r.won ? 1 : 0, r.damageDealt, r.damageBlocked);
     }
     db.exec('COMMIT');
@@ -110,16 +109,16 @@ export function recordMatch(db: DatabaseSync, records: readonly MatchRecord[]): 
   }
 }
 
-/** Stats for one mode and/or ruleset, summed across everything omitted. */
-export function getUserStats(db: DatabaseSync, userId: string, mode?: GameMode, ruleset?: RulesetId): PlayerStats {
+/** Stats for one mode, or all modes summed when omitted. */
+export function getUserStats(db: DatabaseSync, userId: string, mode?: GameMode): PlayerStats {
   const row = db
     .prepare(
       `SELECT COALESCE(SUM(games_played), 0) AS games_played, COALESCE(SUM(wins), 0) AS wins,
               COALESCE(SUM(damage_dealt), 0) AS damage_dealt, COALESCE(SUM(damage_blocked), 0) AS damage_blocked
        FROM user_mode_stats
-       WHERE user_id = ? AND (? IS NULL OR mode = ?) AND (? IS NULL OR ruleset = ?)`,
+       WHERE user_id = ? AND (? IS NULL OR mode = ?)`,
     )
-    .get(userId, mode ?? null, mode ?? null, ruleset ?? null, ruleset ?? null) as {
+    .get(userId, mode ?? null, mode ?? null) as {
     games_played: number;
     wins: number;
     damage_dealt: number;
@@ -167,34 +166,6 @@ export function getUserModeStats(db: DatabaseSync, userId: string): { overall: P
   return { overall, modes };
 }
 
-/** Totals per ruleset for the profile's side-by-side career cards. */
-export function getUserRulesetStats(db: DatabaseSync, userId: string): Record<RulesetId, PlayerStats> {
-  const out: Record<RulesetId, PlayerStats> = { classic: emptyStats(), experimental: emptyStats() };
-  const rows = db
-    .prepare(
-      `SELECT ruleset, SUM(games_played) AS games_played, SUM(wins) AS wins,
-              SUM(damage_dealt) AS damage_dealt, SUM(damage_blocked) AS damage_blocked
-       FROM user_mode_stats WHERE user_id = ? GROUP BY ruleset`,
-    )
-    .all(userId) as unknown as Array<{
-    ruleset: string;
-    games_played: number;
-    wins: number;
-    damage_dealt: number;
-    damage_blocked: number;
-  }>;
-  for (const row of rows) {
-    if (row.ruleset !== 'classic' && row.ruleset !== 'experimental') continue;
-    out[row.ruleset] = {
-      gamesPlayed: row.games_played,
-      wins: row.wins,
-      damageDealt: row.damage_dealt,
-      damageBlocked: row.damage_blocked,
-    };
-  }
-  return out;
-}
-
 export interface ClassStats {
   classId: ClassId;
   gamesPlayed: number;
@@ -228,7 +199,7 @@ export function getUserClassStats(db: DatabaseSync, userId: string): ClassStats[
     }));
 }
 
-export interface LeaderboardRow {
+interface LeaderboardRow {
   userId: string;
   name: string;
   value: number;
@@ -240,8 +211,8 @@ export interface LeaderboardRow {
   rank: number;
 }
 
-/** Wins-only leaderboard for one game mode and ruleset. Ties share the same rank. */
-export function getLeaderboard(db: DatabaseSync, mode: GameMode, ruleset: RulesetId, limit = 50): LeaderboardRow[] {
+/** Wins-only leaderboard for one game mode (bots are practice-only and never listed). Ties share the same rank. */
+export function getLeaderboard(db: DatabaseSync, mode: GameMode, limit = 50): LeaderboardRow[] {
   const rows = db
     .prepare(
       `SELECT s.user_id AS userId, u.name AS name, s.wins AS value,
@@ -252,11 +223,11 @@ export function getLeaderboard(db: DatabaseSync, mode: GameMode, ruleset: Rulese
        FROM user_mode_stats s
        JOIN user u ON u.id = s.user_id
        LEFT JOIN user_avatar a ON a.user_id = s.user_id
-       WHERE s.mode = ? AND s.ruleset = ? AND s.games_played > 0
+       WHERE s.mode = ? AND s.games_played > 0 AND s.user_id != ? AND s.user_id != ?
        ORDER BY s.wins DESC, s.games_played DESC, u.name ASC
        LIMIT ?`,
     )
-    .all(mode, ruleset, limit) as unknown as LeaderboardRow[];
+    .all(mode, BOT_USER_ID, BOT_EASY_USER_ID, limit) as unknown as LeaderboardRow[];
   return rows;
 }
 
@@ -326,24 +297,26 @@ export function getUserCount(db: DatabaseSync): number {
   return row.n;
 }
 
-/** Wins total and wins-leaderboard placement in one mode and ruleset (1 + players with more wins). */
+/**
+ * Wins total and wins-leaderboard placement in one mode (1 + players with more
+ * wins), or null when the account has no played games there so it shows as unranked.
+ */
 export function getWinsRank(
   db: DatabaseSync,
   userId: string,
   mode: GameMode,
-  ruleset: RulesetId,
-): { rank: number; wins: number } {
+): { rank: number; wins: number } | null {
   const row = db
-    .prepare('SELECT wins FROM user_mode_stats WHERE user_id = ? AND mode = ? AND ruleset = ?')
-    .get(userId, mode, ruleset) as { wins: number } | undefined;
-  const wins = row?.wins ?? 0;
+    .prepare('SELECT wins, games_played FROM user_mode_stats WHERE user_id = ? AND mode = ?')
+    .get(userId, mode) as { wins: number; games_played: number } | undefined;
+  if (!row || row.games_played === 0) return null;
   const better = db
     .prepare(
       `SELECT COUNT(*) AS n
        FROM user_mode_stats s
        JOIN user u ON u.id = s.user_id
-       WHERE s.mode = ? AND s.ruleset = ? AND s.games_played > 0 AND s.wins > ?`,
+       WHERE s.mode = ? AND s.games_played > 0 AND s.wins > ? AND s.user_id != ? AND s.user_id != ?`,
     )
-    .get(mode, ruleset, wins) as { n: number };
-  return { rank: better.n + 1, wins };
+    .get(mode, row.wins, BOT_USER_ID, BOT_EASY_USER_ID) as { n: number };
+  return { rank: better.n + 1, wins: row.wins };
 }

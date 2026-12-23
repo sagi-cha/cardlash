@@ -20,7 +20,7 @@ interface ForecastStatus {
   weak: number;
 }
 
-export interface Forecast {
+interface Forecast {
   /** HP the foe will lose by the time my End Turn finishes. */
   hpLoss: number;
   /** Foe HP after my End Turn (my queue + their turn-start aside ticks), clamped 0..maxHp. */
@@ -54,7 +54,7 @@ function clonePlayer(view: PlayerView, own: boolean): GameState['players'][numbe
     vulnRound: view.vulnRound,
     weakRound: view.weakRound,
     nextAttackBonus: view.nextAttackBonus,
-    nextAttackVuln: 0,
+    nextAttackVuln: view.nextAttackVuln,
     bloodPact: view.bloodPact,
     bulwark: view.bulwark,
     ironSkin: view.ironSkin,
@@ -93,7 +93,6 @@ export function forecastStateFromSnapshot(snapshot: GameSnapshot, me: PlayerInde
     seed: 0,
     rngState: 0,
     mode: snapshot.mode,
-    ruleset: snapshot.ruleset,
     firstSeat: snapshot.firstSeat,
     nextUid: 1_000_000,
     turn: snapshot.turn,

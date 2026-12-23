@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CARDS, CARD_IDS, CLASSIC_CARD_IDS, DECK_SIZE, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
+import { CARDS, CARD_IDS, HAND_SIZE, MAX_ENERGY, MAX_HP } from '../shared/cards';
 import { applyAction, createMatch, otherPlayer } from '../shared/engine';
+import { DRAFT_DECK_SIZE, QUICK_DECK_SIZE } from '../shared/modes';
+import { buildDuelDeck, STANDARD_POOL } from '../shared/pools';
 import { nextRandom } from '../shared/rng';
 import { queuedAsideEffect, queuedAsideHolderSeat, redactEventsFor, toSnapshot } from '../shared/view';
 import type {
@@ -12,7 +14,6 @@ import type {
   GameState,
   PlayerIndex,
   PlayerState,
-  RulesetId,
   Ward,
 } from '../shared/types';
 
@@ -47,12 +48,12 @@ interface CraftOptions {
   p0Wards?: number[];
   p1Wards?: number[];
   classes?: [ClassId | null, ClassId | null];
-  ruleset?: RulesetId;
 }
 
 /** Hand-craft a state on top of a real match for focused rules tests. */
 function craft(opts: CraftOptions = {}): GameState {
-  const s = createMatch({ seed: 7, names: ['Aeloria', 'Malakor'], classes: opts.classes, ruleset: opts.ruleset });
+  const s = createMatch({ seed: 7, names: ['Aeloria', 'Malakor'], classes: opts.classes });
+  s.firstSeat = 0;
   s.active = opts.active ?? 0;
   const cards = (ids: CardId[] = []): CardInstance[] =>
     ids.map(cardId => ({ uid: `h${craftCounter++}`, cardId }));
@@ -116,9 +117,17 @@ function zoneCards(p: PlayerState): CardInstance[] {
   ];
 }
 
+/** Deck size a seat started with: quick and draft are fixed, duels depends on the class cards. */
+function matchDeckSize(state: GameState, seat: PlayerIndex): number {
+  if (state.mode === 'quicks') return QUICK_DECK_SIZE;
+  if (state.mode === 'drafts') return DRAFT_DECK_SIZE;
+  return buildDuelDeck(state.seed, state.players[seat].classId).length;
+}
+
 function assertInvariants(state: GameState) {
   for (const seat of [0, 1] as const) {
     const p = state.players[seat];
+    const deckSize = matchDeckSize(state, seat);
     // Aside cards sit on the holder's side but belong to their owner's deck (venom),
     // so count asides by owner rather than by who displays them.
     const zones = [
@@ -131,15 +140,15 @@ function assertInvariants(state: GameState) {
     ];
     // Every original deck card must still exist exactly once. Copy/generator
     // cards (Mirror Ward, Echo, Phalanx, Iron Skin, Rampart Rite) can add extra
-    // instances with fresh uids, so total may exceed DECK_SIZE; crafted states
+    // instances with fresh uids, so total may exceed the deck size; crafted states
     // swap in h*/w* uids, so instead of a raw count assert: no uid is duplicated
     // and no instance is lost relative to the deck, allowing only generated extras.
     const uids = zones.map(c => c.uid);
     expect(new Set(uids).size).toBe(uids.length);
     const copyCapable = new Set<CardId>(['mirrorward', 'echo', 'phalanx', 'ironskin', 'rampartrite']);
     const copies = zones.filter(c => copyCapable.has(c.cardId)).length;
-    expect(zones.length).toBeLessThanOrEqual(DECK_SIZE + copies);
-    expect(zones.length).toBeGreaterThanOrEqual(DECK_SIZE - 26);
+    expect(zones.length).toBeLessThanOrEqual(deckSize + copies);
+    expect(zones.length).toBeGreaterThanOrEqual(deckSize - 26);
     for (const card of zones) expect(CARDS[card.cardId]).toBeDefined();
     expect(p.hp).toBeGreaterThanOrEqual(0);
     expect(p.hp).toBeLessThanOrEqual(p.maxHp);
@@ -184,7 +193,7 @@ describe('createMatch', () => {
       const p = s.players[seat];
       expect(p.hp).toBe(MAX_HP);
       expect(p.hand).toHaveLength(HAND_SIZE);
-      expect(p.draw).toHaveLength(DECK_SIZE - HAND_SIZE);
+      expect(p.draw).toHaveLength(matchDeckSize(s, seat) - HAND_SIZE);
       expect(p.discard).toHaveLength(0);
       expect(p.energy).toBe(MAX_ENERGY);
     }
@@ -569,24 +578,32 @@ describe('turn flow and statuses', () => {
 
   it('shuffles the discard pile into an empty draw pile and emits shuffle before draw', () => {
     // Cycle real end-turns until seat 0's draw pile runs out and its next
-    // turn start must reshuffle the discard. With an 83-card deck, the last
-    // partial draw leaves 5 cards in hand when the reshuffle triggers.
+    // turn start must reshuffle the discard. HP is raised first so the
+    // round-cap arena collapse cannot end the match before the reshuffle.
     let s = createMatch({ seed: 77, names: ['A', 'B'] });
+    s.firstSeat = 0;
+    s.active = 0;
+    for (const seat of [0, 1] as const) {
+      s.players[seat].hp = 100000;
+      s.players[seat].maxHp = 100000;
+    }
     let out: ReturnType<typeof endTurn> | null = null;
-    for (let i = 0; i < 40 && s.status === 'playing'; i++) {
+    for (let i = 0; i < 200 && s.status === 'playing'; i++) {
       out = endTurn(s, s.active);
       s = out.state;
       if (out.events.some(e => e.type === 'shuffle' && e.player === 0)) break;
     }
     expect(out).not.toBeNull();
     const reshuffle = out!;
-    expect(reshuffle.events.map(e => e.type)).toEqual(['handDiscarded', 'turnStart', 'shuffle', 'draw']);
-    const leftover = (DECK_SIZE - HAND_SIZE) % HAND_SIZE;
-    const shuffleCount = leftover > 0 ? DECK_SIZE - leftover : DECK_SIZE;
+    const types = reshuffle.events.map(e => e.type).filter(t => t !== 'selfDamaged');
+    expect(types).toEqual(['handDiscarded', 'turnStart', 'shuffle', 'draw']);
+    const deckSize = matchDeckSize(reshuffle.state, 0);
+    const leftover = (deckSize - HAND_SIZE) % HAND_SIZE;
+    const shuffleCount = leftover > 0 ? deckSize - leftover : deckSize;
     expect(reshuffle.events.find(e => e.type === 'shuffle')).toMatchObject({ player: 0, count: shuffleCount });
     expect(reshuffle.events.find(e => e.type === 'draw')).toMatchObject({ player: 0, count: HAND_SIZE });
     expect(reshuffle.state.players[0].hand).toHaveLength(HAND_SIZE);
-    expect(reshuffle.state.players[0].draw).toHaveLength(DECK_SIZE - HAND_SIZE);
+    expect(reshuffle.state.players[0].draw).toHaveLength(deckSize - HAND_SIZE);
     expect(reshuffle.state.players[0].discard).toEqual([]);
     assertInvariants(reshuffle.state);
   });
@@ -764,6 +781,8 @@ describe('ending the match', () => {
 describe('personalized views and redaction', () => {
   it('shows only the viewer’s own hand and hides the opponent hand and draw order', () => {
     let s = createMatch({ seed: 99, names: ['Aeloria', 'Malakor'] });
+    s.firstSeat = 0;
+    s.active = 0;
     // Seat 0 plays a card, ends turn, seat 1 ends turn so seat 0 draws a fresh hand.
     const firstCard = s.players[0].hand[0];
     s = place(s, 0, firstCard).state;
@@ -857,25 +876,14 @@ describe('seed search helper sanity', () => {
 });
 
 describe('expanded card pool: new mechanics', () => {
-  it('deck has every unique card plus duplicate attacks and defensive cards', () => {
-    const unique = CLASSIC_CARD_IDS.length;
+  it('the standard duel deck has every pool card plus cheap-attack repeats', () => {
     const s = createMatch({ seed: 42, names: ['A', 'B'] });
     const all = [...s.players[0].hand, ...s.players[0].draw].map(c => c.cardId);
-    expect(all).toHaveLength(DECK_SIZE);
-    expect(new Set(all).size).toBe(unique);
-    // Duplicated attack/ward cards make them more likely than single-copy asides.
+    expect(all).toHaveLength(buildDuelDeck(42, null).length);
+    for (const id of STANDARD_POOL) expect(all).toContain(id);
+    // Cheap attacks are duplicated so a 150-card deck still draws a usable curve.
     const count = (id: CardId) => all.filter(c => c === id).length;
-    expect(count('strike')).toBe(3);
-    expect(count('defend')).toBe(5);
-    expect(count('sunder')).toBe(2);
-    expect(count('cleave')).toBe(2);
-    expect(count('flurry')).toBe(2);
-    expect(count('bulwark')).toBe(4);
-    expect(count('barricade')).toBe(3);
-    expect(count('hearthfire')).toBe(4);
-    for (const aside of ['venom', 'regrowth', 'embercurse', 'thornbond', 'warbanner', 'echo'] as const) {
-      expect(count(aside)).toBe(1);
-    }
+    expect(count('strike')).toBeGreaterThan(1);
   });
 
   it('Weak halves attack damage', () => {
@@ -1483,32 +1491,18 @@ describe('classes', () => {
     expect(quick.players.map(p => p.maxHp)).toEqual([86, 74]);
   });
 
-  it('applies the experimental HP offset', () => {
-    const classic = createMatch({ seed: 1, names: ['A', 'B'], classes: ['warden', 'assassin'] });
-    expect(classic.players.map(p => p.maxHp)).toEqual([MAX_HP + 6, MAX_HP - 6]);
-
-    const experimental = createMatch({ seed: 1, names: ['A', 'B'], ruleset: 'experimental', classes: ['warden', 'assassin'] });
-    expect(experimental.players.map(p => p.maxHp)).toEqual([MAX_HP - 4, MAX_HP - 16]);
-    expect(experimental.players.map(p => p.hand.length)).toEqual([HAND_SIZE, HAND_SIZE]);
-  });
-
-  it('rolls the first seat for experimental matches only', () => {
+  it('rolls the first seat from the seed', () => {
     const seats = new Set(
-      Array.from({ length: 16 }, (_, i) => createMatch({ seed: i + 1, names: ['A', 'B'], ruleset: 'experimental' }).firstSeat),
+      Array.from({ length: 16 }, (_, i) => createMatch({ seed: i + 1, names: ['A', 'B'] }).firstSeat),
     );
     expect(seats).toEqual(new Set([0, 1]));
-    expect(createMatch({ seed: 5, names: ['A', 'B'] }).firstSeat).toBe(0);
   });
 
-  it('collapses the arena after the experimental round cap', () => {
-    const s = craft({ ruleset: 'experimental', active: 1, p0Hp: 50, p1Hp: 50 });
+  it('collapses the arena after the round cap', () => {
+    const s = craft({ active: 1, p0Hp: 50, p1Hp: 50 });
     s.firstSeat = 0;
     s.turn = 15;
     expect(endTurn(s, 1).state.players.map(p => p.hp)).toEqual([48, 48]);
-
-    const classic = craft({ active: 1, p0Hp: 50, p1Hp: 50 });
-    classic.turn = 15;
-    expect(endTurn(classic, 1).state.players.map(p => p.hp)).toEqual([50, 50]);
   });
 
   it('keeps a classless match on the baseline', () => {
@@ -1606,8 +1600,10 @@ describe('card pool smoke tests', () => {
 
     const warded = craft({ p0: ['hexbolt'], p1Wards: [5] });
     const wardedOut = playAndResolve(warded, 0, warded.players[0]!.hand[0]!);
-    expect(wardedOut.state.players[1]!.hp).toBe(MAX_HP);
-    expect(wardedOut.state.players[1]!.wards[0]!.hp).toBe(2);
+    // The arcane bolt hits the ward for 3, then Overcharge (arcane vs a ward mark)
+    // deals 2 more to the enemy and shatters the ward.
+    expect(wardedOut.state.players[1]!.hp).toBe(MAX_HP - 2);
+    expect(wardedOut.state.players[1]!.wards).toEqual([]);
 
     const low = craft({ p0: ['assassinsverdict'], p1Hp: 40 });
     expect(playAndResolve(low, 0, low.players[0]!.hand[0]!).state.players[1]!.hp).toBe(24);
@@ -1619,28 +1615,12 @@ describe('card pool smoke tests', () => {
   });
 
   it('battle focus charges the next attack with Vulnerable', () => {
-    const s = craft({ p0: ['battlefocus', 'strike'], ruleset: 'experimental' });
+    const s = craft({ p0: ['battlefocus', 'strike'] });
     const focus = s.players[0]!.hand.find(c => c.cardId === 'battlefocus')!;
     const strike = s.players[0]!.hand.find(c => c.cardId === 'strike')!;
     let cur = place(s, 0, focus).state;
     cur = place(cur, 0, strike).state;
     expect(endTurn(cur, 0).state.players[1]!.vuln).toBe(1);
-  });
-
-  it('keeps every classic card definition frozen', () => {
-    const frozen = CLASSIC_CARD_IDS
-      .map(id => {
-        const def = CARDS[id];
-        const listener = def.listener ? [def.listener.on, def.listener.chance ?? '', String(def.listener.effect)].join(',') : '';
-        return [id, def.name, def.cost, def.type, def.text, (def.tags ?? []).join(','), listener, String(def.play)].join('|');
-      })
-      .join('\n');
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < frozen.length; i++) {
-      hash ^= frozen.charCodeAt(i);
-      hash = Math.imul(hash, 0x01000193) >>> 0;
-    }
-    expect(hash).toBe(3192374575);
   });
 
   it('poison payoffs see poison already on the enemy', () => {
@@ -1659,18 +1639,8 @@ describe('procs', () => {
   const reactionIds = (events: GameEvent[]): string[] =>
     events.map(e => (e.type === 'reaction' ? e.reactionId : '')).filter(Boolean);
 
-  it('never fires reactions in a classic match', () => {
-    const s = craft({ p0: ['venom', 'firearrow'] });
-    const venom = s.players[0]!.hand.find(c => c.cardId === 'venom')!;
-    const arrow = s.players[0]!.hand.find(c => c.cardId === 'firearrow')!;
-    let cur = place(s, 0, venom).state;
-    cur = place(cur, 0, arrow).state;
-    const out = endTurn(cur, 0);
-    expect(out.events.some(e => e.type === 'reaction')).toBe(false);
-  });
-
   it('fires a tag reaction: Fire Arrow ignites Venom', () => {
-    const s = craft({ p0: ['venom', 'firearrow'], ruleset: 'experimental' });
+    const s = craft({ p0: ['venom', 'firearrow'] });
     const venom = s.players[0]!.hand.find(c => c.cardId === 'venom')!;
     const arrow = s.players[0]!.hand.find(c => c.cardId === 'firearrow')!;
     let cur = place(s, 0, venom).state;
@@ -1682,7 +1652,7 @@ describe('procs', () => {
   });
 
   it('chains at most two reactions per card', () => {
-    const s = craft({ p0: ['venom', 'firearrow'], ruleset: 'experimental' });
+    const s = craft({ p0: ['venom', 'firearrow'] });
     // A pre-existing frost mark so Explosion's fire can chain into Melt.
     s.players[1]!.asides = [
       { uid: 'frost1', cardId: 'lingeringfog', owner: 0, kind: 'weakHolder', amount: 1, roundsLeft: 3 },
@@ -1698,7 +1668,7 @@ describe('procs', () => {
   });
 
   it('does not let a card react to the mark it just left', () => {
-    const s = craft({ p0: ['ignite'], ruleset: 'experimental' });
+    const s = craft({ p0: ['ignite'] });
     const ignite = s.players[0]!.hand.find(c => c.cardId === 'ignite')!;
     const out = endTurn(place(s, 0, ignite).state, 0);
     expect(reactionIds(out.events)).not.toContain('combust');
@@ -1706,7 +1676,7 @@ describe('procs', () => {
   });
 
   it('still combusts a fire mark left by an earlier card', () => {
-    const s = craft({ p0: ['ignite', 'firearrow'], ruleset: 'experimental' });
+    const s = craft({ p0: ['ignite', 'firearrow'] });
     const ignite = s.players[0]!.hand.find(c => c.cardId === 'ignite')!;
     const arrow = s.players[0]!.hand.find(c => c.cardId === 'firearrow')!;
     let cur = place(s, 0, ignite).state;
@@ -1716,7 +1686,7 @@ describe('procs', () => {
   });
 
   it('permanent listeners trigger on their event', () => {
-    const s = craft({ p0: ['vampiric', 'strike'], p0Hp: 80, ruleset: 'experimental' });
+    const s = craft({ p0: ['vampiric', 'strike'], p0Hp: 80 });
     const power = s.players[0]!.hand.find(c => c.cardId === 'vampiric')!;
     const strike = s.players[0]!.hand.find(c => c.cardId === 'strike')!;
     let cur = place(s, 0, power).state;
@@ -1727,14 +1697,14 @@ describe('procs', () => {
   });
 
   it('mark asides feed reactions', () => {
-    const s = craft({ p0: ['ignite', 'firearrow'], ruleset: 'experimental' });
+    const s = craft({ p0: ['ignite', 'firearrow'] });
     let cur = place(s, 0, s.players[0]!.hand.find(c => c.cardId === 'ignite')!).state;
     cur = place(cur, 0, cur.players[0]!.hand.find(c => c.cardId === 'firearrow')!).state;
     expect(reactionIds(endTurn(cur, 0).events)).toEqual(['combust']);
   });
 
   it('listener asides fire while they last', () => {
-    const s = craft({ p0: ['bloodlust', 'mend'], p0Hp: 80, ruleset: 'experimental' });
+    const s = craft({ p0: ['bloodlust', 'mend'], p0Hp: 80 });
     let cur = place(s, 0, s.players[0]!.hand.find(c => c.cardId === 'bloodlust')!).state;
     cur = place(cur, 0, cur.players[0]!.hand.find(c => c.cardId === 'mend')!).state;
     const out = endTurn(cur, 0);
@@ -1742,15 +1712,15 @@ describe('procs', () => {
     expect(out.state.players[0]!.hp).toBe(85);
   });
 
-  it('turn-start and card-played listeners fire under the experimental ruleset', () => {
-    let s = craft({ p0: ['packleader', 'strike'], p0Hp: 80, ruleset: 'experimental' });
+  it('turn-start and card-played listeners fire under the standard ruleset', () => {
+    let s = craft({ p0: ['packleader', 'strike'], p0Hp: 80 });
     for (const id of ['packleader', 'strike'] as const) {
       s = place(s, 0, s.players[0]!.hand.find(c => c.cardId === id)!).state;
     }
     s = endTurn(s, 0).state;
     expect(s.players[0]!.strength).toBe(1);
 
-    let r = craft({ p0: ['regeneration'], p0Hp: 80, ruleset: 'experimental' });
+    let r = craft({ p0: ['regeneration'], p0Hp: 80 });
     r = place(r, 0, r.players[0]!.hand[0]!).state;
     r = endTurn(r, 0).state;
     r = endTurn(r, 1).state;
@@ -1758,7 +1728,7 @@ describe('procs', () => {
   });
 
   it('chance listeners roll on the seeded RNG', () => {
-    const s = craft({ p0: ['wardsong', 'tonic'], p0Hp: 80, ruleset: 'experimental' });
+    const s = craft({ p0: ['wardsong', 'tonic'], p0Hp: 80 });
     let st = s.rngState;
     while (nextRandom(st).value >= 0.5) st = nextRandom(st).state;
     s.rngState = st;

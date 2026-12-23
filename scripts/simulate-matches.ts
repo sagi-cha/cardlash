@@ -5,7 +5,7 @@
  *
  * By default each policy plays itself. Set SIM_PAIRS=1 to run every ordered
  * pairing (seat 0 policy vs seat 1 policy), or SIM_CLASS_PAIRS=1 to run every
- * ordered class pairing. SIM_RULESET=experimental switches the ruleset.
+ * ordered class pairing.
  *
  * Runs these policies in every mode:
  * - aggro: plays for face damage and Strength first, like an aggressive human
@@ -17,49 +17,37 @@
  * product goals (Quicks 4-6 min, Drafts 6-10 min, Duels 8-12 min).
  */
 import { CARDS } from '../shared/cards';
-import { CLASSES, CLASS_IDS } from '../shared/classes';
+import { CLASSES, CLASS_CARDS, CLASS_IDS } from '../shared/classes';
+import { DECK_CLASS_CARDS, DECK_POWER_CAP, DECK_SIZE } from '../shared/competitive';
 import { applyAction, createDraftMatch, createMatch, previewQueueResolution } from '../shared/engine';
-import { DRAFT_ROUNDS, dealDraftOffer } from '../shared/modes';
-import { EXPERIMENTAL_POOL, classCardsFor } from '../shared/pools';
+import { DRAFT_PICKS_PER_ROUND, DRAFT_ROUNDS } from '../shared/modes';
+import { STANDARD_POOL, classCardsFor } from '../shared/pools';
 import { botPlan } from '../server/bot';
 import { shuffleWithRng } from '../shared/rng';
 import type { BotDifficulty } from '../shared/protocol';
-import type { CardId, ClassId, GameEvent, GameMode, GameState, PlayerIndex, RulesetId } from '../shared/types';
+import type { CardId, ClassId, GameEvent, GameMode, GameState, PlayerIndex } from '../shared/types';
 
 const N = Number(process.argv[2] ?? 300);
 const AVG_TURN_SECONDS = Number(process.argv[3] ?? 35);
 const FIRST_ROUND = true;
 const POLICIES = (['aggro', 'hard', 'easy', 'random'] as const).filter(p => !process.argv[4] || p === process.argv[4]);
-const MODES = (['quicks', 'duels', 'drafts'] as const).filter(m => !process.argv[5] || m === process.argv[5]);
+const MODES = (['quicks', 'duels', 'drafts', 'timed', 'ranked'] as const).filter(
+  m => !process.argv[5] || m === process.argv[5],
+);
 const SHARD_INDEX = Number(process.argv[6] ?? 0);
 const SHARD_COUNT = Math.max(1, Number(process.argv[7] ?? 1));
 const JSON_OUTPUT = process.env.SIM_JSON === '1';
 const ALL_PAIRS = process.env.SIM_PAIRS === '1';
 const CLASS_PAIRS = process.env.SIM_CLASS_PAIRS === '1';
-const RULESET: RulesetId = process.env.SIM_RULESET === 'experimental' ? 'experimental' : 'classic';
 type Policy = 'aggro' | 'hard' | 'easy' | 'random';
 
-function roundSeed(baseSeed: number, round: number): number {
-  return round === 1 ? baseSeed >>> 0 : ((baseSeed >>> 0) ^ Math.imul(round, 0x9e3779b1)) >>> 0;
-}
-
 /**
- * Mirror the server's draft. Classic: picks the first 4 of 9 for 8 rounds.
- * Experimental: 10 rounds of 3 picks from the 150-card pool plus 4 class cards,
- * approximated here from the same seed (the live draft is authoritative).
+ * Mirror the server's draft: 10 rounds of 3 picks from the 150-card pool plus
+ * 4 class cards, approximated here from the same seed (the live draft is authoritative).
  */
 function draftDeck(baseSeed: number, classId: ClassId | null): CardId[] {
-  if (RULESET === 'experimental') {
-    const picks = shuffleWithRng(EXPERIMENTAL_POOL, baseSeed >>> 0).items.slice(0, 30);
-    return [...picks, ...(classId ? classCardsFor(classId, baseSeed) : [])];
-  }
-  const seeds = Array.from({ length: DRAFT_ROUNDS }, (_, i) => roundSeed(baseSeed, i + 1));
-  const deck: CardId[] = [];
-  for (let round = 1; round <= DRAFT_ROUNDS; round++) {
-    const offer = dealDraftOffer(seeds.slice(0, round - 1), seeds[round - 1]!);
-    deck.push(...offer.slice(0, 4));
-  }
-  return deck;
+  const picks = shuffleWithRng(STANDARD_POOL, baseSeed >>> 0).items.slice(0, DRAFT_ROUNDS * DRAFT_PICKS_PER_ROUND);
+  return [...picks, ...(classId ? classCardsFor(classId, baseSeed) : [])];
 }
 
 /** Aggressive human-like score: face damage and Strength matter, wards barely do. */
@@ -151,6 +139,24 @@ function planFor(policy: Policy, state: GameState, side: PlayerIndex) {
   return botPlan(state, side, policy satisfies BotDifficulty);
 }
 
+/** A legal 40-card custom deck at the power ceiling: 36 pool cards + 4 class cards. */
+function customDeck(seed: number, classId: ClassId | null): CardId[] {
+  const cls = classId ?? 'warden';
+  const classCards = shuffleWithRng(CLASS_CARDS[cls], (seed ^ 0x5151) >>> 0).items.slice(0, DECK_CLASS_CARDS);
+  const classCost = classCards.reduce((sum, id) => sum + CARDS[id].cost, 0);
+  let budget = DECK_POWER_CAP - classCost;
+  const picks: CardId[] = [];
+  for (const id of shuffleWithRng([...STANDARD_POOL], seed >>> 0).items) {
+    if (picks.length >= DECK_SIZE - DECK_CLASS_CARDS) break;
+    const cost = CARDS[id].cost * 2;
+    if (cost > budget) continue;
+    picks.push(id, id);
+    budget -= cost;
+  }
+  if (picks.length < DECK_SIZE - DECK_CLASS_CARDS) throw new Error('could not fill a custom deck under the power cap');
+  return [...picks, ...classCards];
+}
+
 function runMatch(
   mode: GameMode,
   seed: number,
@@ -165,10 +171,18 @@ function runMatch(
       decks: [draftDeck(seed ^ 0x1111, classes[0]), draftDeck(seed ^ 0x2222, classes[1])],
       firstRound: FIRST_ROUND,
       classes,
-      ruleset: RULESET,
+    });
+  } else if (mode === 'timed' || mode === 'ranked') {
+    state = createMatch({
+      seed,
+      names: ['A', 'B'],
+      mode,
+      firstRound: FIRST_ROUND,
+      classes,
+      decks: [customDeck(seed ^ 0x1111, classes[0]), customDeck(seed ^ 0x2222, classes[1])],
     });
   } else {
-    state = createMatch({ seed, names: ['A', 'B'], mode, firstRound: FIRST_ROUND, classes, ruleset: RULESET });
+    state = createMatch({ seed, names: ['A', 'B'], mode, firstRound: FIRST_ROUND, classes });
   }
 
   let turns = 0;
@@ -223,6 +237,9 @@ const TARGET_MINUTES: Record<GameMode, [number, number]> = {
   quicks: [4, 6],
   duels: [8, 12],
   drafts: [6, 10],
+  // Custom-deck modes are not simulated yet.
+  timed: [8, 12],
+  ranked: [8, 12],
 };
 
 interface RawReport {
@@ -283,7 +300,7 @@ function report(
   const classLabel = classes[0] || classes[1]
     ? ` / ${classes[0] ? CLASSES[classes[0]].name : 'none'} vs ${classes[1] ? CLASSES[classes[1]].name : 'none'}`
     : '';
-  console.log(`\n=== ${mode} / ${policy} vs ${policyB}${classLabel} (n=${n}, ${AVG_TURN_SECONDS}s per turn, ${RULESET}) ===`);
+  console.log(`\n=== ${mode} / ${policy} vs ${policyB}${classLabel} (n=${n}, ${AVG_TURN_SECONDS}s per turn) ===`);
   console.log(`Target ${minMin}-${maxMin} min = ${loT}-${hiT} turns: in range ${((inRange / n) * 100).toFixed(1)}% | too short ${((short / n) * 100).toFixed(1)}% | too long ${((long / n) * 100).toFixed(1)}%`);
   console.log(`Damage dealt per match: ${summarize(damages)} | per turn: ${(damages.reduce((a, b) => a + b, 0) / turnsList.reduce((a, b) => a + b, 0)).toFixed(1)}`);
   console.log(`Rounds:   ${summarize(rounds)}`);

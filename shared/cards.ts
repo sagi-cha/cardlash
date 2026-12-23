@@ -9,7 +9,7 @@ export const TURN_TIME_MS = 120_000;
 export const RECONNECT_GRACE_MS = 60_000;
 export const MAX_NAME_LENGTH = 16;
 export const ROOM_CODE_LENGTH = 5;
-/** Experimental only: from this round on, the arena itself damages both seats each round. */
+/** From this round on, the arena itself damages both seats each round. */
 
 /** What a card's effect function can do while it resolves. Implemented by the engine. */
 export interface CardContext extends EffectContext {
@@ -150,9 +150,7 @@ export const CARDS: Record<CardId, CardDef> = {
   sap: { id: 'sap', name: 'Sap', cost: 0, type: 'instant', text: 'Apply 1 Weak. Draw a card.', play: ctx => { ctx.applyWeak(1); ctx.drawCards(1); } },
 
   // ---- New powers ----
-  juggernaut: { id: 'juggernaut', name: 'Juggernaut', cost: 2, type: 'power', text: 'Gain 2 Strength.', play: ctx => { ctx.gainStrength(2); } },
   whetstone: { id: 'whetstone', name: 'Whetstone', cost: 0, type: 'instant', text: 'Gain 1 Strength. Draw a card.', play: ctx => { ctx.gainStrength(1); ctx.drawCards(1); } },
-  frenzy: { id: 'frenzy', name: 'Frenzy', cost: 1, type: 'power', text: 'Gain 1 Strength. Apply 1 Vulnerable to yourself.', play: ctx => { ctx.gainStrength(1); ctx.applyVulnerableToSelf(1); } },
 
   // ---- New asides ----
   embercurse: { id: 'embercurse', name: 'Ember Curse', cost: 1, type: 'aside', text: 'Curse yourself 3 rounds: lose 2 HP and gain 1 Energy at your turn start.', play: ctx => { ctx.leaveAside(2, 3, 'curseSelf'); } },
@@ -669,12 +667,6 @@ export const CARDS: Record<CardId, CardDef> = {
     text: 'Draw a card. Gain 1 Energy if you hold an Attack.',
     tags: ['draw'],
     play: ctx => { ctx.drawCards(1); if (ctx.handTypes.includes('attack')) ctx.gainEnergy(1); },
-  },
-  venomsnap: {
-    id: 'venomsnap', name: 'Venom Snap', cost: 0, type: 'instant',
-    text: 'Poison 1 round: 1 damage at enemy turn start.',
-    tags: ['poison'],
-    play: ctx => { ctx.poisonAside(1, 1); },
   },
   frostsnap: {
     id: 'frostsnap', name: 'Frost Snap', cost: 0, type: 'instant',
@@ -1284,47 +1276,8 @@ export const CARDS: Record<CardId, CardDef> = {
   },
 };
 
-/** Every card that has a definition. Grows with the experimental and class pools. */
+/** Every card that has a definition. Grows with the standard and class pools. */
 export const CARD_IDS = Object.keys(CARDS) as CardId[];
-
-/**
- * The original 63-card pool, frozen for the classic ruleset. Never add to it:
- * classic matches keep playing exactly the cards they shipped with.
- */
-export const CLASSIC_CARD_IDS: readonly CardId[] = [
-  'strike', 'sunder', 'defend', 'sharpen', 'venom', 'regrowth',
-  'cleave', 'executioner', 'flurry', 'lunge', 'bloodletting', 'venomstrike', 'doomstrike', 'sabotage', 'ruin',
-  'bulwark', 'barricade', 'tonic', 'hearthfire', 'pilfer', 'mirrorward', 'rally', 'sap',
-  'juggernaut', 'whetstone', 'frenzy',
-  'embercurse', 'thornbond', 'warbanner', 'echo',
-  'ricochet', 'hamstring', 'opportunist', 'finisher', 'shieldbash', 'barrage',
-  'lifedrinker', 'gambit', 'plaguedart', 'wreckingball', 'riposte', 'hemorrhage',
-  'phalanx', 'fortifyline', 'reinforce', 'cleanse', 'siphonward', 'spikedward', 'capacitor',
-  'bloodpact', 'bulwarkdoctrine', 'glasscannon', 'ironskin',
-  'wellspring', 'lingeringfog', 'huntersmark', 'rampartrite', 'sharedpyre', 'timebomb',
-  'adrenaline', 'flashward', 'taunt', 'focus',
-];
-
-/**
- * The original 83-card Duels starter deck, frozen for the classic ruleset:
- * one copy of every classic card, plus extra copies of key attacks and wards.
- */
-export const CLASSIC_STARTER_DECK: readonly CardId[] = [
-  ...CLASSIC_CARD_IDS,
-  'strike', 'strike',
-  'sunder',
-  'cleave',
-  'flurry',
-  'defend', 'defend', 'defend', 'defend',
-  'bulwark', 'bulwark', 'bulwark',
-  'barricade', 'barricade',
-  'hearthfire', 'hearthfire', 'hearthfire',
-  'spikedward',
-  'cleanse',
-  'mirrorward',
-];
-
-export const DECK_SIZE = CLASSIC_STARTER_DECK.length;
 
 export function wardTotal(wards: readonly { hp: number }[]): number {
   let total = 0;

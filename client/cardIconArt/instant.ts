@@ -232,43 +232,6 @@ export const INSTANT_ICON_ART: Partial<Record<CardId, string>> = {
     <path d="M86,14 l1.6,4.2 4.2,1.6 -4.2,1.6 -1.6,4.2 -1.6,-4.2 -4.2,-1.6 4.2,-1.6 Z" fill="#ffe9a8"/>
   </svg>`,
 
-  venomsnap: `<svg viewBox="0 0 120 80" width="100%" height="100%">
-    <defs>
-      <radialGradient id="venomsnap-bg" cx="50%" cy="45%" r="55%"><stop offset="0%" stop-color="#2f6b3f"/><stop offset="100%" stop-color="#0e2416"/></radialGradient>
-    </defs>
-    <circle cx="60" cy="40" r="34" fill="url(#venomsnap-bg)"/>
-    <circle cx="56" cy="38" r="23" fill="none" stroke="#b6f79d" stroke-width="1.2" stroke-dasharray="2 5" opacity="0.5"/>
-    <path d="M70,68 L88,60 L97,74 L80,80 Z" fill="#22402a" stroke="#9fd68a" stroke-width="1.4" stroke-linejoin="round"/>
-    <path d="M72,67 L85,62" stroke="#e5bf62" stroke-width="2" opacity="0.7" stroke-linecap="round"/>
-    <path d="M60,66 q-9,-5 -6,-14 q3,-9 13,-9 q11,0 13,10 q2,10 -6,14 Z" fill="#4a7a44" stroke="#d9ffb0" stroke-width="1.5" stroke-linejoin="round"/>
-    <g fill="#5a8a4a" stroke="#d9ffb0" stroke-width="1.1">
-      <circle cx="77" cy="49" r="4"/>
-      <circle cx="79" cy="57" r="4.2"/>
-      <circle cx="77" cy="64" r="3.6"/>
-    </g>
-    <path d="M68,60 q4,3 8,2 M66,68 q3,-4 2,-8" stroke="#9fd68a" stroke-width="1.2" fill="none" stroke-linecap="round" opacity="0.6"/>
-    <g fill="none" stroke-linecap="round">
-      <path d="M64,60 Q54,56 53,48 Q52,43 57,42" stroke="#0c1c12" stroke-width="11"/>
-      <path d="M64,60 Q54,56 53,48 Q52,43 57,42" stroke="#5a8a4a" stroke-width="7"/>
-      <path d="M64,60 Q54,56 53,48 Q52,43 57,42" stroke="#9fd68a" stroke-width="1.8" opacity="0.55"/>
-      <path d="M80,54 Q68,50 61,44" stroke="#0c1c12" stroke-width="10"/>
-      <path d="M80,54 Q68,50 61,44" stroke="#6aa84f" stroke-width="6.2"/>
-      <path d="M80,54 Q68,50 61,44" stroke="#b6f79d" stroke-width="1.6" opacity="0.55"/>
-    </g>
-    <circle cx="60" cy="42.5" r="4.8" fill="#6aa84f" stroke="#b6f79d" stroke-width="1.2"/>
-    <ellipse cx="58.2" cy="40.8" rx="2" ry="1.4" fill="#d9ffc0" opacity="0.9"/>
-    <path d="M56.5,38.5 L58,42 L61.5,41 L59,43.5 L62,45.8 L58,45 L57.3,48.5 L55,45 L51.5,45.8 L53.8,43 L51,41 L54.5,41 Z" fill="#eaffd9" stroke="#7ed957" stroke-width="1" stroke-linejoin="round"/>
-    <g fill="#7ed957" stroke="#eaffd9" stroke-width="1">
-      <path d="M40,28 C43,32 44,34 44,36 a4,3.4 0 1 1 -8,0 C36,34 37,32 40,28 Z"/>
-      <path d="M54,17 C56,20 57,22 57,23.5 a3,2.6 0 1 1 -6,0 C51,22 52,20 54,17 Z"/>
-      <circle cx="68" cy="20" r="2.2"/>
-      <circle cx="32" cy="42" r="1.8"/>
-      <circle cx="46" cy="14" r="1.4"/>
-    </g>
-    <path d="M74,26 q6,4 3,10" stroke="#b6f79d" stroke-width="1.6" fill="none" stroke-linecap="round" opacity="0.7"/>
-    <path d="M28,54 q-5,6 -2,12" stroke="#b6f79d" stroke-width="1.6" fill="none" stroke-linecap="round" opacity="0.6"/>
-    <path d="M84,34 q5,2 4,8" stroke="#7ed957" stroke-width="1.4" fill="none" stroke-linecap="round" opacity="0.6"/>
-  </svg>`,
 
   frostsnap: `<svg viewBox="0 0 120 80" width="100%" height="100%">
     <defs>

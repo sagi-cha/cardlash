@@ -4,14 +4,14 @@ import { CARDS } from '../shared/cards';
 import { applyAction, previewQueueResolution } from '../shared/engine';
 import type { BotDifficulty } from '../shared/protocol';
 import { shuffleWithRng } from '../shared/rng';
-import type { GameEvent, GameState, PlayerIndex } from '../shared/types';
+import type { GameAction, GameEvent, GameState, PlayerIndex } from '../shared/types';
 
 export const BOT_USER_ID = 'bot-cardlash';
 export const BOT_NAME = 'Cardlash Bot';
 export const BOT_EASY_USER_ID = 'bot-cardlash-easy';
 export const BOT_EASY_NAME = 'Cardlash Easy Bot';
 
-export interface BotProfile {
+interface BotProfile {
   userId: string;
   name: string;
   email: string;
@@ -85,21 +85,24 @@ function scoreState(state: GameState, side: PlayerIndex): number {
  * lookahead. It places cards in that order while it can afford them, so it
  * often wastes energy or plays into a worse line than the greedy hard bot.
  */
-function easyBotPlan(state: GameState, side: PlayerIndex): { state: GameState; events: GameEvent[] } {
+function easyBotPlan(state: GameState, side: PlayerIndex): BotPlan {
   let current = state;
   const events: GameEvent[] = [];
+  const actions: GameAction[] = [];
   const seed =
     (state.rngState ^ Math.imul(state.turn, 0x9e3779b1) ^ Math.imul(side + 1, 0x85ebca6b)) >>> 0;
   const order = shuffleWithRng(state.players[side].hand, seed).items;
   for (const card of order) {
     if (current.status !== 'playing') break;
     if (CARDS[card.cardId].cost > current.players[side].energy) continue;
-    const res = applyAction(current, { type: 'placeCard', side, cardUid: card.uid });
+    const action: GameAction = { type: 'placeCard', side, cardUid: card.uid };
+    const res = applyAction(current, action);
     if (!res.ok) continue;
     current = res.state;
     events.push(...res.events);
+    actions.push(action);
   }
-  return { state: current, events };
+  return { state: current, events, actions };
 }
 
 /**
@@ -108,15 +111,23 @@ function easyBotPlan(state: GameState, side: PlayerIndex): { state: GameState; e
  * improves the score or the opponent is already dead in the preview.
  * The easy difficulty instead uses a deterministic random affordable order.
  */
+interface BotPlan {
+  state: GameState;
+  events: GameEvent[];
+  /** Engine actions applied, in order (the exact replay log). */
+  actions: GameAction[];
+}
+
 export function botPlan(
   state: GameState,
   side: PlayerIndex,
   difficulty: BotDifficulty = 'hard',
-): { state: GameState; events: GameEvent[] } {
+): BotPlan {
   if (difficulty === 'easy') return easyBotPlan(state, side);
 
   let current = state;
   const events: GameEvent[] = [];
+  const actions: GameAction[] = [];
 
   for (let step = 0; step < 20; step++) {
     if (current.status !== 'playing') break;
@@ -140,13 +151,15 @@ export function botPlan(
     }
 
     if (!bestUid) break;
-    const res = applyAction(current, { type: 'placeCard', side, cardUid: bestUid });
+    const action: GameAction = { type: 'placeCard', side, cardUid: bestUid };
+    const res = applyAction(current, action);
     if (!res.ok) break;
     current = res.state;
     events.push(...res.events);
+    actions.push(action);
 
     if (previewQueueResolution(current, side).state.status === 'over') break;
   }
 
-  return { state: current, events };
+  return { state: current, events, actions };
 }

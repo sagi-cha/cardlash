@@ -2,10 +2,12 @@ import type { ClientMessage, ServerMessage } from '../shared/protocol';
 
 export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
-export interface SocketCallbacks {
+interface SocketCallbacks {
   onMessage: (msg: ServerMessage) => void;
   onOpen: () => void;
   onStatus: (status: ConnectionStatus) => void;
+  /** Server closed the socket with a terminal app code (4xxx); it will not reconnect. */
+  onTerminalClose?: (message: string) => void;
 }
 
 const RETRY_DELAYS_MS = [400, 800, 1500, 2500];
@@ -13,6 +15,11 @@ const RETRY_DELAYS_MS = [400, 800, 1500, 2500];
 function socketUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}/ws`;
+}
+
+function terminalCloseMessage(event: CloseEvent): string {
+  if (event.code === 4001) return 'Session resumed in another tab or device.';
+  return event.reason || `The server closed this connection (code ${event.code}).`;
 }
 
 /**
@@ -25,6 +32,7 @@ export class GameSocket {
   private attempt = 0;
   private retryTimer: number | null = null;
   private disposed = false;
+  private terminal = false;
 
   constructor(private readonly callbacks: SocketCallbacks) {}
 
@@ -72,7 +80,7 @@ export class GameSocket {
   }
 
   private open(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.terminal) return;
     this.setStatus(this.attempt === 0 && !this.ws ? 'connecting' : 'reconnecting');
     let ws: WebSocket;
     try {
@@ -102,16 +110,22 @@ export class GameSocket {
     ws.onerror = () => {
       // 'close' follows and schedules the reconnect.
     };
-    ws.onclose = () => {
+    ws.onclose = event => {
       if (this.ws !== ws) return;
       this.ws = null;
       if (this.disposed) return;
+      if (event.code >= 4000 && event.code < 5000) {
+        this.terminal = true;
+        this.setStatus('closed');
+        this.callbacks.onTerminalClose?.(terminalCloseMessage(event));
+        return;
+      }
       this.scheduleRetry();
     };
   }
 
   private scheduleRetry(): void {
-    if (this.disposed || this.retryTimer != null) return;
+    if (this.disposed || this.terminal || this.retryTimer != null) return;
     this.setStatus('reconnecting');
     const delay = RETRY_DELAYS_MS[Math.min(this.attempt, RETRY_DELAYS_MS.length - 1)];
     this.attempt += 1;

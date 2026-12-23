@@ -8,11 +8,27 @@ import { getMigrations } from 'better-auth/db/migration';
 import sharp from 'sharp';
 import { WebSocketServer } from 'ws';
 
-import { createAuth, type Auth } from './auth';
+import { createAuth, isUsernameTaken, USERNAME_TAKEN_MESSAGE, type Auth } from './auth';
 import { deleteAccount, exportAccount } from './account';
 import { clearAvatar, ensureAdmin, getAdminOverview, isAdmin } from './admin';
-import { ensureBotUser, isBotUserId } from './bot';
-import { getRuleset, openDatabase, setRuleset } from './db';
+import { BOT_EASY_USER_ID, BOT_USER_ID, ensureBotUser, isBotUserId } from './bot';
+import { openDatabase } from './db';
+import {
+  createDeck,
+  decodeDeckCode,
+  deleteDeck,
+  encodeDeckCode,
+  getDeck,
+  getDecksPayload,
+  listPublicDecks,
+  parseDeckVisibility,
+  parseDeckWrite,
+  setActiveDeck,
+  toDeckSummary,
+  updateDeck,
+  updateDeckVisibility,
+} from './decks';
+import { getDailyBest, getDailyBoard, getDailyConfig, utcDateKey } from './daily';
 import { deleteCardIdea, isIdeaStatus, listCardIdeas, parseCardIdea, saveCardIdea, updateCardIdeaStatus, voteCardIdea } from './ideas';
 import { getLegalConfig } from './legal';
 import {
@@ -24,7 +40,21 @@ import {
   listAnalyticsMatches,
 } from './analytics';
 import { getMeta } from './meta';
+import { createPlayerIdentityIndexes } from './migrations/14-player-identity';
+import { MULTI_QUEUE_MODES, QUEUE_LOCK_MESSAGE } from './queue';
 import { SlidingWindowRateLimiter } from './rateLimit';
+import {
+  currentSeason,
+  ensureSeason,
+  getCurrentRating,
+  getLadderRank,
+  getPeakRating,
+  getRatingHistory,
+  getRatingLeaderboard,
+  getRatingRow,
+  getSeasonBadges,
+  START_RATING,
+} from './rating';
 import { RoomManager, type RoomManagerOptions } from './rooms';
 import {
   createBugReport,
@@ -35,6 +65,7 @@ import {
   parseBugReport,
   updateBugReportStatus,
 } from './reports';
+import { getReplay, listMatchHistory } from './replays';
 import {
   avatarUrlFor,
   GAME_MODES,
@@ -45,7 +76,6 @@ import {
   getUserClassStats,
   getUserCount,
   getUserModeStats,
-  getUserRulesetStats,
   getUserStats,
   getWinsRank,
   isGameMode,
@@ -54,10 +84,25 @@ import {
   recordSeatHistory,
   saveAvatar,
   setActiveClass,
+  type PlayerStats,
 } from './stats';
 import { getSurveyStatus, parseSurveyAnswers, skipSurvey, submitSurvey } from './survey';
 import { isClassId } from '../shared/classes';
-import { isRulesetId, RULESETS } from '../shared/types';
+import type {
+  DailyPayload,
+  LeaderboardEntry,
+  LeaderboardPayload,
+  LeaderboardType,
+  MatchHistoryPayload,
+  ModeRecord,
+  PlayerProfilePayload,
+  PlayerProfileStats,
+  PlayerSearchEntry,
+  PlayerSearchPayload,
+  RatingPayload,
+  SeasonPayload,
+  SeasonSummary,
+} from '../shared/competitive';
 
 export interface AppServerOptions extends RoomManagerOptions {
   /** Directory containing the built client (index.html + assets). Defaults to `dist/client`. */
@@ -107,8 +152,17 @@ const AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gi
 const AVATAR_RATE_WINDOW_MS = 10 * 60 * 1000;
 const AVATAR_RATE_MAX = 20;
 const IDEA_BODY_LIMIT_BYTES = 300 * 1024;
+const DECK_BODY_LIMIT_BYTES = 64 * 1024;
+const PLAYER_SEARCH_LIMIT = 20;
 const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
+
+/** Better Auth endpoints that change settings could affect a queued match. */
+const QUEUE_LOCKED_AUTH_PATHS: ReadonlySet<string> = new Set([
+  '/api/auth/update-user',
+  '/api/auth/change-email',
+  '/api/auth/change-password',
+]);
 
 function setSecurityHeaders(res: ServerResponse): void {
   res.setHeader('x-content-type-options', 'nosniff');
@@ -244,6 +298,20 @@ function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
   });
 }
 
+/**
+ * Read a JSON body and replay it for a downstream handler. Better Auth's node
+ * adapter falls back to `req.body` once the stream is consumed.
+ */
+async function peekJsonBody(req: IncomingMessage, maxBytes: number): Promise<unknown> {
+  const raw = (await readBody(req, maxBytes)).toString('utf8');
+  (req as IncomingMessage & { body?: string }).body = raw;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 /** CSRF guard: state-changing browser requests must carry a matching Origin header. */
 function sameOrigin(req: IncomingMessage, baseURL?: string): boolean {
   const origin = req.headers.origin;
@@ -301,6 +369,92 @@ async function compressAvatar(buf: Buffer): Promise<Buffer> {
   return out;
 }
 
+interface NamedUser {
+  id: string;
+  name: string;
+}
+
+/** One account by display name, case-insensitively (names are unique). */
+function findUserByName(db: DatabaseSync, username: string): NamedUser | null {
+  const row = db
+    .prepare('SELECT id, name FROM user WHERE name = ? COLLATE NOCASE LIMIT 1')
+    .get(username) as NamedUser | undefined;
+  return row ?? null;
+}
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, match => `\\${match}`);
+}
+
+function isLeaderboardType(value: unknown): value is LeaderboardType {
+  return value === 'rating' || value === 'wins' || value === 'daily';
+}
+
+function toModeRecord(stats: PlayerStats): ModeRecord {
+  return {
+    gamesPlayed: stats.gamesPlayed,
+    wins: stats.wins,
+    losses: stats.gamesPlayed - stats.wins,
+    damageDealt: stats.damageDealt,
+    damageBlocked: stats.damageBlocked,
+  };
+}
+
+function toProfileStats(db: DatabaseSync, userId: string): PlayerProfileStats {
+  const { overall, modes } = getUserModeStats(db, userId);
+  const unranked: PlayerStats = { gamesPlayed: 0, wins: 0, damageDealt: 0, damageBlocked: 0 };
+  for (const mode of MULTI_QUEUE_MODES) {
+    unranked.gamesPlayed += modes[mode].gamesPlayed;
+    unranked.wins += modes[mode].wins;
+    unranked.damageDealt += modes[mode].damageDealt;
+    unranked.damageBlocked += modes[mode].damageBlocked;
+  }
+  const modeRecords: PlayerProfileStats['modes'] = {};
+  for (const mode of GAME_MODES) modeRecords[mode] = toModeRecord(modes[mode]);
+  return {
+    overall: toModeRecord(overall),
+    modes: modeRecords,
+    ranked: toModeRecord(modes.ranked),
+    unranked: toModeRecord(unranked),
+  };
+}
+
+function toRatingPayload(db: DatabaseSync, player: NamedUser, season: SeasonSummary): RatingPayload {
+  const row = getRatingRow(db, player.id, season.id);
+  return {
+    username: player.name,
+    rating: row?.rating ?? START_RATING,
+    peak: getPeakRating(db, player.id),
+    rank: getLadderRank(db, player.id, season.id),
+    season,
+    history: getRatingHistory(db, player.id).map(entry => ({
+      season: entry.season,
+      rating: entry.rating,
+      peak: entry.peak,
+      wins: entry.wins,
+      losses: entry.losses,
+    })),
+    badges: getSeasonBadges(db, player.id),
+  };
+}
+
+function toPlayerSearchEntry(db: DatabaseSync, player: NamedUser, season: SeasonSummary): PlayerSearchEntry {
+  const entry: PlayerSearchEntry = {
+    userId: player.id,
+    username: player.name,
+    avatarUrl: avatarUrlFor(db, player.id),
+    rating: null,
+    classId: getActiveClass(db, player.id),
+  };
+  const row = getRatingRow(db, player.id, season.id);
+  if (row === null || row.games === 0) return entry;
+  return { ...entry, rating: row.rating, rank: getLadderRank(db, player.id, season.id) };
+}
+
+function avatarUrlForVersion(userId: string, version: number | null): string | null {
+  return version == null ? null : `/api/avatar/${encodeURIComponent(userId)}?v=${version}`;
+}
+
 /** Build the HTTP + WebSocket server without binding a port (tests call listen on port 0). */
 export function createAppServer(options: AppServerOptions = {}): CardlashServer {
   const staticDir = options.staticDir ?? resolve(process.cwd(), 'dist/client');
@@ -312,6 +466,9 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
   const ready = (async () => {
     const migrations = await getMigrations(auth.options);
     await migrations.runMigrations();
+    // The name indexes live on Better Auth's user table, which only exists
+    // after its migrations (our migration 14 covers existing databases).
+    createPlayerIdentityIndexes(db);
     ensureBotUser(db);
     ensureAdmin(db);
     // Email verification is disabled: clear legacy verified flags so changeEmail works without a mailer.
@@ -329,8 +486,15 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     } catch {
       // table absent on a fresh database before rate limiting is used
     }
+    // Verification and session rows store their expiry as an ISO timestamp.
+    const nowIso = new Date().toISOString();
     try {
-      db.prepare('DELETE FROM verification WHERE expiresAt < ?').run(Date.now());
+      db.prepare('DELETE FROM verification WHERE expiresAt < ?').run(nowIso);
+    } catch {
+      // best effort
+    }
+    try {
+      db.prepare('DELETE FROM session WHERE expiresAt < ?').run(nowIso);
     } catch {
       // best effort
     }
@@ -338,7 +502,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
 
   const rooms = new RoomManager({
     ...options,
-    activeRuleset: () => getRuleset(db),
+    db,
     recordMatch: records => recordMatch(db, records),
     recordAnalytics: record => {
       try {
@@ -355,7 +519,14 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       }
     },
     avatarUrl: userId => avatarUrlFor(db, userId),
-    playerRank: (userId, mode, ruleset) => getWinsRank(db, userId, mode, ruleset),
+    playerRank: (userId, mode) => {
+      try {
+        return getWinsRank(db, userId, mode);
+      } catch {
+        return null;
+      }
+    },
+    playerRating: userId => getCurrentRating(db, userId).rating,
     seatHistory: {
       lastFirst: (userA, userB) => getSeatHistory(db, userA, userB),
       recordFirst: (userA, userB, firstUserId) => recordSeatHistory(db, userA, userB, firstUserId),
@@ -378,6 +549,13 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     return true;
   };
 
+  /** Queue lock: class, deck and account settings are frozen while matchmaking. */
+  const rejectWhenQueued = (res: ServerResponse, userId: string): boolean => {
+    if (!rooms.isQueued(userId)) return false;
+    sendJson(res, 409, { error: QUEUE_LOCK_MESSAGE });
+    return true;
+  };
+
   const handleAvatarUpload = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: 'Method not allowed' });
@@ -392,6 +570,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       sendJson(res, 401, { error: 'Sign in required' });
       return;
     }
+    if (rejectWhenQueued(res, session.user.id)) return;
     if (enforceRateLimit(res, avatarUploadLimiter, session.user.id)) return;
     const contentType = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
     if (!AVATAR_TYPES.has(contentType)) {
@@ -474,7 +653,6 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
 
     if (
       pathname === '/api/admin/overview' ||
-      pathname === '/api/admin/ruleset' ||
       pathname.startsWith('/api/admin/analytics') ||
       pathname === '/api/admin/bug-reports' ||
       pathname.startsWith('/api/admin/bug-reports/') ||
@@ -496,32 +674,6 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           return true;
         }
         sendJson(res, 200, getAdminOverview(db));
-        return true;
-      }
-      if (pathname === '/api/admin/ruleset') {
-        if (req.method === 'GET') {
-          sendJson(res, 200, { ruleset: getRuleset(db) });
-          return true;
-        }
-        if (req.method !== 'POST') {
-          sendJson(res, 405, { error: 'Method not allowed' });
-          return true;
-        }
-        const body = await readBody(req, 4096);
-        let raw: unknown;
-        try {
-          raw = JSON.parse(body.toString('utf8'));
-        } catch {
-          sendJson(res, 400, { error: 'Invalid JSON' });
-          return true;
-        }
-        const value = (raw as { ruleset?: unknown } | null)?.ruleset;
-        if (value !== 'classic' && value !== 'experimental') {
-          sendJson(res, 400, { error: 'ruleset must be classic or experimental' });
-          return true;
-        }
-        setRuleset(db, value);
-        sendJson(res, 200, { ruleset: value });
         return true;
       }
       if (pathname === '/api/admin/analytics/export') {
@@ -744,6 +896,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           sendJson(res, 400, { error: 'You cannot delete your own admin account here.' });
           return true;
         }
+        rooms.purgeUser(userId);
         if (!deleteAccount(db, userId)) {
           sendJson(res, 404, { error: 'User not found' });
           return true;
@@ -771,7 +924,6 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         user: { id: session.user.id, name: session.user.name, email: session.user.email },
         stats: getUserStats(db, session.user.id),
         modeStats: modeStats.modes,
-        rulesetStats: getUserRulesetStats(db, session.user.id),
         classStats: getUserClassStats(db, session.user.id),
         activeClass: getActiveClass(db, session.user.id),
         avatarUrl: avatarUrlFor(db, session.user.id),
@@ -780,11 +932,427 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
       return true;
     }
 
+    if (pathname === '/api/season') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      const season = currentSeason();
+      ensureSeason(db, season);
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      sendJson(res, 200, { season, current: session?.user ? season.id : null } satisfies SeasonPayload);
+      return true;
+    }
+
+    const ratingMatch = pathname.match(/^\/api\/rating\/([^/]+)$/);
+    if (ratingMatch) {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      let username: string;
+      try {
+        username = decodeURIComponent(ratingMatch[1]!);
+      } catch {
+        sendJson(res, 400, { error: 'Bad request' });
+        return true;
+      }
+      const player = findUserByName(db, username);
+      if (!player || isBotUserId(player.id)) {
+        sendJson(res, 404, { error: 'Player not found' });
+        return true;
+      }
+      const season = currentSeason();
+      ensureSeason(db, season);
+      sendJson(res, 200, toRatingPayload(db, player, season));
+      return true;
+    }
+
+    if (pathname === '/api/players') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      const query = (url.searchParams.get('q') ?? '').trim().slice(0, 64);
+      if (!query) {
+        sendJson(res, 200, { players: [] } satisfies PlayerSearchPayload);
+        return true;
+      }
+      const season = currentSeason();
+      ensureSeason(db, season);
+      const rows = db
+        .prepare(
+          `SELECT id, name FROM user
+           WHERE id != ? AND id != ? AND name LIKE ? ESCAPE '\\'
+           ORDER BY name COLLATE NOCASE ASC
+           LIMIT ?`,
+        )
+        .all(
+          BOT_USER_ID,
+          BOT_EASY_USER_ID,
+          `${escapeLikePattern(query)}%`,
+          PLAYER_SEARCH_LIMIT,
+        ) as unknown as NamedUser[];
+      sendJson(res, 200, { players: rows.map(row => toPlayerSearchEntry(db, row, season)) } satisfies PlayerSearchPayload);
+      return true;
+    }
+
+    const playerMatch = pathname.match(/^\/api\/players\/([^/]+)$/);
+    if (playerMatch) {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      let username: string;
+      try {
+        username = decodeURIComponent(playerMatch[1]!);
+      } catch {
+        sendJson(res, 400, { error: 'Bad request' });
+        return true;
+      }
+      const player = findUserByName(db, username);
+      if (!player || isBotUserId(player.id)) {
+        sendJson(res, 404, { error: 'Player not found' });
+        return true;
+      }
+      const season = currentSeason();
+      ensureSeason(db, season);
+      const classStats = getUserClassStats(db, player.id);
+      sendJson(res, 200, {
+        userId: player.id,
+        username: player.name,
+        avatarUrl: avatarUrlFor(db, player.id),
+        favoriteClass: classStats[0]?.classId ?? getActiveClass(db, player.id),
+        rating: toRatingPayload(db, player, season),
+        badges: getSeasonBadges(db, player.id),
+        stats: toProfileStats(db, player.id),
+        classes: classStats.map(row => ({
+          classId: row.classId,
+          gamesPlayed: row.gamesPlayed,
+          wins: row.wins,
+          losses: row.gamesPlayed - row.wins,
+        })),
+        decks: listPublicDecks(db, player.id).map(toDeckSummary),
+        history: listMatchHistory(db, player.id),
+      } satisfies PlayerProfilePayload);
+      return true;
+    }
+
+    if (pathname === '/api/decks' || pathname.startsWith('/api/decks/')) {
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session?.user) {
+        sendJson(res, 401, { error: 'Not signed in' });
+        return true;
+      }
+      const userId = session.user.id;
+      const readJson = async (limit: number): Promise<unknown | undefined> => {
+        try {
+          const body = await readBody(req, limit);
+          return JSON.parse(body.toString('utf8')) as unknown;
+        } catch {
+          return undefined;
+        }
+      };
+
+      if (pathname === '/api/decks') {
+        if (req.method === 'GET') {
+          sendJson(res, 200, getDecksPayload(db, userId));
+          return true;
+        }
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req, publicBaseURL)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        if (rejectWhenQueued(res, userId)) return true;
+        const raw = await readJson(DECK_BODY_LIMIT_BYTES);
+        if (raw === undefined) {
+          sendJson(res, 400, { error: 'Invalid deck payload.' });
+          return true;
+        }
+        const parsed = parseDeckWrite(raw);
+        if (!parsed.ok) {
+          sendJson(res, 400, { errors: parsed.errors });
+          return true;
+        }
+        const result = createDeck(db, userId, parsed.input);
+        if (!result.ok) {
+          sendJson(res, 400, { errors: result.errors });
+          return true;
+        }
+        sendJson(res, 200, { ok: true, deck: toDeckSummary(result.deck) });
+        return true;
+      }
+
+      if (pathname === '/api/decks/encode' || pathname === '/api/decks/decode') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req, publicBaseURL)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        const raw = await readJson(DECK_BODY_LIMIT_BYTES);
+        if (raw === undefined) {
+          sendJson(res, 400, { error: 'Invalid deck payload.' });
+          return true;
+        }
+        if (pathname === '/api/decks/encode') {
+          const parsed = parseDeckWrite(raw);
+          if (!parsed.ok) {
+            sendJson(res, 400, { errors: parsed.errors });
+            return true;
+          }
+          sendJson(res, 200, { code: encodeDeckCode(parsed.input.classId, parsed.input.cards) });
+          return true;
+        }
+        const code = typeof raw === 'object' && raw !== null ? (raw as { code?: unknown }).code : undefined;
+        if (typeof code !== 'string' || code.trim() === '') {
+          sendJson(res, 400, { error: 'Deck code required.' });
+          return true;
+        }
+        const decoded = decodeDeckCode(code.trim());
+        if (!decoded.ok) {
+          sendJson(res, 400, { errors: decoded.errors });
+          return true;
+        }
+        sendJson(res, 200, { classId: decoded.classId, cards: decoded.cards });
+        return true;
+      }
+
+      if (pathname === '/api/decks/active') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req, publicBaseURL)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        if (rejectWhenQueued(res, userId)) return true;
+        const raw = await readJson(16 * 1024);
+        const deckId = typeof raw === 'object' && raw !== null ? (raw as { deckId?: unknown }).deckId : undefined;
+        if (deckId !== null && typeof deckId !== 'string') {
+          sendJson(res, 400, { error: 'deckId must be a deck id or null.' });
+          return true;
+        }
+        if (!setActiveDeck(db, userId, deckId)) {
+          sendJson(res, 404, { error: 'Deck not found.' });
+          return true;
+        }
+        sendJson(res, 200, { ok: true, activeDeckId: deckId });
+        return true;
+      }
+
+      const deckMatch = pathname.match(/^\/api\/decks\/([^/]+)$/);
+      if (deckMatch) {
+        let deckId: string;
+        try {
+          deckId = decodeURIComponent(deckMatch[1]!);
+        } catch {
+          sendJson(res, 400, { error: 'Bad request' });
+          return true;
+        }
+        if (req.method === 'GET') {
+          const deck = getDeck(db, userId, deckId);
+          if (!deck) {
+            sendJson(res, 404, { error: 'Deck not found.' });
+            return true;
+          }
+          sendJson(res, 200, { deck: toDeckSummary(deck) });
+          return true;
+        }
+        if (req.method !== 'PUT' && req.method !== 'PATCH' && req.method !== 'DELETE') {
+          sendJson(res, 405, { error: 'Method not allowed' });
+          return true;
+        }
+        if (!sameOrigin(req, publicBaseURL)) {
+          sendJson(res, 403, { error: 'Cross-origin request rejected' });
+          return true;
+        }
+        if (rejectWhenQueued(res, userId)) return true;
+        if (req.method === 'DELETE') {
+          if (!deleteDeck(db, userId, deckId)) {
+            sendJson(res, 404, { error: 'Deck not found.' });
+            return true;
+          }
+          sendJson(res, 200, { ok: true });
+          return true;
+        }
+        if (req.method === 'PATCH') {
+          const raw = await readJson(16 * 1024);
+          if (raw === undefined) {
+            sendJson(res, 400, { error: 'Invalid deck payload.' });
+            return true;
+          }
+          const parsed = parseDeckVisibility(raw);
+          if (!parsed.ok) {
+            sendJson(res, 400, { errors: parsed.errors });
+            return true;
+          }
+          const result = updateDeckVisibility(db, userId, deckId, parsed.isPublic);
+          if (!result.ok) {
+            sendJson(res, 404, { errors: result.errors });
+            return true;
+          }
+          sendJson(res, 200, { ok: true, deck: toDeckSummary(result.deck) });
+          return true;
+        }
+        const raw = await readJson(DECK_BODY_LIMIT_BYTES);
+        if (raw === undefined) {
+          sendJson(res, 400, { error: 'Invalid deck payload.' });
+          return true;
+        }
+        const parsed = parseDeckWrite(raw);
+        if (!parsed.ok) {
+          sendJson(res, 400, { errors: parsed.errors });
+          return true;
+        }
+        const result = updateDeck(db, userId, deckId, parsed.input);
+        if (!result.ok) {
+          const notFound = result.errors.some(error => error.code === 'notFound');
+          sendJson(res, notFound ? 404 : 400, { errors: result.errors });
+          return true;
+        }
+        sendJson(res, 200, { ok: true, deck: toDeckSummary(result.deck) });
+        return true;
+      }
+
+      sendJson(res, 404, { error: 'Not found' });
+      return true;
+    }
+
+    if (pathname === '/api/daily') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      const date = utcDateKey(Date.now());
+      const config = getDailyConfig(date);
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      const best = session?.user
+        ? getDailyBest(db, session.user.id, date)
+        : { bestScore: null, attempts: 0 };
+      sendJson(res, 200, {
+        date,
+        seed: config.seed,
+        classes: config.classes,
+        bestScore: best.bestScore,
+        attempts: best.attempts,
+      } satisfies DailyPayload);
+      return true;
+    }
+
+    const replayMatch = pathname.match(/^\/api\/replays\/([^/]+)$/);
+    if (replayMatch) {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      let matchId: string;
+      try {
+        matchId = decodeURIComponent(replayMatch[1]!);
+      } catch {
+        sendJson(res, 400, { error: 'Bad request' });
+        return true;
+      }
+      const replay = matchId.length > 0 && matchId.length <= 128 ? getReplay(db, matchId) : null;
+      if (!replay) {
+        sendJson(res, 404, { error: 'Replay not found' });
+        return true;
+      }
+      sendJson(res, 200, replay);
+      return true;
+    }
+
+    if (pathname === '/api/matches') {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return true;
+      }
+      const userParam = url.searchParams.get('user');
+      let playerId: string;
+      if (userParam) {
+        const player = findUserByName(db, userParam);
+        if (!player || isBotUserId(player.id)) {
+          sendJson(res, 404, { error: 'Player not found' });
+          return true;
+        }
+        playerId = player.id;
+      } else {
+        const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+        if (!session?.user) {
+          sendJson(res, 401, { error: 'Not signed in' });
+          return true;
+        }
+        playerId = session.user.id;
+      }
+      sendJson(res, 200, { matches: listMatchHistory(db, playerId) } satisfies MatchHistoryPayload);
+      return true;
+    }
+
     if (pathname === '/api/leaderboard') {
       if (req.method !== 'GET') {
         sendJson(res, 405, { error: 'Method not allowed' });
         return true;
       }
+      const typeParam = url.searchParams.get('type');
+      if (typeParam !== null) {
+        if (!isLeaderboardType(typeParam)) {
+          sendJson(res, 400, { error: 'Unknown leaderboard type' });
+          return true;
+        }
+        const season = currentSeason();
+        if (typeParam === 'rating') {
+          ensureSeason(db, season);
+          const entries: LeaderboardEntry[] = getRatingLeaderboard(db, season.id, 50).map(row => ({
+            rank: row.rank,
+            userId: row.userId,
+            username: row.name,
+            avatarUrl: avatarUrlFor(db, row.userId),
+            value: row.rating,
+            gamesPlayed: row.games,
+            season: season.id,
+          }));
+          sendJson(res, 200, { type: typeParam, mode: null, season: season.id, entries } satisfies LeaderboardPayload);
+          return true;
+        }
+        if (typeParam === 'wins') {
+          const modeParam = url.searchParams.get('mode') ?? 'duels';
+          if (!isGameMode(modeParam)) {
+            sendJson(res, 400, { error: 'Unknown game mode' });
+            return true;
+          }
+          const entries: LeaderboardEntry[] = getLeaderboard(db, modeParam, 50).map(row => ({
+            rank: row.rank,
+            userId: row.userId,
+            username: row.name,
+            avatarUrl: avatarUrlForVersion(row.userId, row.avatarVersion),
+            value: row.value,
+            gamesPlayed: row.gamesPlayed,
+            season: null,
+          }));
+          sendJson(res, 200, { type: typeParam, mode: modeParam, season: null, entries } satisfies LeaderboardPayload);
+          return true;
+        }
+        const date = utcDateKey(Date.now());
+        const entries: LeaderboardEntry[] = getDailyBoard(db, date).map(row => ({
+          rank: row.rank,
+          userId: row.userId,
+          username: row.name,
+          avatarUrl: avatarUrlForVersion(row.userId, row.avatarVersion),
+          value: row.score,
+          gamesPlayed: row.attempts,
+          season: null,
+        }));
+        sendJson(res, 200, { type: typeParam, mode: null, season: null, entries } satisfies LeaderboardPayload);
+        return true;
+      }
+
       const metric = url.searchParams.get('metric') ?? 'wins';
       if (!isLeaderboardMetric(metric)) {
         sendJson(res, 400, { error: 'Unknown leaderboard metric. Only wins are ranked.' });
@@ -795,23 +1363,16 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 400, { error: 'Unknown game mode' });
         return true;
       }
-      const rulesetParam = url.searchParams.get('ruleset') ?? 'classic';
-      if (!isRulesetId(rulesetParam)) {
-        sendJson(res, 400, { error: 'Unknown ruleset' });
-        return true;
-      }
-      const rows = getLeaderboard(db, modeParam, rulesetParam, 50);
+      const rows = getLeaderboard(db, modeParam, 50);
       sendJson(res, 200, {
         metric,
         mode: modeParam,
-        ruleset: rulesetParam,
-        rulesets: RULESETS,
         modes: GAME_MODES,
         entries: rows.map(row => ({
           rank: row.rank,
           userId: row.userId,
           name: row.name,
-          avatarUrl: row.avatarVersion == null ? null : `/api/avatar/${encodeURIComponent(row.userId)}?v=${row.avatarVersion}`,
+          avatarUrl: avatarUrlForVersion(row.userId, row.avatarVersion),
           value: row.value,
           gamesPlayed: row.gamesPlayed,
           wins: row.wins,
@@ -1087,7 +1648,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           return true;
         }
         if (enforceRateLimit(res, accountExportLimiter, session.user.id)) return true;
-        const data = exportAccount(db, session.user.id);
+        const data = exportAccount(db, session.user.id, rooms.activeMatchExportFor(session.user.id));
         if (!data) {
           sendJson(res, 404, { error: 'Account not found' });
           return true;
@@ -1111,6 +1672,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         return true;
       }
       if (enforceRateLimit(res, accountDeleteLimiter, session.user.id)) return true;
+      rooms.purgeUser(session.user.id);
       if (!deleteAccount(db, session.user.id)) {
         sendJson(res, 404, { error: 'Account not found' });
         return true;
@@ -1133,6 +1695,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
         sendJson(res, 403, { error: 'Cross-origin request rejected' });
         return true;
       }
+      if (rejectWhenQueued(res, session.user.id)) return true;
       let raw: unknown;
       try {
         const body = await readBody(req, 4096);
@@ -1221,7 +1784,32 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     }
     if (url.pathname === '/api/auth' || url.pathname.startsWith('/api/auth/')) {
       void ready
-        .then(() => toNodeHandler(auth)(req, res))
+        .then(async () => {
+          if (QUEUE_LOCKED_AUTH_PATHS.has(url.pathname)) {
+            const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+            if (session?.user && rooms.isQueued(session.user.id)) {
+              sendJson(res, 409, { error: QUEUE_LOCK_MESSAGE });
+              return;
+            }
+            // Display names identify accounts, so a rename must not take
+            // another account's name. The body is replayed for Better Auth.
+            if (url.pathname === '/api/auth/update-user' && session?.user) {
+              let body: unknown;
+              try {
+                body = await peekJsonBody(req, 16 * 1024);
+              } catch {
+                sendJson(res, 400, { error: 'Invalid request body' });
+                return;
+              }
+              const name = typeof body === 'object' && body !== null ? (body as { name?: unknown }).name : undefined;
+              if (typeof name === 'string' && name !== '' && isUsernameTaken(db, name, session.user.id)) {
+                sendJson(res, 409, { error: USERNAME_TAKEN_MESSAGE });
+                return;
+              }
+            }
+          }
+          toNodeHandler(auth)(req, res);
+        })
         .catch(() => {
           if (!res.headersSent) sendJson(res, 500, { error: 'Auth unavailable' });
         });

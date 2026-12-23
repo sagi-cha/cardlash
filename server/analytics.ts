@@ -9,13 +9,14 @@ import type {
   AnalyticsMatchDetail,
   AnalyticsMatchRow,
   AnalyticsMatchesPayload,
+  AnalyticsRuleset,
   AnalyticsSeatSummary,
   AnalyticsSeatType,
   AnalyticsSummaryPayload,
   StatSummary,
 } from '../shared/analytics';
 
-import type { CardId, ClassId, GameMode, GameState, MatchEndReason, PlayerIndex, RulesetId } from '../shared/types';
+import type { CardId, ClassId, GameMode, GameState, MatchEndReason, PlayerIndex } from '../shared/types';
 
 import type { GameEvent } from '../shared/types';
 
@@ -30,7 +31,7 @@ interface AnalyticsSeatInit {
 export interface AnalyticsMatchInit {
   id: string;
   mode: GameMode;
-  ruleset: RulesetId;
+  ruleset: AnalyticsRuleset;
   seats: [AnalyticsSeatInit, AnalyticsSeatInit];
   draft: boolean;
   /** True when the match used the simultaneous first-round planning phase. */
@@ -104,7 +105,7 @@ interface TimelineEntry {
   data: Record<string, unknown>;
 }
 
-export interface StoredPlay {
+interface StoredPlay {
   round: number;
   seat: number;
   cardId: string;
@@ -127,7 +128,7 @@ export interface AnalyticsMatchRecord {
   startedAt: number;
   endedAt: number;
   mode: GameMode;
-  ruleset: RulesetId;
+  ruleset: AnalyticsRuleset;
   durationMs: number;
   rounds: number;
   turns: number;
@@ -678,7 +679,7 @@ function parseFilters(raw: { mode?: string | null; version?: string | null; from
   };
 }
 
-export interface RawFilter {
+interface RawFilter {
   mode?: string | null;
   version?: string | null;
   from?: number | null;
@@ -749,11 +750,11 @@ function summarize(values: number[]): StatSummary {
 }
 
 function isMatchEndReason(value: string): value is MatchEndReason {
-  return value === 'hp' || value === 'surrender' || value === 'forfeit';
+  return value === 'hp' || value === 'surrender' || value === 'forfeit' || value === 'timeout';
 }
 
 function emptyReasons(): Record<MatchEndReason, number> {
-  return { hp: 0, surrender: 0, forfeit: 0 };
+  return { hp: 0, surrender: 0, forfeit: 0, timeout: 0 };
 }
 
 function bucketize(values: number[], edges: number[]): number[] {
@@ -835,7 +836,7 @@ const DURATION_BUCKETS: Array<{ from: number; to: number; label: string }> = [
   { from: 1_200_000, to: Infinity, label: '20m+' },
 ];
 
-export function getAnalyticsOptions(db: DatabaseSync): { versions: string[]; earliest: number | null; latest: number | null } {
+function getAnalyticsOptions(db: DatabaseSync): { versions: string[]; earliest: number | null; latest: number | null } {
   const versions = new Set<string>();
   for (const row of db.prepare('SELECT DISTINCT version FROM analytics_matches').all() as Array<{ version: string }>) {
     versions.add(row.version);
@@ -1466,14 +1467,14 @@ function buildInsights(input: {
       detail: input.firstSeatWinRate > 0.5 ? 'Seat 0 (the first player) is winning above 50%.' : 'Seat 1 is winning above 50%.',
     });
   }
-  const totalReasons = input.endReasons.hp + input.endReasons.surrender + input.endReasons.forfeit;
+  const totalReasons = input.endReasons.hp + input.endReasons.surrender + input.endReasons.forfeit + input.endReasons.timeout;
   if (totalReasons > 0) {
-    const nonHp = (input.endReasons.surrender + input.endReasons.forfeit) / totalReasons;
+    const nonHp = (input.endReasons.surrender + input.endReasons.forfeit + input.endReasons.timeout) / totalReasons;
     if (nonHp > 0.1) {
       out.push({
         tone: 'warn',
         title: `${fmtPct(nonHp)} of matches end without a lethal`,
-        detail: `${input.endReasons.surrender} surrenders, ${input.endReasons.forfeit} forfeits, ${input.endReasons.hp} HP kills.`,
+        detail: `${input.endReasons.surrender} surrenders, ${input.endReasons.forfeit} forfeits, ${input.endReasons.timeout} timeouts, ${input.endReasons.hp} HP kills.`,
       });
     }
   }
@@ -1497,7 +1498,7 @@ function buildInsights(input: {
 
 /* ================= matches list / detail ================= */
 
-export interface MatchListOptions {
+interface MatchListOptions {
   sort?: 'ended' | 'duration' | 'rounds';
   dir?: 'asc' | 'desc';
   page?: number;
@@ -1512,7 +1513,7 @@ interface MatchRowSql {
   ended_at: number;
   version: string;
   mode: GameMode;
-  ruleset: RulesetId;
+  ruleset: AnalyticsRuleset;
   duration_ms: number;
   rounds: number;
   turns: number;
@@ -1559,7 +1560,7 @@ export function listAnalyticsMatches(db: DatabaseSync, raw: RawFilter, opts: Mat
   const where = filterSql(filters);
   const clauses = [where.sql];
   const params = [...where.params];
-  if (opts.endReason === 'hp' || opts.endReason === 'surrender' || opts.endReason === 'forfeit') {
+  if (opts.endReason === 'hp' || opts.endReason === 'surrender' || opts.endReason === 'forfeit' || opts.endReason === 'timeout') {
     clauses.push('m.end_reason = ?');
     params.push(opts.endReason);
   }
@@ -1588,7 +1589,7 @@ export function listAnalyticsMatches(db: DatabaseSync, raw: RawFilter, opts: Mat
   return { total: totalRow.n, page, pageSize, matches: rows.map(rowToMatchRow) };
 }
 
-export interface AnalyticsExportPayload {
+interface AnalyticsExportPayload {
   exportedAt: string;
   filters: AnalyticsFilters & { timeline: boolean };
   counts: { matches: number; plays: number; draftPicks: number; timeline?: number };

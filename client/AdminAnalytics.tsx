@@ -12,7 +12,7 @@ import type {
 } from '../shared/analytics';
 import type { CardId, GameMode } from '../shared/types';
 
-const MODE_LABELS: Record<GameMode, string> = { quicks: 'Quick play', duels: 'Duels', drafts: 'Drafts' };
+const MODE_LABELS: Record<GameMode, string> = { quicks: 'Quick play', duels: 'Duels', drafts: 'Drafts', timed: 'Timed', ranked: 'Ranked' };
 
 const TYPE_COLORS: Record<string, string> = {
   attack: '#ff8a73',
@@ -22,8 +22,8 @@ const TYPE_COLORS: Record<string, string> = {
   instant: '#7fe0a0',
 };
 
-const REASON_LABELS: Record<string, string> = { hp: 'HP kill', surrender: 'Surrender', forfeit: 'Forfeit' };
-const REASON_COLORS: Record<string, string> = { hp: '#ff8a73', surrender: '#8fc6ff', forfeit: '#98a2c7' };
+const REASON_LABELS: Record<string, string> = { hp: 'HP kill', surrender: 'Surrender', forfeit: 'Forfeit', timeout: 'Timeout' };
+const REASON_COLORS: Record<string, string> = { hp: '#ff8a73', surrender: '#8fc6ff', forfeit: '#98a2c7', timeout: '#c9a6ff' };
 
 type RangeKey = '24h' | '7d' | '30d' | '90d' | 'all' | 'custom';
 
@@ -469,7 +469,7 @@ function MatchDetailView({ id }: { id: string }) {
       <div className="an-detail__head">
         <div>
           <div className="an-detail__title">
-            {modeLabel(match.mode)} · {match.ruleset === 'experimental' ? 'Experimental' : 'Classic'} · {fmtDuration(match.durationMs)} · {match.rounds} rounds · {match.version}
+            {modeLabel(match.mode)} · {match.ruleset} · {fmtDuration(match.durationMs)} · {match.rounds} rounds · {match.version}
           </div>
           <div className="an-detail__sub">
             {new Date(match.endedAt).toLocaleString()} · ended by {REASON_LABELS[match.endReason] ?? match.endReason} · winner{' '}
@@ -822,13 +822,14 @@ export function AdminAnalytics() {
                       <div key={r.mode} className="an-reason">
                         <div className="an-reason__head">
                           <span>{modeLabel(r.mode)}</span>
-                          <span>{r.hp + r.surrender + r.forfeit} matches</span>
+                          <span>{r.hp + r.surrender + r.forfeit + r.timeout} matches</span>
                         </div>
-                        <StackedBar segments={[{ label: 'HP kill', value: r.hp, color: REASON_COLORS.hp! }, { label: 'Surrender', value: r.surrender, color: REASON_COLORS.surrender! }, { label: 'Forfeit', value: r.forfeit, color: REASON_COLORS.forfeit! }]} />
+                        <StackedBar segments={[{ label: 'HP kill', value: r.hp, color: REASON_COLORS.hp! }, { label: 'Surrender', value: r.surrender, color: REASON_COLORS.surrender! }, { label: 'Forfeit', value: r.forfeit, color: REASON_COLORS.forfeit! }, { label: 'Timeout', value: r.timeout, color: REASON_COLORS.timeout! }]} />
                         <div className="an-reason__legend">
                           <span><i style={{ background: REASON_COLORS.hp }} /> HP kill {r.hp}</span>
                           <span><i style={{ background: REASON_COLORS.surrender }} /> Surrender {r.surrender}</span>
                           <span><i style={{ background: REASON_COLORS.forfeit }} /> Forfeit {r.forfeit}</span>
+                          <span><i style={{ background: REASON_COLORS.timeout }} /> Timeout {r.timeout}</span>
                         </div>
                       </div>
                     ))}
@@ -1077,6 +1078,7 @@ export function AdminAnalytics() {
                   <option value="hp">HP kill</option>
                   <option value="surrender">Surrender</option>
                   <option value="forfeit">Forfeit</option>
+                  <option value="timeout">Timeout</option>
                 </select>
                 <select className="admin-search an-select" value={mSeat} onChange={e => { setMSeat(e.target.value); setMPage(1); }}>
                   <option value="">Any opponent</option>
@@ -1106,7 +1108,7 @@ export function AdminAnalytics() {
                     {(matches?.matches ?? []).map(m => (
                       <tr key={m.id} className={`an-row${selectedMatch === m.id ? ' is-selected' : ''}`} onClick={() => setSelectedMatch(m.id)}>
                         <td>{new Date(m.endedAt).toLocaleString()}</td>
-                        <td>{modeLabel(m.mode)}{m.ruleset === 'experimental' ? ' · Exp' : ''}</td>
+                        <td>{modeLabel(m.mode)} · {m.ruleset}</td>
                         <td>{m.version}</td>
                         <td>{fmtDuration(m.durationMs)}</td>
                         <td>{m.rounds}</td>
