@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { CARDS } from '../shared/cards';
 import type { CardId } from '../shared/types';
@@ -51,7 +52,9 @@ export function CardView({
   const def = CARDS[cardId];
   const pill = pillInfoFor(cardId);
   const pillShown = pillValue ?? pill.value;
-  const classes = `card card--${def.type}${back ? ' card--flippable' : ''}${flipped ? ' is-flipped' : ''}${className ? ` ${className}` : ''}`;
+  /** Tapping the corner button pins the back — the only route to it on a touch screen. */
+  const [pinned, setPinned] = useState(false);
+  const classes = `card card--${def.type}${back ? ' card--flippable' : ''}${flipped || pinned ? ' is-flipped' : ''}${className ? ` ${className}` : ''}`;
   const interactive = onClick != null;
   const face = (
     <>
@@ -107,6 +110,26 @@ export function CardView({
         </div>
       ) : (
         face
+      )}
+      {back && (
+        <button
+          type="button"
+          className="card__flipbtn"
+          aria-label={pinned ? `Show the face of ${def.name}` : `Show the details on ${def.name}`}
+          aria-pressed={pinned}
+          onClick={event => {
+            event.stopPropagation();
+            setPinned(value => !value);
+          }}
+          onPointerDown={event => event.stopPropagation()}
+          onPointerEnter={event => event.stopPropagation()}
+          onKeyDown={event => event.stopPropagation()}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M11.5 2.5 14 5l-2.5 2.5M14 5H5.5A2.5 2.5 0 0 0 3 7.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M4.5 13.5 2 11l2.5-2.5M2 11h8.5A2.5 2.5 0 0 0 13 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
       )}
     </div>
   );

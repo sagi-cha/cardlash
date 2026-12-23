@@ -305,6 +305,13 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
   content:''; position:absolute; inset:0; border-radius:.82em; pointer-events:none; z-index:3;
   background:linear-gradient(135deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 44%);
 }
+/* A flippable card shines through its faces instead: a sheen on the host would
+   hang in place as a pale slab while the print turns away from it. */
+.card--flippable::before{display:none}
+.card__face::before{
+  content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:3;
+  background:linear-gradient(135deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 44%);
+}
 .card__frame{
   position:relative; width:100%; height:100%; flex:1; min-height:0;
   border-radius:.5em; border:1.5px solid rgba(255,224,145,.55);
@@ -396,6 +403,10 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .hand-card:hover,.hand-card:focus-visible{
   transform:rotate(0deg) translateY(-30px) scale(1.09) !important;
   z-index:50 !important;
+}
+/* The lift glow lives on the faces: a shadow on the host box would sit still
+   behind a card that is halfway through its turn. */
+.hand-card:hover .card__face,.hand-card:focus-visible .card__face{
   box-shadow:0 22px 42px rgba(0,0,0,.85), 0 0 26px rgba(255,224,130,.55);
 }
 
@@ -490,7 +501,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 }
 .ward-card,.fly-card{cursor:default}
 .hand-card.is-unaffordable{filter:saturate(.4) brightness(.68)}
-.hand-card.is-unaffordable:hover{box-shadow:0 12px 28px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.35)}
+.hand-card.is-unaffordable:hover .card__face{box-shadow:0 12px 28px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.35)}
 .player-hand.is-busy{pointer-events:none}
 .log-pill span{line-height:1.22}
 .combat-log{z-index:14}
@@ -769,8 +780,9 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 /* Balance pass: 6-card hand fan, discard selection, target highlighting */
 
 .hand-card.is-discard-armed{cursor:pointer}
-.hand-card.is-discard-selected{transform:rotate(0deg) translateY(-34px) scale(1.08) !important; box-shadow:0 22px 42px rgba(0,0,0,.85), 0 0 0 3px #ff5d47, 0 0 26px rgba(255,93,71,.65) !important; z-index:60 !important}
-.hand-card.is-target-source{box-shadow:0 22px 42px rgba(0,0,0,.85), 0 0 0 3px #ffe294, 0 0 26px rgba(255,226,148,.7) !important}
+.hand-card.is-discard-selected{transform:rotate(0deg) translateY(-34px) scale(1.08) !important; z-index:60 !important}
+.hand-card.is-discard-selected .card__face{box-shadow:0 22px 42px rgba(0,0,0,.85), 0 0 0 3px #ff5d47, 0 0 26px rgba(255,93,71,.65) !important}
+.hand-card.is-target-source .card__face{box-shadow:0 22px 42px rgba(0,0,0,.85), 0 0 0 3px #ffe294, 0 0 26px rgba(255,226,148,.7) !important}
 .queue-card.is-target-source{box-shadow:0 18px 36px rgba(0,0,0,.8), 0 0 0 3px #ffe294, 0 0 24px rgba(255,226,148,.65) !important}
 
 .ward-card.is-target-highlight{transform:scale(1.18) !important; z-index:75 !important; position:relative; box-shadow:0 0 0 3px #ffe294, 0 0 30px rgba(255,226,148,.95), 0 18px 36px rgba(0,0,0,.7) !important; filter:brightness(1.25)}
@@ -2274,7 +2286,7 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
    brings the back round on hover, focus, or a pinned .is-flipped state. */
 /* The host box only carries the footprint; each face paints a whole card body,
    so the border, gradient and shadow turn with the print instead of standing still. */
-.card--flippable{perspective:900px; padding:0; border:0; background:none}
+.card--flippable{perspective:900px; padding:0; border:0; background:none; box-shadow:none}
 .card--flippable .card__flipper{
   position:absolute; inset:0; z-index:1;
   transform-style:preserve-3d;
@@ -2290,7 +2302,7 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 }
 .card__face--front{display:flex; flex-direction:column; padding:.55em}
 .card__face--back{transform:rotateY(180deg)}
-.card__back{position:absolute; inset:0; z-index:1; pointer-events:none; text-align:left}
+.card__back{position:absolute; inset:0; z-index:1; border-radius:inherit; pointer-events:none; text-align:left}
 @media (hover:hover){
   .card--flippable:hover .card__flipper{transform:rotateY(180deg)}
 }
@@ -2299,20 +2311,35 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 @media (prefers-reduced-motion:reduce){
   .card--flippable .card__flipper{transition:none}
 }
-/* The back is sized in em off the card's own font size, then steps down as its
-   copy gets longer, so a back reads at the same scale on a 58px replay card and
-   a 150px Library card without ever clipping. */
+/* The back is sized in em off the card's own font size, so it reads at the same
+   scale on a 58px replay card and a 150px Library card. */
+/* Tap target for the flip: the only way to a card's back on a touch screen, so it
+   stays out of the way where a hover can already do the job. */
+.card__flipbtn{display:none}
+@media (hover:none){
+.card__flipbtn{
+  position:absolute; left:-.55em; bottom:-.5em; z-index:9;
+  width:1.9em; height:1.9em; padding:0; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  color:#0d1020; background:rgba(240,235,220,.92);
+  border:1.5px solid rgba(255,229,163,.9); box-shadow:0 2px 6px rgba(0,0,0,.55);
+  cursor:pointer; touch-action:manipulation;
+}
+.card__flipbtn svg{width:1.05em; height:1.05em; display:block}
+.card__flipbtn:hover{background:#fff6e0}
+}
 .card-back{
-  height:100%; display:flex; flex-direction:column; gap:.3em; overflow:hidden;
-  padding:.5em .55em; border-radius:inherit; font-size:.82em;
+  height:100%; display:flex; flex-direction:column; gap:.35em; overflow:hidden;
+  padding:.55em .6em; border-radius:inherit; font-size:.86em;
   background:linear-gradient(180deg, rgba(26,30,54,.99) 0%, rgba(15,18,34,.99) 100%);
   border:1.5px solid rgba(255,210,130,.55);
   box-shadow:0 18px 40px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.08);
-  color:#eaedf9; line-height:1.26;
+  color:#eaedf9; line-height:1.3;
 }
-.card-back.is-tight{font-size:.75em}
-.card-back.is-dense{font-size:.68em}
-.card-back__head{display:flex; align-items:baseline; gap:.4em; margin-bottom:.1em}
+/* Longer copy steps the whole back down a size rather than clipping it. */
+.card-back.is-tight{font-size:.79em}
+.card-back.is-dense{font-size:.73em}
+.card-back__head{display:flex; align-items:baseline; gap:.45em}
 .card-back__cost{
   flex:0 0 auto; width:1.6em; height:1.6em; border-radius:50%;
   display:inline-flex; align-items:center; justify-content:center;
@@ -2320,36 +2347,43 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 }
 .card-back__name{font-weight:800; font-size:.98em; letter-spacing:.02em; color:#fff8e6}
 .card-back__type{margin-left:auto; font-size:.76em; letter-spacing:.1em; text-transform:uppercase; color:#9aa4c8}
-/* The prose is the only block allowed to give up room: it takes whatever the
-   head, rider, tags and combos leave and ends in an ellipsis if that is short. */
 .card-back__detail{
   margin:0; color:#f1f4ff; font-weight:600; flex:1 1 auto; min-height:0;
-  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:9; overflow:hidden;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:10; overflow:hidden;
 }
-.card-back__listener{margin:0; color:#c8cfe6; font-style:italic; max-height:2.6em; overflow:hidden}
-.card-back__tags{display:flex; flex-wrap:wrap; gap:.25em; margin:0}
-.card-back__tag{
-  font-size:.76em; letter-spacing:.08em; text-transform:uppercase; font-weight:800;
-  padding:.14em .5em; border-radius:999px; color:#0d1020; background:#9aa4c8;
+.card-back__listener{margin:0; color:#c8cfe6; font-style:italic}
+/* The rules words the face uses. Each chip carries its definition as a tooltip,
+   and keeps pointer events so the tooltip can actually fire inside the back. */
+/* The rules words the face uses. Each pops its definition on hover or on a tap,
+   so a touch screen gets the same answer a mouse does. */
+.card-back__terms{display:flex; flex-wrap:wrap; gap:.24em; margin:0; flex:none}
+.card-back__termwrap{position:relative; display:inline-flex}
+.card-back__term{
+  font:inherit; font-size:.82em; font-weight:800; letter-spacing:.03em;
+  padding:.16em .55em; border-radius:999px; cursor:help;
+  color:#ffe6b8; background:rgba(255,205,120,.12); border:1px solid rgba(255,205,120,.45);
+  pointer-events:auto; touch-action:manipulation;
 }
-.card-back__combo--more{color:#c8cfe6; background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.18)}
-.card-back__tag--fire{background:#e0784f}
-.card-back__tag--poison{background:#4fae6f}
-.card-back__tag--bleed{background:#cc4b52}
-.card-back__tag--frost{background:#5b9fe0}
-.card-back__tag--arcane{background:#a673d8}
-.card-back__tag--steel{background:#9aa4b8}
-.card-back__tag--ward{background:#6f8fd0}
-.card-back__tag--heal{background:#6fc08f}
-.card-back__tag--draw{background:#c9a45e}
-.card-back__tag--energy{background:#58b6c0}
-.card-back__combos{display:flex; flex:none; flex-wrap:wrap; gap:.22em; margin:0}
-/* A combo is a chip: the pair that fires it, with its effect on the tooltip. */
-.card-back__combo{
-  font-size:.76em; font-weight:800; letter-spacing:.04em; white-space:nowrap;
-  padding:.14em .48em; border-radius:.4em; color:#ffe6b8;
-  background:rgba(255,205,120,.14); border:1px solid rgba(255,205,120,.42);
+.card-back__term[aria-expanded="true"]{background:rgba(255,205,120,.28)}
+.card-back__termtip{
+  display:none; position:absolute; left:0; bottom:calc(100% + 5px); z-index:12;
+  width:max-content; max-width:15em; padding:.35em .5em; border-radius:.4em;
+  background:#0b0d17; border:1px solid rgba(255,210,130,.55); color:#f3f5ff;
+  font-size:.82em; font-weight:600; line-height:1.3;
+  box-shadow:0 8px 20px rgba(0,0,0,.65); pointer-events:none;
 }
+.card-back__termwrap:hover .card-back__termtip,
+.card-back__term[aria-expanded="true"] + .card-back__termtip{display:block}
+.cards-lib__synergy-lead{margin:0 0 12px; font-size:13px; font-weight:600; color:#b4bce0; line-height:1.45; max-width:760px}
+.cards-lib__synergies{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px}
+.synergy{
+  padding:11px 13px 12px; border-radius:11px;
+  background:rgba(255,255,255,.035); border:1px solid rgba(255,210,130,.28);
+}
+.synergy__name{margin:0 0 4px; font-size:13px; font-weight:900; letter-spacing:.02em; color:#ffe6b8}
+.synergy__needs{margin:0 0 6px; font-size:11.5px; font-weight:700; color:#aab3d2}
+.synergy__needs b{color:#f2d9a0}
+.synergy__text{margin:0; font-size:12px; font-weight:600; color:#dfe4f5; line-height:1.4}
 .cards-lib__flip{
   margin-left:auto; flex:0 0 auto; align-self:flex-start;
   font-size:9px; letter-spacing:.08em; text-transform:uppercase; font-weight:800;
