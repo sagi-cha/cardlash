@@ -7,6 +7,7 @@ import type { ClockStateMessage, MatchDeckSummary } from '../shared/competitive'
 import type { CardId, GameSnapshot, MatchEndReason, PlayerIndex, PlayerView } from '../shared/types';
 import type { ArenaDom } from './arenaDom';
 import { buildCardEl } from './cardDom';
+import { CLASS_ICON_SVG } from './classIcons';
 import { CardView, SvgDefs } from './cards';
 import { forecastQueue, forecastStateFromSnapshot, forecastWithCard } from './forecast';
 import { predictReactions, previewQueueResolution, type ReactionForecast } from '../shared/engine';
@@ -182,7 +183,6 @@ function PlayerHudBlock({
   side,
   register,
   forecast = null,
-  procBudget = null,
 }: {
   view: PlayerView;
   side: 'self' | 'foe';
@@ -193,9 +193,24 @@ function PlayerHudBlock({
   };
   /** Predicted HP and statuses after my End Turn resolves (null = no queue). */
   forecast?: { hpAfter: number; strength: number; vuln: number; weak: number } | null;
-  /** Listener triggers used this turn, shown beside the status chips. */
-  procBudget?: { used: number; cap: number } | null;
 }) {
+  const [classOpen, setClassOpen] = useState(false);
+  const classBadgeRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!classOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!classBadgeRef.current?.contains(event.target as Node)) setClassOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setClassOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [classOpen]);
   const asideListeners = view.asides.filter(a => CARDS[a.cardId].listener);
   const hpAfter = forecast?.hpAfter ?? null;
   const forecastLoss = hpAfter == null ? 0 : Math.max(0, view.hp - hpAfter);
@@ -238,16 +253,34 @@ function PlayerHudBlock({
               </svg>
             )}
           </div>
+          {view.classId && (
+            <div className={`class-badge-wrap class-badge-wrap--${side}${classOpen ? ' is-open' : ''}`} ref={classBadgeRef}>
+              <button
+                type="button"
+                className="class-badge"
+                aria-label={`${CLASSES[view.classId].name} class. ${CLASSES[view.classId].passive}`}
+                aria-expanded={classOpen}
+                onClick={() => setClassOpen(open => !open)}
+              >
+                <span
+                  className="class-badge__icon"
+                  aria-hidden="true"
+                  dangerouslySetInnerHTML={{ __html: CLASS_ICON_SVG[view.classId] }}
+                />
+              </button>
+              <div className="class-popover" role="tooltip">
+                <span className="class-popover__head">
+                  <span className="class-popover__name">{CLASSES[view.classId].name}</span>
+                  <span className="class-popover__title">{CLASSES[view.classId].title}</span>
+                </span>
+                <span className="class-popover__passive">{CLASSES[view.classId].passive}</span>
+              </div>
+            </div>
+          )}
         </div>
         <div className="hud-stats">
           <div className="char-name">{view.name}</div>
-          {view.classId && (
-            <div className="char-class" title={CLASSES[view.classId].passive}>
-              <span className="char-class__name">{CLASSES[view.classId].name}</span>
-              <span className="char-class__passive">{CLASSES[view.classId].passive}</span>
-            </div>
-          )}
-          {(weak > 0 || vuln > 0 || strength > 0 || view.nextAttackBonus > 0 || view.bloodPact > 0 || view.bulwark > 0 || view.ironSkin > 0 || view.bleed > 0 || view.listeners.length > 0 || asideListeners.length > 0 || procBudget) && (
+          {(weak > 0 || vuln > 0 || strength > 0 || view.nextAttackBonus > 0 || view.bloodPact > 0 || view.bulwark > 0 || view.ironSkin > 0 || view.bleed > 0 || view.listeners.length > 0 || asideListeners.length > 0) && (
             <div className="char-status" aria-label="Status effects">
               {weak > 0 && <span className="status-chip status-chip--weak" title="Weak: attacks deal half damage">{weak} Weak</span>}
               {vuln > 0 && <span className="status-chip status-chip--vuln" title="Vulnerable: attacks deal 150% damage">{vuln} Vulnerable</span>}
@@ -267,11 +300,6 @@ function PlayerHudBlock({
                   {CARDS[a.cardId].name}
                 </span>
               ))}
-              {procBudget && (
-                <span className="status-chip" title="Listener triggers used this turn">
-                  {procBudget.used}/{procBudget.cap} procs
-                </span>
-              )}
             </div>
           )}
           <div className="hp-row">
@@ -1385,7 +1413,6 @@ export function Match({
                       ? { hpAfter: shownForecast.selfHpAfter, ...shownForecast.selfStatus }
                       : null
                 }
-                procBudget={{ used: snapshot.listenerTriggers, cap: snapshot.listenerTriggerCap }}
                 register={{
                   hud: setRef<'selfHud'>('selfHud'),
                   hpTrack: setRef<'selfHpTrack'>('selfHpTrack'),

@@ -6,6 +6,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.11.0',
+    date: '2026-12-23',
+    changes: [
+      'Private room-code duels are removed: matchmaking queues, bot practice and account-based rejoin are the ways to play.',
+      'Homepage polish: the practice toggle is right-aligned on the mode row, the player card shows your career record and recent form, the deck pill is labeled (power and saved slots), and the queue popup is aligned to the page grid with a cleaner border.',
+      'Match HUD: class shown as an emblem badge on your avatar with details on hover or tap, panels hug the screen edges again, and the internal proc limit is no longer displayed.',
+      'Deck editor: add or remove copies directly from each card with a [ - n/2 + ] control, filter the pool to cards in (or not in) your deck, and a cleaner saved-deck selection.',
+      'Replay viewer: animated card plays and effects, a played-this-round strip, click-to-inspect card details in the sidebar, and reduced-motion support.',
+      'Mobile: the fixed side labels no longer overlap content.',
+    ],
+  },
+  {
     version: '0.10.0',
     date: '2026-12-22',
     changes: [

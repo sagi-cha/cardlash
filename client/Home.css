@@ -165,6 +165,74 @@
   color: var(--h-text-3);
 }
 
+.home-profile__record {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.home-profile__record-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--h-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--h-text-3);
+}
+
+.home-profile__record-item b {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--h-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-profile__form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.home-profile__form-label {
+  margin-right: 4px;
+  font-family: var(--h-mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--h-text-3);
+}
+
+.home-profile__form-pip {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--h-line);
+  border-radius: 6px;
+  background: var(--h-tint);
+  font-family: var(--h-mono);
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--h-text-3);
+}
+
+.home-profile__form-pip--win {
+  border-color: color-mix(in srgb, var(--h-good) 40%, transparent);
+  background: color-mix(in srgb, var(--h-good) 12%, transparent);
+  color: var(--h-good);
+}
+
+.home-profile__form-pip--loss {
+  border-color: color-mix(in srgb, var(--h-danger-text) 40%, transparent);
+  background: color-mix(in srgb, var(--h-danger-text) 10%, transparent);
+  color: var(--h-danger-text);
+}
+
 /* season badge next to the username */
 .home-season-badge {
   display: inline-flex;
@@ -299,6 +367,7 @@
   font-family: var(--h-mono);
   font-size: 10px;
   color: var(--h-text-3);
+  white-space: nowrap;
 }
 
 .home-class__deck-power {
@@ -460,8 +529,17 @@
   color: var(--h-text-3);
 }
 
+.home-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
 .home-mode-chips {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: 8px;
 }
@@ -523,7 +601,9 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px 20px;
+  gap: 10px 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--h-line-strong);
 }
 
 .home-clock-select {
@@ -600,42 +680,38 @@
   cursor: default;
 }
 
+.home-play-check--practice {
+  flex: none;
+  height: 38px;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 1px solid var(--h-line-strong);
+  border-radius: 999px;
+  background: var(--h-tint);
+  transition:
+    color 140ms var(--h-ease),
+    border-color 140ms var(--h-ease),
+    background-color 140ms var(--h-ease);
+}
+
+.home-play-check--practice:hover:not(.home-play-check--disabled) {
+  color: var(--h-text);
+  border-color: var(--h-brass);
+}
+
+.home-play-check--practice.home-play-check--on {
+  color: var(--h-text);
+  border-color: var(--h-brass);
+  background: rgba(212, 162, 76, 0.14);
+  box-shadow: inset 0 0 0 1px var(--h-brass);
+}
+
 .gold-btn.home-play-panel__queue {
   height: 52px;
   font-size: 16px;
   font-weight: 600;
   border-radius: 12px;
   letter-spacing: 0.02em;
-}
-
-.home-play-panel__private {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 16px;
-  border-top: 1px dashed var(--h-line-strong);
-}
-
-.home-play-panel__private-title {
-  margin-right: 4px;
-  font-family: var(--h-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--h-text-3);
-}
-
-.home-play-panel__join {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.home-play-panel__join .lobby__input {
-  width: 130px;
-  height: 36px;
-  font-size: 13px;
 }
 
 .home-mode-chip:focus-visible,
@@ -870,8 +946,8 @@
 /* ================= FLOATING DOCK ================= */
 .home-float-dock {
   position: fixed;
-  left: 16px;
-  bottom: 16px;
+  left: max(32px, calc((100vw - 1160px) / 2 + 32px));
+  bottom: 24px;
   z-index: 1200;
   display: flex;
   flex-direction: column;
@@ -914,21 +990,13 @@
     height: 48px;
     font-size: 15px;
   }
+}
 
-  .home-play-panel__join {
-    flex: 1;
-  }
-
-  .home-play-panel__join .lobby__input {
-    flex: 1;
-    width: auto;
-    min-width: 0;
-  }
-
+@media (max-width: 720px) {
   .home-float-dock {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
     max-width: none;
   }
 

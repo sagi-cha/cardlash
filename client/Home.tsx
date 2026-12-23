@@ -1,6 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 
-import { ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ChangelogEntry } from '../shared/changelog';
 import { CLASSES, CLASS_IDS } from '../shared/classes';
 import type {
@@ -77,15 +76,11 @@ export interface QueueJoinOptions {
 interface HomeProps {
   user: SessionUser | null;
   authPending: boolean;
-  code: string;
   error: string | null;
   status: ConnectionStatus;
   queue: QueueState;
   classId: ClassId;
   onClassChange: (classId: ClassId) => void;
-  onCodeChange: (value: string) => void;
-  onCreate: () => void;
-  onJoin: () => void;
   onQueueJoin: (mode: GameMode) => void;
   onQueueLeave: () => void;
   onPlayBot: (difficulty: BotDifficulty, mode: GameMode) => void;
@@ -147,15 +142,11 @@ function CrownIcon() {
 export function Home({
   user,
   authPending,
-  code,
   error,
   status,
   queue,
   classId,
   onClassChange,
-  onCodeChange,
-  onCreate,
-  onJoin,
   onQueueJoin,
   onQueueLeave,
   onPlayBot,
@@ -304,7 +295,7 @@ export function Home({
             <PlayTab
               user={user}
               authPending={authPending}
-              code={code}
+              me={me}
               error={error}
               queue={queue}
               avatarUrl={me?.avatarUrl ?? null}
@@ -313,9 +304,6 @@ export function Home({
               clockSeconds={clockSeconds}
               onClockChange={setClockSeconds}
               connected={connected}
-              onCodeChange={onCodeChange}
-              onCreate={onCreate}
-              onJoin={onJoin}
               onQueueJoin={onQueueJoin}
               onQueueJoinModes={onQueueJoinModes}
               onPlayBot={onPlayBot}
@@ -431,7 +419,7 @@ export function Home({
 interface PlayTabProps {
   user: SessionUser | null;
   authPending: boolean;
-  code: string;
+  me: MeResponse | null;
   error: string | null;
   queue: QueueState;
   avatarUrl: string | null;
@@ -440,9 +428,6 @@ interface PlayTabProps {
   clockSeconds: ClockSeconds;
   onClockChange: (clock: ClockSeconds) => void;
   connected: boolean;
-  onCodeChange: (value: string) => void;
-  onCreate: () => void;
-  onJoin: () => void;
   onQueueJoin: (mode: GameMode) => void;
   onQueueJoinModes?: (modes: GameMode[], options?: QueueJoinOptions) => void;
   onPlayBot: (difficulty: BotDifficulty, mode: GameMode) => void;
@@ -469,7 +454,7 @@ function BotIcon() {
 function PlayTab({
   user,
   authPending,
-  code,
+  me,
   error,
   queue,
   avatarUrl,
@@ -478,9 +463,6 @@ function PlayTab({
   clockSeconds,
   onClockChange,
   connected,
-  onCodeChange,
-  onCreate,
-  onJoin,
   onQueueJoin,
   onQueueJoinModes,
   onPlayBot,
@@ -501,7 +483,6 @@ function PlayTab({
   const dailyBoard = useApi<LeaderboardPayload>(user ? '/api/leaderboard?type=daily' : null);
   const recent = useApi<MatchHistoryPayload>(user ? `/api/matches?user=${encodeURIComponent(user.name)}` : null);
 
-  const codeValid = code.trim().length === ROOM_CODE_LENGTH;
   const queueCounts = queue.queues;
   const queued = queue.inQueue;
   const shownSelected = queued ? queuedModesOf(queue) : selected;
@@ -511,11 +492,8 @@ function PlayTab({
   const activeDeck = activeDeckId ? (decks?.decks.find(deck => deck.id === activeDeckId) ?? null) : null;
   const badge = latestBadge(rating?.badges ?? []);
   const dailyTop = dailyBoard?.entries.slice(0, 3) ?? [];
-
-  const submitJoin = (e: FormEvent) => {
-    e.preventDefault();
-    if (connected && user && codeValid) onJoin();
-  };
+  const winRate =
+    me && me.stats.gamesPlayed > 0 ? `${Math.round((me.stats.wins / me.stats.gamesPlayed) * 100)}%` : '—';
 
   const chooseBot = (difficulty: BotDifficulty) => {
     if (!botModal) return;
@@ -627,6 +605,34 @@ function PlayTab({
               </span>
             </span>
           </div>
+          <div className="home-profile__record" aria-label="Career record">
+            <span className="home-profile__record-item">
+              <b>{me ? me.stats.gamesPlayed : '—'}</b>
+              <span>games</span>
+            </span>
+            <span className="home-profile__record-item">
+              <b>{winRate}</b>
+              <span>win rate</span>
+            </span>
+            <span className="home-profile__record-item">
+              <b>{me ? me.stats.wins : '—'}</b>
+              <span>wins</span>
+            </span>
+          </div>
+          {recent && recent.matches.length > 0 && (
+            <div className="home-profile__form" aria-label="Recent form">
+              <span className="home-profile__form-label">Form</span>
+              {recent.matches.slice(0, 6).map(match => (
+                <span
+                  key={match.matchId}
+                  className={`home-profile__form-pip home-profile__form-pip--${match.result}`}
+                  title={`${match.result === 'win' ? 'Win' : match.result === 'loss' ? 'Loss' : 'Draw'} vs ${match.opponent}`}
+                >
+                  {match.result === 'win' ? 'W' : match.result === 'loss' ? 'L' : 'D'}
+                </span>
+              ))}
+            </div>
+          )}
           <span className="home-profile__peak">
             {rating ? `${seasonLabel(rating.season)} · peak ${rating.peak}` : 'Placements start at 1000'}
           </span>
@@ -673,8 +679,8 @@ function PlayTab({
             <span className="home-class__deck-name">{activeDeck ? activeDeck.name : 'No active deck'}</span>
             {activeDeck && <span className="home-class__deck-power">Power {activeDeck.power}</span>}
             {decks && (
-              <span className="home-class__deck-count">
-                {decks.decks.length}/{decks.maxDecks}
+              <span className="home-class__deck-count" title="Saved deck slots">
+                {decks.decks.length}/{decks.maxDecks} decks
               </span>
             )}
           </div>
@@ -747,64 +753,72 @@ function PlayTab({
           </span>
         </div>
 
-        <div className="home-mode-chips" role="group" aria-label="Game modes">
-          {MODE_CHIPS.map(mode => {
-            const active = shownSelected.includes(mode);
-            const count = queueCounts[mode] ?? 0;
-            return (
-              <button
-                key={mode}
-                type="button"
-                className={`home-mode-chip${active ? ' home-mode-chip--active' : ''}`}
-                aria-pressed={active}
-                disabled={queued}
-                onClick={() => toggleMode(mode)}
-              >
-                <span className="home-mode-chip__name">{MODE_INFO[mode].name}</span>
-                <span className="home-mode-chip__count" aria-label={`${count} in queue`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="home-play-panel__options">
-          {rankedSelected && !practice && <span className="home-clock-fixed">Clock 30:00 · rated</span>}
-          {timedSelected && !practice && (
-            <div className="home-clock-select" role="radiogroup" aria-label="Match clock">
-              <span className="home-clock-select__label">Clock</span>
-              {CLOCK_OPTIONS.map(option => (
+        <div className="home-mode-row">
+          <div className="home-mode-chips" role="group" aria-label="Game modes">
+            {MODE_CHIPS.map(mode => {
+              const active = shownSelected.includes(mode);
+              const count = queueCounts[mode] ?? 0;
+              return (
                 <button
-                  key={option.value}
+                  key={mode}
                   type="button"
-                  role="radio"
-                  aria-checked={clockSeconds === option.value}
-                  className={`home-clock-chip${clockSeconds === option.value ? ' home-clock-chip--active' : ''}`}
+                  className={`home-mode-chip${active ? ' home-mode-chip--active' : ''}`}
+                  aria-pressed={active}
                   disabled={queued}
-                  onClick={() => onClockChange(option.value)}
+                  onClick={() => toggleMode(mode)}
                 >
-                  {option.label}
+                  <span className="home-mode-chip__name">{MODE_INFO[mode].name}</span>
+                  <span className="home-mode-chip__count" aria-label={`${count} in queue`}>
+                    {count}
+                  </span>
                 </button>
-              ))}
-            </div>
-          )}
-          {rankedSelected && !practice && (
-            <label className={`home-play-check${queued ? ' home-play-check--disabled' : ''}`}>
-              <input
-                type="checkbox"
-                checked={widen}
-                disabled={queued}
-                onChange={event => setWiden(event.target.checked)}
-              />
-              Widen search immediately
-            </label>
-          )}
-          <label className={`home-play-check${queued ? ' home-play-check--disabled' : ''}`}>
+              );
+            })}
+          </div>
+          <label
+            className={`home-play-check home-play-check--practice${practice ? ' home-play-check--on' : ''}${
+              queued ? ' home-play-check--disabled' : ''
+            }`}
+          >
             <input type="checkbox" checked={practice} disabled={queued} onChange={togglePractice} />
             Practice vs bot
           </label>
         </div>
+
+        {!practice && (rankedSelected || timedSelected) && (
+          <div className="home-play-panel__options">
+            {rankedSelected && <span className="home-clock-fixed">Clock 30:00 · rated</span>}
+            {timedSelected && (
+              <div className="home-clock-select" role="radiogroup" aria-label="Match clock">
+                <span className="home-clock-select__label">Clock</span>
+                {CLOCK_OPTIONS.map(option => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={clockSeconds === option.value}
+                    className={`home-clock-chip${clockSeconds === option.value ? ' home-clock-chip--active' : ''}`}
+                    disabled={queued}
+                    onClick={() => onClockChange(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {rankedSelected && (
+              <label className={`home-play-check${queued ? ' home-play-check--disabled' : ''}`}>
+                <input
+                  type="checkbox"
+                  checked={widen}
+                  disabled={queued}
+                  onChange={event => setWiden(event.target.checked)}
+                />
+                Widen search immediately
+              </label>
+            )}
+          </div>
+        )}
 
         <button
           className="gold-btn home-play-panel__queue"
@@ -820,29 +834,6 @@ function PlayTab({
         </button>
 
         {!connected && <div className="connection-note">Connecting to the arena…</div>}
-
-        <div className="home-play-panel__private">
-          <span className="home-play-panel__private-title">Private duel</span>
-          <button className="ghost-btn ghost-btn--sm" type="button" disabled={!connected} onClick={onCreate}>
-            Create room
-          </button>
-          <form className="home-play-panel__join" onSubmit={submitJoin}>
-            <input
-              id="roomCode"
-              className="lobby__input lobby__input--code"
-              type="text"
-              value={code}
-              maxLength={ROOM_CODE_LENGTH}
-              placeholder="ABCDE"
-              autoComplete="off"
-              aria-label="Room code"
-              onChange={event => onCodeChange(event.target.value.toUpperCase())}
-            />
-            <button className="ghost-btn ghost-btn--sm" type="submit" disabled={!connected || !codeValid}>
-              Join
-            </button>
-          </form>
-        </div>
 
         {error && (
           <div className="lobby__error" role="alert">

@@ -16,8 +16,6 @@ import type { ClassId, GameEvent, GameMode, GameSnapshot, PlayerIndex } from './
 export type BotDifficulty = 'easy' | 'hard';
 
 export type ClientMessage =
-  | { type: 'createRoom'; classId?: ClassId }
-  | { type: 'joinRoom'; code: string; token?: string; classId?: ClassId }
   | { type: 'placeCard'; cardUid: string }
   | { type: 'unplaceCard'; cardUid: string }
   | { type: 'moveQueued'; cardUid: string; toIndex: number }
@@ -38,12 +36,10 @@ export type ClientMessage =
 
 export type ErrorCode =
   | 'ROOM_NOT_FOUND'
-  | 'ROOM_FULL'
   | 'INVALID_MESSAGE'
   | 'ILLEGAL_ACTION'
   | 'NOT_IN_ROOM'
   | 'NOT_AUTHENTICATED'
-  | 'SIGN_IN_REQUIRED'
   | 'RATE_LIMITED';
 
 /** Per-mode matchmaking queue counts (plus the total waiting players, counted once each). */
@@ -82,8 +78,7 @@ export interface QueueStateMessage extends CompetitiveQueueStateMessage {
 }
 
 export type ServerMessage =
-  | { type: 'session'; code: string; you: PlayerIndex; token: string; name: string }
-  | { type: 'waiting'; code: string; you: PlayerIndex }
+  | { type: 'session'; code: string; you: PlayerIndex; name: string }
   | { type: 'matchUpdate'; snapshot: GameSnapshot; events: GameEvent[]; initial: boolean }
   | { type: 'presence'; connected: [boolean, boolean]; graceDeadline: number | null }
   | { type: 'rematchState'; offered: boolean; accepted: boolean }

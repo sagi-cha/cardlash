@@ -262,6 +262,7 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<CardType | 'all'>('all');
   const [costFilter, setCostFilter] = useState<number | 'all'>('all');
+  const [deckFilter, setDeckFilter] = useState<'all' | 'in' | 'out'>('all');
 
   const loadDecks = useCallback(async (): Promise<DecksPayload | null> => {
     try {
@@ -348,6 +349,9 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
     const query = search.trim().toLowerCase();
     return [...STANDARD_POOL, ...CLASS_CARDS[draft.classId]]
       .filter(id => {
+        const copies = draft.cards[id] ?? 0;
+        if (deckFilter === 'in' && copies === 0) return false;
+        if (deckFilter === 'out' && copies > 0) return false;
         const def = CARDS[id];
         if (typeFilter !== 'all' && def.type !== typeFilter) return false;
         if (costFilter !== 'all' && def.cost !== costFilter) return false;
@@ -355,7 +359,7 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
         return def.name.toLowerCase().includes(query) || def.text.toLowerCase().includes(query);
       })
       .sort((a, b) => CARDS[a].cost - CARDS[b].cost || CARDS[a].name.localeCompare(CARDS[b].name));
-  }, [draft, search, typeFilter, costFilter]);
+  }, [draft, search, typeFilter, costFilter, deckFilter]);
 
   const deckEntries = useMemo(() => {
     if (!draft) return [];
@@ -836,6 +840,32 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
                       value={search}
                       onChange={event => setSearch(event.target.value)}
                     />
+                    <div className="deck-filter-group" role="group" aria-label="Deck contents">
+                      <button
+                        className={`deck-chip${deckFilter === 'all' ? ' deck-chip--active' : ''}`}
+                        type="button"
+                        aria-pressed={deckFilter === 'all'}
+                        onClick={() => setDeckFilter('all')}
+                      >
+                        All cards
+                      </button>
+                      <button
+                        className={`deck-chip${deckFilter === 'in' ? ' deck-chip--active' : ''}`}
+                        type="button"
+                        aria-pressed={deckFilter === 'in'}
+                        onClick={() => setDeckFilter('in')}
+                      >
+                        In deck
+                      </button>
+                      <button
+                        className={`deck-chip${deckFilter === 'out' ? ' deck-chip--active' : ''}`}
+                        type="button"
+                        aria-pressed={deckFilter === 'out'}
+                        onClick={() => setDeckFilter('out')}
+                      >
+                        Not in deck
+                      </button>
+                    </div>
                     <div className="deck-filter-group" role="group" aria-label="Card type">
                       <button
                         className={`deck-chip${typeFilter === 'all' ? ' deck-chip--active' : ''}`}
@@ -901,16 +931,38 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
                               }
                             }}
                           />
-                          {copies > 0 && (
-                            <span className="deck-browser__copies" aria-hidden="true">
-                              {copies}/{DECK_MAX_COPIES}
-                            </span>
-                          )}
                           {isClass && (
                             <span className="deck-browser__class" aria-hidden="true">
                               Class
                             </span>
                           )}
+                          <div
+                            className="deck-browser__pill"
+                            role="group"
+                            aria-label={`${CARDS[id].name}: ${copies} of ${DECK_MAX_COPIES} copies`}
+                          >
+                            <button
+                              className="deck-browser__pill-btn"
+                              type="button"
+                              aria-label={`Remove one ${CARDS[id].name}`}
+                              disabled={locked || copies === 0}
+                              onClick={() => removeCard(id)}
+                            >
+                              −
+                            </button>
+                            <span className="deck-browser__pill-count" aria-hidden="true">
+                              {copies}/{DECK_MAX_COPIES}
+                            </span>
+                            <button
+                              className="deck-browser__pill-btn"
+                              type="button"
+                              aria-label={`Add one ${CARDS[id].name}`}
+                              disabled={locked || maxed}
+                              onClick={() => addCard(id)}
+                            >
+                              +
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
@@ -925,9 +977,9 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
                       <span className="deck-list__count">{stats.total} cards</span>
                     </div>
                     {deckEntries.length === 0 ? (
-                      <p className="deck-editor__empty">Empty. Click cards in the pool to add them.</p>
+                      <p className="deck-editor__empty">Empty. Use + on a card in the pool to add copies.</p>
                     ) : (
-                      <ul className="deck-cards">
+                      <ul className="deck-cards" aria-label="Cards in this deck">
                         {deckEntries.map(entry => (
                           <li
                             key={entry.cardId}
@@ -939,28 +991,7 @@ export function DeckEditor({ classId, signedIn, onSignIn, locked = false }: Deck
                               {entry.isClass && <span className="deck-cards__tag">Class</span>}
                               {entry.isForeign && <span className="deck-cards__tag deck-cards__tag--bad">Other class</span>}
                             </span>
-                            <span className="deck-cards__type">{TYPE_LABEL[CARDS[entry.cardId].type]}</span>
-                            <span className="deck-cards__stepper">
-                              <button
-                                className="deck-cards__step"
-                                type="button"
-                                aria-label={`Remove one ${CARDS[entry.cardId].name}`}
-                                disabled={locked}
-                                onClick={() => removeCard(entry.cardId)}
-                              >
-                                −
-                              </button>
-                              <b className="deck-cards__count">{entry.copies}</b>
-                              <button
-                                className="deck-cards__step"
-                                type="button"
-                                aria-label={`Add one ${CARDS[entry.cardId].name}`}
-                                disabled={locked || entry.copies >= DECK_MAX_COPIES}
-                                onClick={() => addCard(entry.cardId)}
-                              >
-                                +
-                              </button>
-                            </span>
+                            <span className="deck-cards__copies">×{entry.copies}</span>
                           </li>
                         ))}
                       </ul>
