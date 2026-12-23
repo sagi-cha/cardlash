@@ -24,7 +24,7 @@ function terminalCloseMessage(event: CloseEvent): string {
 
 /**
  * WebSocket wrapper with automatic reconnect. App owns the session logic: when the socket
- * reopens, App resends `joinRoom` with the stored seat token to resume.
+ * reopens, App restarts a pending queue search and rejoins a live match by account.
  */
 export class GameSocket {
   private ws: WebSocket | null = null;
