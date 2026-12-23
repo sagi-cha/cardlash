@@ -1536,15 +1536,23 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 }
 
 /* bot modal */
-.bot-overlay{background:var(--h-scrim); backdrop-filter:blur(2px)}
+.bot-overlay{
+  position:fixed; inset:0; z-index:600; display:flex; overflow-y:auto; padding:16px;
+  background:var(--h-scrim); backdrop-filter:blur(2px);
+}
 .bot-modal{
+  margin:auto; width:100%; max-width:560px;
   background:var(--h-surface); border:1px solid var(--h-line-strong); border-radius:16px;
   box-shadow:0 24px 64px rgba(0,0,0,.6); padding:24px;
 }
+.bot-modal__head{display:flex; align-items:flex-start; gap:12px; margin-bottom:16px}
+.bot-modal__head .ghost-btn{margin-left:auto}
+.bot-modal__options{display:grid; grid-template-columns:1fr 1fr; gap:12px}
 .bot-modal__head h2{font-size:18px; font-weight:500; letter-spacing:0; color:var(--h-text)}
 .bot-modal__icon{width:36px; height:36px; border-radius:8px; background:var(--h-raised); color:var(--h-brass); border:1px solid var(--h-line)}
 .bot-modal__sub{font-size:13px; font-weight:400; color:var(--h-text-2)}
 .bot-option{
+  display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; cursor:pointer;
   padding:16px; border-radius:10px; border:1px solid var(--h-line);
   background:var(--h-tint);
   transition:border-color 140ms var(--h-ease), background-color 140ms var(--h-ease);
