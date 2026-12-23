@@ -30,6 +30,7 @@ export function SettingsTab({
   const [message, setMessage] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
+  const [surveyMessage, setSurveyMessage] = useState<string | null>(null);
   const [nameValue, setNameValue] = useState(user?.name ?? '');
   const [emailValue, setEmailValue] = useState(user?.email ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -143,6 +144,25 @@ export function SettingsTab({
       URL.revokeObjectURL(url);
     } catch {
       setMessage('Could not export your data.');
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const withdrawSurvey = async () => {
+    if (accountBusy) return;
+    setAccountBusy(true);
+    setSurveyMessage(null);
+    try {
+      const res = await fetch('/api/survey/response', { method: 'DELETE' });
+      const data = (await res.json()) as { deleted?: boolean; error?: string };
+      if (!res.ok) {
+        setSurveyMessage(data.error ?? 'Could not withdraw survey consent.');
+        return;
+      }
+      setSurveyMessage(data.deleted ? 'Survey response deleted.' : 'No survey response to delete.');
+    } catch {
+      setSurveyMessage('Could not withdraw survey consent.');
     } finally {
       setAccountBusy(false);
     }
@@ -401,12 +421,17 @@ export function SettingsTab({
       <section className="settings-section" aria-labelledby="settingsData">
         <h3 className="settings-section__title" id="settingsData">Your data</h3>
         <p className="settings-section__sub">
-          Download a copy of your account data, or permanently delete your account and all related data.
+          Download a copy of your account data, withdraw your survey consent, or permanently delete your account and all
+          related data.
         </p>
         <div className="profile-account__actions">
           <button className="ghost-btn" type="button" onClick={() => void downloadData()} disabled={accountBusy}>
             Download my data
           </button>
+          <button className="ghost-btn" type="button" onClick={() => void withdrawSurvey()} disabled={accountBusy}>
+            Withdraw survey consent
+          </button>
+          {surveyMessage && <div className="profile-message" role="status">{surveyMessage}</div>}
           {!confirmDelete ? (
             <button className="danger-btn" type="button" onClick={() => setConfirmDelete(true)} disabled={accountBusy}>
               Delete account

@@ -941,7 +941,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - 16px);
   pointer-events: none;
 }
 

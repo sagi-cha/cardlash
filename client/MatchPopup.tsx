@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import type { ActiveMatchSummary } from '../shared/competitive';
 import { MODE_INFO } from '../shared/modes';
-import { formatAgo } from './QueuePopup';
+import { formatAgo } from './time';
 import './MatchPopup.css';
 
 interface MatchPopupProps {

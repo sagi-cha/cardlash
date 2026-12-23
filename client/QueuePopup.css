@@ -109,17 +109,6 @@
   color: var(--h-brass);
 }
 
-.queue-popup__action:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 .queue-popup__action--cancel {
   margin-left: auto;
-}
-
-@media (max-width: 720px) {
-  .queue-popup {
-    width: 100%;
-  }
 }

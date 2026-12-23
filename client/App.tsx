@@ -594,7 +594,7 @@ export function App() {
       onResumeBot={handleResumeBot}
     />
   ) : draft ? (
-    <Draft draft={draft} busy={busy} status={status} onPick={handleDraftPick} onLeave={handleLeave} />
+    <Draft draft={draft} busy={busy} status={status} bugButton={bugButton} onPick={handleDraftPick} onLeave={handleLeave} />
   ) : (
     <Home
       user={user}

@@ -11,7 +11,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     changes: [
       'Deck editor: the Class field is vertically aligned with the Deck name field, and the workshop header no longer stretches on mobile.',
       'The in-queue popup is a compact chip pinned to the screen corner instead of a large card.',
-      'The "Proof of concept" note is gone; the bug reporter is a small icon in the home header, the match top bar and the replay header.',
+      'The "Proof of concept" note is gone; the bug reporter is a small icon in the home header, the match top bar, the draft header and the replay header, and its dialog is a proper full-window dialog.',
+      'Account export now also includes session details (IP address and browser user agent, never the token) and your match history with rating changes.',
+      'Survey consent can be withdrawn from Settings: "Withdraw survey consent" deletes your saved survey response.',
+      'Expired sessions, verification rows and stale rate-limit rows are pruned continuously instead of only at startup.',
+      'Terms, Privacy and Cookie policy corrections: no more references to removed private room-code duels or a reconnect token, consistent age rule, and match logs described as pseudonymous.',
     ],
   },
   {

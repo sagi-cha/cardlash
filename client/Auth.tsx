@@ -1,6 +1,11 @@
 import { useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 
+import type { LegalConfig } from '../shared/legal';
 import { authClient } from './auth';
+import { LegalPage, type LegalPageId } from './Legal';
+
+const EMPTY_LEGAL: LegalConfig = { entity: '', contactEmail: '', address: '', jurisdiction: '', lastUpdated: '' };
 
 export function AuthModal({ onClose, onAuthChanged }: { onClose: () => void; onAuthChanged: () => void }) {
   return (
@@ -39,6 +44,19 @@ export function AuthPanel({ onAuthChanged }: { onAuthChanged: () => void }) {
   const [displayName, setDisplayName] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [legalPage, setLegalPage] = useState<LegalPageId | null>(null);
+  const [legalConfig, setLegalConfig] = useState<LegalConfig | null>(null);
+
+  const openLegal = (page: LegalPageId) => {
+    setLegalPage(page);
+    if (legalConfig) return;
+    void fetch('/api/legal')
+      .then(res => (res.ok ? (res.json() as Promise<LegalConfig>) : null))
+      .then(config => {
+        if (config) setLegalConfig(config);
+      })
+      .catch(() => undefined);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -139,8 +157,24 @@ export function AuthPanel({ onAuthChanged }: { onAuthChanged: () => void }) {
         <button className="gold-btn gold-btn--block" type="submit" disabled={busy}>
           {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}
         </button>
+        <p className="auth-panel__hint">
+          By continuing you agree to our{' '}
+          <button type="button" className="home-footer__link" onClick={() => openLegal('terms')}>
+            Terms of Service
+          </button>{' '}
+          and acknowledge our{' '}
+          <button type="button" className="home-footer__link" onClick={() => openLegal('privacy')}>
+            Privacy Policy
+          </button>
+          .
+        </p>
         {message && <div className="lobby__error" role="alert">{message}</div>}
       </form>
+      {legalPage &&
+        createPortal(
+          <LegalPage page={legalPage} onClose={() => setLegalPage(null)} config={legalConfig ?? EMPTY_LEGAL} />,
+          document.body,
+        )}
     </div>
   );
 }

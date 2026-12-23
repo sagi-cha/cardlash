@@ -32,7 +32,8 @@ import type { MeResponse, SessionUser } from './me';
 import { MatchPopup } from './MatchPopup';
 import { Players } from './Players';
 import { Profile } from './Profile';
-import { formatAgo, QueuePopup } from './QueuePopup';
+import { QueuePopup } from './QueuePopup';
+import { formatAgo } from './time';
 import { SettingsTab } from './SettingsTab';
 import './Home.css';
 
@@ -238,8 +239,7 @@ export function Home({
   }, [tab, me?.isAdmin]);
 
   const handleWiden = () => {
-    if (!onQueueJoinModes) return;
-    onQueueJoinModes(queuedModes, {
+    onQueueJoinModes?.(queuedModes, {
       widen: true,
       clock: queuedModes.includes('timed') ? clockSeconds : undefined,
     });
@@ -400,8 +400,8 @@ export function Home({
             modes={queuedModes}
             waiting={queue.waiting ?? 0}
             elapsedMs={queue.elapsedMs ?? 0}
-            canWiden={queue.canWiden}
-            onWiden={onQueueJoinModes ? handleWiden : undefined}
+            canWiden={queue.canWiden ?? false}
+            onWiden={handleWiden}
             onCancel={onQueueLeave}
           />
         )}

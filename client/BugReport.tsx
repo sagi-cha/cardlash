@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 
+import './BugReport.css';
+
 const MAX_BODY = 2000;
 
 type BugStatus = 'open' | 'in_progress' | 'planned' | 'resolved' | 'rejected';
@@ -137,7 +139,7 @@ export function BugReportLauncher({ user }: { user: { id: string; name: string }
   return (
     <>
       <button
-        className="bug-launcher"
+        className="sys-btn bug-launcher"
         type="button"
         aria-label="Report a bug"
         title="Report a bug"
