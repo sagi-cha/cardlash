@@ -934,13 +934,13 @@
 /* ================= FLOATING DOCK ================= */
 .home-float-dock {
   position: fixed;
-  left: max(32px, calc((100vw - 1160px) / 2 + 32px));
-  bottom: 24px;
+  left: 8px;
+  bottom: 8px;
   z-index: 1200;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
   max-width: calc(100vw - 32px);
   pointer-events: none;
 }
@@ -982,9 +982,9 @@
 
 @media (max-width: 720px) {
   .home-float-dock {
-    left: 16px;
-    right: 16px;
-    bottom: 16px;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
     max-width: none;
   }
 

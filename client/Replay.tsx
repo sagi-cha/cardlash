@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CARDS } from '../shared/cards';
 import { CLASSES } from '../shared/classes';
 import { MODE_INFO, isGameMode } from '../shared/modes';
@@ -14,6 +14,8 @@ import './replay.css';
 interface ReplayProps {
   matchId: string;
   onExit: () => void;
+  /** Corner trigger for the bug reporter. */
+  bugButton?: ReactNode;
 }
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
@@ -1462,7 +1464,7 @@ function replayUrl(matchId: string): string {
 
 /* ================= viewer ================= */
 
-export function Replay({ matchId, onExit }: ReplayProps) {
+export function Replay({ matchId, onExit, bugButton }: ReplayProps) {
   const [payload, setPayload] = useState<ReplayPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState(0);
@@ -1676,6 +1678,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
           </svg>
           {copied ? 'Link copied' : 'Share replay'}
         </button>
+        {bugButton}
       </header>
 
       {!payload || !board ? (

@@ -18,6 +18,7 @@ import { AdminPanel } from './AdminPanel';
 import type { QueueState } from './App';
 import { authClient } from './auth';
 import { latestBadge } from './badges';
+import { BugReportLauncher } from './BugReport';
 import { CLASS_ICON_SVG } from './classIcons';
 import { DeckEditor } from './DeckEditor';
 import { IdeasTab } from './IdeasTab';
@@ -274,6 +275,7 @@ export function Home({
                 Sign out
               </button>
             )}
+            <BugReportLauncher user={user} />
           </div>
         </header>
 

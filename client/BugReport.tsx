@@ -144,7 +144,6 @@ export function BugReportLauncher({ user }: { user: { id: string; name: string }
         onClick={openModal}
       >
         <BugIcon />
-        <span className="bug-launcher__label">Report a bug</span>
       </button>
       {open && (
         <div

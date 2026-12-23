@@ -567,8 +567,9 @@ export function App() {
 
   // ?demo=1 wins over any live socket snapshot so QA captures are stable.
   const demoSnap = wantsDemo() ? buildDemoSnapshot() : null;
+  const bugButton = <BugReportLauncher user={user} />;
   const content = replayMatchId ? (
-    <Replay matchId={replayMatchId} onExit={handleCloseReplay} />
+    <Replay matchId={replayMatchId} onExit={handleCloseReplay} bugButton={bugButton} />
   ) : snapshot || demoSnap ? (
     <Match
       snapshot={demoSnap ?? snapshot!}
@@ -579,6 +580,7 @@ export function App() {
       rematch={rematch}
       clock={clock}
       decks={matchDecks}
+      bugButton={bugButton}
       onRematch={handleRematch}
       onRequeue={handleRequeue}
       onPlace={handlePlace}
@@ -636,8 +638,6 @@ export function App() {
           {toast}
         </div>
       )}
-      <div className="disclaimer">Proof of concept. All assets temporary</div>
-      <BugReportLauncher user={user} />
     </>
   );
 }

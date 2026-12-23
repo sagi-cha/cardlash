@@ -49,34 +49,20 @@ export function QueuePopup({ modes, waiting, elapsedMs, canWiden, onWiden, onCan
   const widenReady = canWiden === true;
   const widenCountdown =
     ranked && !widenReady && elapsed < WIDEN_AFTER_MS ? formatDuration(WIDEN_AFTER_MS - elapsed) : null;
+  const modeLabel = modes.length > 0 ? modes.map(mode => MODE_INFO[mode].name).join(' · ') : 'Searching';
 
   return (
     <section className="queue-popup" aria-label="Matchmaking queue">
-      <div className="queue-popup__head">
+      <div className="queue-popup__row">
         <span className="queue-popup__dot" aria-hidden="true" />
-        <span className="queue-popup__title">Searching</span>
+        <span className="queue-popup__modes">{modeLabel}</span>
         <span className="queue-popup__elapsed">{formatDuration(elapsed)}</span>
       </div>
-      <div className="queue-popup__modes">
-        {modes.length > 0 ? (
-          modes.map(mode => (
-            <span key={mode} className="queue-popup__mode">
-              {MODE_INFO[mode].name}
-            </span>
-          ))
-        ) : (
-          <span className="queue-popup__mode">Looking for an opponent</span>
-        )}
-      </div>
-      {waiting > 0 && (
-        <span className="queue-popup__meta">
-          {waiting} player{waiting === 1 ? '' : 's'} in queue
-        </span>
-      )}
-      <div className="queue-popup__actions">
+      <div className="queue-popup__row queue-popup__row--actions">
+        {waiting > 0 && <span className="queue-popup__meta">{waiting} in queue</span>}
         {widenReady && onWiden && (
           <button
-            className="gold-btn"
+            className="queue-popup__action queue-popup__action--widen"
             type="button"
             disabled={widenPending}
             onClick={() => {
@@ -84,12 +70,12 @@ export function QueuePopup({ modes, waiting, elapsedMs, canWiden, onWiden, onCan
               onWiden?.();
             }}
           >
-            {widenPending ? 'Widening…' : 'Widen search'}
+            {widenPending ? 'Widening…' : 'Widen'}
           </button>
         )}
-        {widenCountdown && <span className="queue-popup__hint">Widen search in {widenCountdown}</span>}
-        <button className="ghost-btn" type="button" onClick={onCancel}>
-          Cancel queue
+        {widenCountdown && <span className="queue-popup__hint">Widen in {widenCountdown}</span>}
+        <button className="queue-popup__action queue-popup__action--cancel" type="button" onClick={onCancel}>
+          Cancel
         </button>
       </div>
     </section>

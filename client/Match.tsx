@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type RefCallback } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefCallback } from 'react';
 import { CARDS, wardTotal } from '../shared/cards';
 import { canAffordByOverspend, CLASSES, classDiscount } from '../shared/classes';
 import { MODE_INFO } from '../shared/modes';
@@ -49,6 +49,8 @@ interface MatchProps {
   onLeave: () => void;
   onPauseBot?: () => void;
   onResumeBot?: () => void;
+  /** Corner trigger for the bug reporter, placed under the system buttons. */
+  bugButton?: ReactNode;
 }
 
 const MAX_MANA_PIPS = 12;
@@ -374,6 +376,7 @@ export function Match({
   onLeave,
   onPauseBot,
   onResumeBot,
+  bugButton,
 }: MatchProps) {
   const me: PlayerIndex = snapshot.you;
   const foeSeat: PlayerIndex = me === 0 ? 1 : 0;
@@ -1102,6 +1105,7 @@ export function Match({
                   <div className="v-divider" />
                 </>
               )}
+              <div className="sys-stack">
               <div className="sys-btns">
                 {isBotMatch && !over && (
                   <button
@@ -1172,6 +1176,8 @@ export function Match({
                     <path d="M5 4c4-2.2 8 2.2 13 0v8c-5 2.2-9-2.2-13 0z" />
                   </svg>
                 </button>
+              </div>
+              {bugButton && <div className="sys-btns sys-btns--sub">{bugButton}</div>}
               </div>
             </div>
           </header>
