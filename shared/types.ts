@@ -51,7 +51,7 @@ export interface Ward {
  */
 /** Tick behaviour of an aside. */
 export type AsideKind =
-  | 'poisonTarget' | 'healSelf' | 'curseTarget' | 'curseSelf' | 'thornsSelf' | 'strengthSelf'
+  | 'poisonTarget' | 'healSelf' | 'bargainSelf' | 'thornsSelf' | 'strengthSelf'
   | 'energySelf' | 'weakHolder' | 'vulnTarget' | 'wardSelf' | 'pyreBoth' | 'bombTarget'
   /** Pure label: carries reaction tags and/or a listener, ticks nothing on its own. */
   | 'mark';

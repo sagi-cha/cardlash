@@ -141,7 +141,7 @@ export function redactEventsFor(events: readonly GameEvent[], viewer: PlayerInde
   });
 }
 
-/** Which seat's side column a resolved aside is shown on (poison/curseTarget -> foe, else owner). Owner-only while queued. */
+/** Which seat's side column a resolved aside is shown on (poison -> foe, else owner). Owner-only while queued. */
 export function asideHolderSeat(cardId: CardId, owner: PlayerIndex): PlayerIndex {
   const foeKinds = new Set<CardId>([
     'venom', 'venomstrike', 'doomstrike', 'plaguedart', 'hemorrhage', 'lingeringfog',
@@ -164,9 +164,9 @@ function asideEffectForCard(cardId: CardId): AsideEffect | null {
     case 'regrowth': return { kind: 'healSelf', amount: 2, rounds: 3, onTarget: false };
     case 'venomstrike': return { kind: 'poisonTarget', amount: 2, rounds: 2, onTarget: true };
     case 'plaguedart': return { kind: 'poisonTarget', amount: 2, rounds: 2, onTarget: true };
-    case 'doomstrike': return { kind: 'curseTarget', amount: 2, rounds: 2, onTarget: true };
-    case 'hemorrhage': return { kind: 'curseTarget', amount: 2, rounds: 3, onTarget: true };
-    case 'embercurse': return { kind: 'curseSelf', amount: 2, rounds: 3, onTarget: false };
+    case 'doomstrike': return { kind: 'poisonTarget', amount: 2, rounds: 2, onTarget: true };
+    case 'hemorrhage': return { kind: 'poisonTarget', amount: 2, rounds: 3, onTarget: true };
+    case 'embercurse': return { kind: 'bargainSelf', amount: 2, rounds: 3, onTarget: false };
     case 'thornbond': return { kind: 'thornsSelf', amount: 1, rounds: 3, onTarget: false };
     case 'warbanner': return { kind: 'strengthSelf', amount: 1, rounds: 2, onTarget: false };
     case 'wellspring': return { kind: 'energySelf', amount: 1, rounds: 2, onTarget: false };
@@ -235,15 +235,14 @@ export function queuedAsideHolderSeat(
 export function asideKindLabel(kind: AsideKind): string {
   switch (kind) {
     case 'poisonTarget': return 'Poison';
-    case 'curseTarget': return 'Curse';
-    case 'curseSelf': return 'Ember Curse';
-    case 'healSelf': return 'Regrowth';
-    case 'thornsSelf': return 'Thornbond';
-    case 'strengthSelf': return 'War Banner';
-    case 'energySelf': return 'Wellspring';
-    case 'weakHolder': return 'Lingering Fog';
-    case 'vulnTarget': return 'Hunter\u2019s Mark';
-    case 'wardSelf': return 'Rampart Rite';
+    case 'bargainSelf': return 'Ember Pact';
+    case 'healSelf': return 'Regeneration';
+    case 'thornsSelf': return 'Thorns on Ward';
+    case 'strengthSelf': return 'Strength at Turn Start';
+    case 'energySelf': return 'Energy at Turn Start';
+    case 'weakHolder': return 'Weak at Enemy Turn Start';
+    case 'vulnTarget': return 'Vulnerable at Turn Start';
+    case 'wardSelf': return 'Ward at Turn Start';
     case 'pyreBoth': return 'Shared Pyre';
     case 'bombTarget': return 'Time Bomb';
     case 'mark': return 'Mark';

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefCallback } from 'react';
 import { CARDS, wardTotal } from '../shared/cards';
+import { REACTIONS } from '../shared/procs';
 import { canAffordByOverspend, CLASSES, classDiscount } from '../shared/classes';
 import { MODE_INFO } from '../shared/modes';
 import { asideKindLabel, queuedAsideEffect, queuedAsideHolderSeat, queuedAsideSourceCardId } from '../shared/view';
@@ -284,11 +285,11 @@ function PlayerHudBlock({
           <div className="char-name">{view.name}</div>
           {(weak > 0 || vuln > 0 || strength > 0 || view.nextAttackBonus > 0 || view.bloodPact > 0 || view.bulwark > 0 || view.ironSkin > 0 || view.bleed > 0 || view.listeners.length > 0 || asideListeners.length > 0) && (
             <div className="char-status" aria-label="Status effects">
-              {weak > 0 && <span className="status-chip status-chip--weak" title="Weak: attacks deal half damage">{weak} Weak</span>}
-              {vuln > 0 && <span className="status-chip status-chip--vuln" title="Vulnerable: attacks deal 150% damage">{vuln} Vulnerable</span>}
-              {strength > 0 && <span className="status-chip status-chip--str" title="Strength: bonus attack damage">+{strength} Str</span>}
-              {view.nextAttackBonus > 0 && <span className="status-chip status-chip--str" title="Next attack this turn deals bonus damage">+{view.nextAttackBonus} Next Atk</span>}
-              {view.bleed > 0 && <span className="status-chip status-chip--vuln" title="Bleed: lose HP at the end of your turn, then lose one stack">{view.bleed} Bleed</span>}
+              {weak > 0 && <span className="status-chip status-chip--weak" title="Weak: attacks deal 50% less damage (rounded down), then lose 1 stack per round">{weak} Weak</span>}
+              {vuln > 0 && <span className="status-chip status-chip--vuln" title="Vulnerable: attacks deal 50% more damage (rounded down), then lose 1 stack per round">{vuln} Vulnerable</span>}
+              {strength > 0 && <span className="status-chip status-chip--str" title="Strength: +1 damage per attack hit per stack, before Weak and Vulnerable">{strength} Strength</span>}
+              {view.nextAttackBonus > 0 && <span className="status-chip status-chip--str" title="Your next Attack this turn deals this much bonus damage">+{view.nextAttackBonus} Next Atk</span>}
+              {view.bleed > 0 && <span className="status-chip status-chip--vuln" title="Bleed: at your turn end, lose HP equal to stacks, then lose 1 stack">{view.bleed} Bleed</span>}
               {view.bloodPact > 0 && <span className="status-chip status-chip--vuln" title="Blood Pact: lose 2 HP and gain 1 Strength at turn start">Blood Pact</span>}
               {view.bulwark > 0 && <span className="status-chip status-chip--str" title="Bulwark Doctrine: wards you leave gain bonus Block">Bulwark +{view.bulwark}</span>}
               {view.ironSkin > 0 && <span className="status-chip status-chip--str" title="Iron Skin: leave a ward at turn start">Iron Skin</span>}
@@ -1555,7 +1556,7 @@ export function Match({
             <div className="combo-banner" role="status">
               <span className="combo-banner__label">Combo</span>
               {activeCombos.map((combo, i) => (
-                <span key={`${combo.reactionId}-${i}`} className="combo-chip">
+                <span key={`${combo.reactionId}-${i}`} className="combo-chip" title={REACTIONS.find(r => r.id === combo.reactionId)?.text}>
                   {combo.name}
                 </span>
               ))}

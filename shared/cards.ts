@@ -32,8 +32,6 @@ export interface CardContext extends EffectContext {
   readonly selfBleed: number;
   /** Total poison damage waiting on the enemy's turn start. */
   readonly targetPoison: number;
-  /** Total curse damage waiting on the enemy's turn start. */
-  readonly targetCurse: number;
   /** Distinct reaction tags among the asides sitting on the enemy. */
   readonly targetTags: readonly CardTag[];
   /** Number of asides (marks, curses, poison) sitting on the enemy. */
@@ -125,8 +123,8 @@ export const CARDS: Record<CardId, CardDef> = {
   sunder: { id: 'sunder', name: 'Sunder', cost: 2, type: 'attack', text: 'Deal 7 damage. Apply 1 Vulnerable.', play: ctx => { const r = ctx.dealDamage(7); if (!r.lethal) ctx.applyVulnerable(1); } },
   defend: { id: 'defend', name: 'Defend', cost: 1, type: 'skill', text: 'Leave a 5 Block ward.', play: ctx => { ctx.leaveWard(5); } },
   sharpen: { id: 'sharpen', name: 'Sharpen', cost: 1, type: 'power', text: 'Gain 2 Strength.', play: ctx => { ctx.gainStrength(2); } },
-  venom: { id: 'venom', name: 'Venom', cost: 1, type: 'aside', text: 'Poison 2 rounds: 2 damage at enemy turn start.', tags: ['poison'], play: ctx => { ctx.poisonAside(2, 2); } },
-  regrowth: { id: 'regrowth', name: 'Regrowth', cost: 1, type: 'aside', text: 'Heal 2 HP at your turn start for 3 rounds.', play: ctx => { ctx.leaveAside(2, 3); } },
+  venom: { id: 'venom', name: 'Poison', cost: 1, type: 'aside', text: 'Poison 2 rounds: 2 damage at enemy turn start.', tags: ['poison'], play: ctx => { ctx.poisonAside(2, 2); } },
+  regrowth: { id: 'regrowth', name: 'Regeneration', cost: 1, type: 'aside', text: 'Heal 2 HP at your turn start for 3 rounds.', play: ctx => { ctx.leaveAside(2, 3); } },
 
   // ---- New attacks ----
   cleave: { id: 'cleave', name: 'Cleave', cost: 1, type: 'attack', text: 'Deal 2 damage. Shatter the enemy\u2019s oldest ward.', play: ctx => { ctx.dealDamage(2); ctx.shatterOldestWard(); } },
@@ -135,7 +133,7 @@ export const CARDS: Record<CardId, CardDef> = {
   lunge: { id: 'lunge', name: 'Lunge', cost: 1, type: 'attack', text: 'Deal 7 damage. Apply 2 Vulnerable to yourself.', play: ctx => { const r = ctx.dealDamage(7); if (!r.lethal) ctx.applyVulnerableToSelf(2); } },
   bloodletting: { id: 'bloodletting', name: 'Bloodletting', cost: 0, type: 'instant', text: 'Lose 3 HP. Gain 2 Energy. Draw a card.', play: ctx => { ctx.loseHpSelf(3); ctx.gainEnergy(2); ctx.drawCards(1); } },
   venomstrike: { id: 'venomstrike', name: 'Venomstrike', cost: 2, type: 'attack', text: 'Deal 4 damage. Poison 2 rounds: 2 damage at enemy turn start.', tags: ['poison'], play: ctx => { const r = ctx.dealDamage(4); if (!r.lethal) ctx.poisonAside(2, 2); } },
-  doomstrike: { id: 'doomstrike', name: 'Doomstrike', cost: 2, type: 'attack', text: 'Deal 3 damage. Curse 2 rounds: 2 damage at enemy turn start.', tags: ['arcane'], play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.leaveAsideOnTarget(2, 2, 'curseTarget'); } },
+  doomstrike: { id: 'doomstrike', name: 'Doomstrike', cost: 2, type: 'attack', text: 'Deal 3 damage. Poison 2 rounds: 2 damage at enemy turn start.', tags: ['arcane'], play: ctx => { const r = ctx.dealDamage(3); if (!r.lethal) ctx.poisonAside(2, 2); } },
   sabotage: { id: 'sabotage', name: 'Sabotage', cost: 1, type: 'attack', text: 'Deal 2 damage. Apply 1 Weak and 1 Vulnerable.', play: ctx => { const r = ctx.dealDamage(2); if (!r.lethal) { ctx.applyWeak(1); ctx.applyVulnerable(1); } } },
   ruin: { id: 'ruin', name: 'Ruin', cost: 1, type: 'attack', text: 'Deal 4 damage. Shatter all enemy wards.', play: ctx => { const r = ctx.dealDamage(4); if (!r.lethal) { while (ctx.shatterOldestWard() > 0) { /* shatter rest */ } } } },
 
@@ -153,9 +151,9 @@ export const CARDS: Record<CardId, CardDef> = {
   whetstone: { id: 'whetstone', name: 'Whetstone', cost: 0, type: 'instant', text: 'Gain 1 Strength. Draw a card.', play: ctx => { ctx.gainStrength(1); ctx.drawCards(1); } },
 
   // ---- New asides ----
-  embercurse: { id: 'embercurse', name: 'Ember Curse', cost: 1, type: 'aside', text: 'Curse yourself 3 rounds: lose 2 HP and gain 1 Energy at your turn start.', play: ctx => { ctx.leaveAside(2, 3, 'curseSelf'); } },
-  thornbond: { id: 'thornbond', name: 'Thornbond', cost: 1, type: 'aside', text: 'Thorns 3 rounds: when a ward absorbs damage, the attacker loses 1 HP.', play: ctx => { ctx.leaveAside(1, 3, 'thornsSelf'); } },
-  warbanner: { id: 'warbanner', name: 'War Banner', cost: 1, type: 'aside', text: 'Gain 1 Strength at your turn start for 2 rounds.', play: ctx => { ctx.leaveAside(1, 2, 'strengthSelf'); } },
+  embercurse: { id: 'embercurse', name: 'Ember Pact', cost: 1, type: 'aside', text: 'Bargain 3 rounds: lose 2 HP and gain 1 Energy at your turn start.', play: ctx => { ctx.leaveAside(2, 3, 'bargainSelf'); } },
+  thornbond: { id: 'thornbond', name: 'Thorns on Ward', cost: 1, type: 'aside', text: '3 rounds: when one of your wards absorbs damage, the attacker loses 1 HP.', play: ctx => { ctx.leaveAside(1, 3, 'thornsSelf'); } },
+  warbanner: { id: 'warbanner', name: 'Strength at Turn Start', cost: 1, type: 'aside', text: 'Gain 1 Strength at your turn start for 2 rounds.', play: ctx => { ctx.leaveAside(1, 2, 'strengthSelf'); } },
   echo: { id: 'echo', name: 'Echo', cost: 1, type: 'aside', text: 'Repeat your last aside effect as a fresh aside.', play: ctx => { ctx.echoLastAside(); } },
 
   // ---- Expansion attacks ----
@@ -168,19 +166,19 @@ export const CARDS: Record<CardId, CardDef> = {
   feint: {
     id: 'feint', name: 'Feint', cost: 0, type: 'attack',
     text: 'Deal 1 damage. Draw a card.',
-    tags: ['physical', 'draw'],
+    tags: ['steel', 'draw'],
     play: ctx => { ctx.dealDamage(1); ctx.drawCards(1); },
   },
   recklessswing: {
     id: 'recklessswing', name: 'Reckless Swing', cost: 0, type: 'attack',
     text: 'Deal 4 damage. Lose 2 HP.',
-    tags: ['physical'],
+    tags: ['steel'],
     play: ctx => { ctx.dealDamage(4); ctx.loseHpSelf(2); },
   },
   knifetoss: {
     id: 'knifetoss', name: 'Knife Toss', cost: 0, type: 'attack',
-    text: 'Deal 1 damage. Draw a card if you hold another attack.',
-    tags: ['physical', 'draw'],
+    text: 'Deal 1 damage. Draw a card if you have another Attack in hand.',
+    tags: ['steel', 'draw'],
     play: ctx => {
       ctx.dealDamage(1);
       if (ctx.handTypes.filter(t => t === 'attack').length > 0) ctx.drawCards(1);
@@ -217,7 +215,7 @@ export const CARDS: Record<CardId, CardDef> = {
   pommelstrike: {
     id: 'pommelstrike', name: 'Pommel Strike', cost: 1, type: 'attack',
     text: 'Deal 4 damage. Draw a card if this is the last queued card.',
-    tags: ['physical', 'draw'],
+    tags: ['steel', 'draw'],
     play: ctx => { ctx.dealDamage(4); if (ctx.queuedCount === 0) ctx.drawCards(1); },
   },
   hexbolt: {
@@ -233,7 +231,7 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   twinfang: {
     id: 'twinfang', name: 'Twin Fang', cost: 2, type: 'attack',
-    text: 'Deal 2 damage twice. If the enemy is Bleeding, apply 2 Bleed.',
+    text: 'Deal 2 damage 2 times. If the enemy is Bleeding, apply 2 Bleed.',
     tags: ['bleed'],
     play: ctx => {
       let lethal = false;
@@ -266,7 +264,7 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   pyrestrike: {
     id: 'pyrestrike', name: 'Pyre Strike', cost: 2, type: 'attack',
-    text: 'Deal 5 damage. +5 if the enemy carries a Fire mark.',
+    text: 'Deal 5 damage. +5 if the enemy has a Fire mark.',
     tags: ['fire'],
     play: ctx => { ctx.dealDamage(ctx.targetTags.includes('fire') ? 10 : 5); },
   },
@@ -289,7 +287,7 @@ export const CARDS: Record<CardId, CardDef> = {
   colossuscleave: {
     id: 'colossuscleave', name: 'Colossus Cleave', cost: 3, type: 'attack',
     text: 'Deal 10 damage. Shatter the enemy\u2019s oldest ward.',
-    tags: ['physical'],
+    tags: ['steel'],
     play: ctx => { const r = ctx.dealDamage(10); if (!r.lethal) ctx.shatterOldestWard(); },
   },
   perfectstrike: {
@@ -322,39 +320,39 @@ export const CARDS: Record<CardId, CardDef> = {
 
   // ---- Power batch ----
   thornaura: {
-    id: 'thornaura', name: 'Thorn Aura', cost: 1, type: 'power',
+    id: 'thornaura', name: 'Thorns', cost: 1, type: 'power',
     text: 'Whenever the enemy damages you, deal 1 damage to the enemy.',
     listener: { on: 'damageTaken', text: 'Deal 1 when the enemy damages you.', effect: ctx => { ctx.dealDamage(1); } },
     play: () => {},
   },
   soulharvest: {
-    id: 'soulharvest', name: 'Soul Harvest', cost: 3, type: 'power',
+    id: 'soulharvest', name: 'Draw on Damage', cost: 3, type: 'power',
     text: 'Whenever you deal damage, draw a card.',
     listener: { on: 'damageDealt', text: 'Draw 1 when you deal damage.', effect: ctx => { ctx.drawCards(1); } },
     play: () => {},
   },
   bloodprice: {
-    id: 'bloodprice', name: 'Blood Price', cost: 1, type: 'power',
+    id: 'bloodprice', name: 'Draw on Hit', cost: 1, type: 'power',
     text: 'Whenever the enemy damages you, draw a card.',
     listener: { on: 'damageTaken', text: 'Draw 1 when the enemy damages you.', effect: ctx => { ctx.drawCards(1); } },
     play: () => {},
   },
   sanctuary: {
-    id: 'sanctuary', name: 'Sanctuary', cost: 2, type: 'power',
-    text: 'Whenever you create a ward, heal 1 HP.',
-    listener: { on: 'wardCreated', text: 'Heal 1 when you create a ward.', effect: ctx => { ctx.healSelf(1); } },
+    id: 'sanctuary', name: 'Heal on Ward', cost: 2, type: 'power',
+    text: 'Whenever you leave a ward, heal 1 HP.',
+    listener: { on: 'wardCreated', text: 'Heal 1 when you leave a ward.', effect: ctx => { ctx.healSelf(1); } },
     play: () => {},
   },
   battletrance: {
-    id: 'battletrance', name: 'Battle Trance', cost: 2, type: 'power',
+    id: 'battletrance', name: 'Ward on Card', cost: 2, type: 'power',
     text: 'Whenever you play a card, leave a 1 Block ward.',
     listener: { on: 'cardPlayed', text: 'Leave a 1 Block ward when you play a card.', effect: ctx => { ctx.leaveWard(1); } },
     play: () => {},
   },
   wardecho: {
-    id: 'wardecho', name: 'Ward Echo', cost: 2, type: 'power',
-    text: 'Whenever you create a ward, 50% chance to leave a 1 Block ward.',
-    listener: { on: 'wardCreated', chance: 50, text: '50%: leave a 1 Block ward when you create one.', effect: ctx => { ctx.leaveWard(1); } },
+    id: 'wardecho', name: 'Ward on Ward', cost: 2, type: 'power',
+    text: 'Whenever you leave a ward, 50% chance to leave another 1 Block ward.',
+    listener: { on: 'wardCreated', chance: 50, text: '50%: leave another 1 Block ward when you leave one.', effect: ctx => { ctx.leaveWard(1); } },
     play: () => {},
   },
   regeneration: {
@@ -364,7 +362,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: () => {},
   },
   bloodthirst: {
-    id: 'bloodthirst', name: 'Bloodthirst', cost: 2, type: 'power',
+    id: 'bloodthirst', name: 'Strength when Low', cost: 2, type: 'power',
     text: 'At your turn start, if you are below half HP, gain 2 Strength.',
     listener: {
       on: 'turnStarted',
@@ -390,18 +388,18 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   livingwall: {
     id: 'livingwall', name: 'Living Wall', cost: 1, type: 'power',
-    text: 'At your turn start, add 2 Block to your oldest ward.',
+    text: 'At your turn start, reinforce your oldest ward by 2.',
     listener: { on: 'turnStarted', text: 'Reinforce your oldest ward by 2 at turn start.', effect: ctx => { ctx.reinforceOldestWard(2); } },
     play: () => {},
   },
   sanguinebond: {
-    id: 'sanguinebond', name: 'Sanguine Bond', cost: 2, type: 'power',
+    id: 'sanguinebond', name: 'Damage on Heal', cost: 2, type: 'power',
     text: 'Whenever you heal, deal 2 damage to the enemy.',
     listener: { on: 'hpHealed', text: 'Deal 2 when you heal.', effect: ctx => { ctx.dealDamage(2); } },
     play: () => {},
   },
   packleader: {
-    id: 'packleader', name: 'Killer Instinct', cost: 2, type: 'power',
+    id: 'packleader', name: 'Strength on Attack', cost: 2, type: 'power',
     text: 'Whenever you play an Attack, gain 1 Strength.',
     listener: {
       on: 'cardPlayed',
@@ -411,7 +409,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: () => {},
   },
   duelistspoise: {
-    id: 'duelistspoise', name: 'Duelist\u2019s Poise', cost: 3, type: 'power',
+    id: 'duelistspoise', name: 'Energy on Instant', cost: 3, type: 'power',
     text: 'Whenever you play an Instant, gain 1 Energy next turn.',
     listener: {
       on: 'cardPlayed',
@@ -421,7 +419,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: () => {},
   },
   arcaneward: {
-    id: 'arcaneward', name: 'Arcane Ward', cost: 2, type: 'power',
+    id: 'arcaneward', name: 'Ward on Power', cost: 2, type: 'power',
     text: 'Whenever you play a Power, leave a 3 Block ward.',
     listener: {
       on: 'cardPlayed',
@@ -431,7 +429,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: () => {},
   },
   vengefulecho: {
-    id: 'vengefulecho', name: 'Vengeful Echo', cost: 2, type: 'power',
+    id: 'vengefulecho', name: 'Vulnerable on Hit', cost: 2, type: 'power',
     text: 'Whenever the enemy damages you, apply 1 Vulnerable to the enemy.',
     listener: { on: 'damageTaken', text: 'Apply 1 Vulnerable when the enemy damages you.', effect: ctx => { ctx.applyVulnerable(1); } },
     play: () => {},
@@ -440,19 +438,19 @@ export const CARDS: Record<CardId, CardDef> = {
   // ---- Skill batch ----
   brace: {
     id: 'brace', name: 'Brace', cost: 1, type: 'skill',
-    text: 'Leave a 4 Block ward. +2 Block if you already have a ward.',
+    text: 'Leave a 4 Block ward, or 6 if you already have a ward.',
     tags: ['ward'],
     play: ctx => { ctx.leaveWard(4 + (ctx.selfWardCount > 0 ? 2 : 0)); },
   },
   wardtoss: {
     id: 'wardtoss', name: 'Ward Toss', cost: 1, type: 'skill',
     text: 'Shatter your oldest ward. Deal its Block as damage.',
-    tags: ['physical'],
+    tags: ['steel'],
     play: ctx => { const block = ctx.shatterSelfOldestWard(); if (block > 0) ctx.dealDamage(block); },
   },
   aegis: {
     id: 'aegis', name: 'Aegis', cost: 2, type: 'skill',
-    text: 'Leave an 8 Block ward. When shattered: deal 2 damage.',
+    text: 'Leave an 8 Block ward. When it shatters, deal 2 damage to the attacker.',
     tags: ['ward'],
     play: ctx => { ctx.leaveWard(8, { spike: 2 }); },
   },
@@ -542,57 +540,57 @@ export const CARDS: Record<CardId, CardDef> = {
 
   // ---- Aside batch: tag marks ----
   ignite: {
-    id: 'ignite', name: 'Ignite', cost: 1, type: 'aside',
-    text: 'Deal 1 damage. Leave a Fire mark for 2 rounds.',
+    id: 'ignite', name: 'Fire Mark', cost: 1, type: 'aside',
+    text: 'Deal 1 damage. Leave a Fire mark on the enemy for 2 rounds.',
     tags: ['fire'],
     play: ctx => { ctx.dealDamage(1); ctx.leaveAsideOnTarget(0, 2, 'mark'); },
   },
   frostvial: {
-    id: 'frostvial', name: 'Frost Vial', cost: 1, type: 'aside',
-    text: 'Apply 1 Weak. Leave a Frost mark for 2 rounds.',
+    id: 'frostvial', name: 'Frost Mark', cost: 1, type: 'aside',
+    text: 'Apply 1 Weak. Leave a Frost mark on the enemy for 2 rounds.',
     tags: ['frost'],
     play: ctx => { ctx.applyWeak(1); ctx.leaveAsideOnTarget(0, 2, 'mark'); },
   },
   hexmark: {
-    id: 'hexmark', name: 'Hex Mark', cost: 1, type: 'aside',
-    text: 'Apply 1 Vulnerable. Leave an Arcane mark for 2 rounds.',
+    id: 'hexmark', name: 'Arcane Mark', cost: 1, type: 'aside',
+    text: 'Apply 1 Vulnerable. Leave an Arcane mark on the enemy for 2 rounds.',
     tags: ['arcane'],
     play: ctx => { ctx.applyVulnerable(1); ctx.leaveAsideOnTarget(0, 2, 'mark'); },
   },
   bloodmark: {
-    id: 'bloodmark', name: 'Blood Mark', cost: 1, type: 'aside',
-    text: 'Apply 1 Bleed. Leave a Bleed mark for 2 rounds.',
+    id: 'bloodmark', name: 'Bleed Mark', cost: 1, type: 'aside',
+    text: 'Apply 1 Bleed. Leave a Bleed mark on the enemy for 2 rounds.',
     tags: ['bleed'],
     play: ctx => { ctx.applyBleed(1); ctx.leaveAsideOnTarget(0, 2, 'mark'); },
   },
   ironmark: {
-    id: 'ironmark', name: 'Iron Mark', cost: 1, type: 'aside',
-    text: 'Deal 2 damage. Leave a Physical mark on the enemy for 2 rounds.',
-    tags: ['physical'],
+    id: 'ironmark', name: 'Steel Mark', cost: 1, type: 'aside',
+    text: 'Deal 2 damage. Leave a Steel mark on the enemy for 2 rounds.',
+    tags: ['steel'],
     play: ctx => { ctx.dealDamage(2); ctx.leaveAsideOnTarget(0, 2, 'mark'); },
   },
 
   // ---- Aside batch: temporary listeners ----
   bloodlust: {
-    id: 'bloodlust', name: 'Bloodlust', cost: 1, type: 'aside',
+    id: 'bloodlust', name: 'Damage on Heal', cost: 1, type: 'aside',
     text: '2 rounds: whenever you heal, deal 1 damage to the enemy.',
     listener: { on: 'hpHealed', text: 'Deal 1 when you heal.', effect: ctx => { ctx.dealDamage(1); } },
     play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
   },
   guardianangel: {
-    id: 'guardianangel', name: 'Guardian Angel', cost: 2, type: 'aside',
+    id: 'guardianangel', name: 'Ward on Hit', cost: 2, type: 'aside',
     text: '3 rounds: whenever the enemy damages you, leave a 1 Block ward.',
     listener: { on: 'damageTaken', text: 'Leave a 1 Block ward when the enemy damages you.', effect: ctx => { ctx.leaveWard(1); } },
     play: ctx => { ctx.leaveAside(0, 3, 'mark'); },
   },
   vengeance: {
-    id: 'vengeance', name: 'Vengeance', cost: 1, type: 'aside',
+    id: 'vengeance', name: 'Thorns', cost: 1, type: 'aside',
     text: '2 rounds: whenever the enemy damages you, deal 2 damage to the enemy.',
     listener: { on: 'damageTaken', text: 'Deal 2 when the enemy damages you.', effect: ctx => { ctx.dealDamage(2); } },
     play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
   },
   study: {
-    id: 'study', name: 'Contingency', cost: 1, type: 'aside',
+    id: 'study', name: 'Draw on Instant', cost: 1, type: 'aside',
     text: '3 rounds: whenever you play an Instant, draw a card.',
     listener: {
       on: 'cardPlayed',
@@ -602,7 +600,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.leaveAside(0, 3, 'mark'); },
   },
   battlerhythm: {
-    id: 'battlerhythm', name: 'Battle Rhythm', cost: 1, type: 'aside',
+    id: 'battlerhythm', name: 'Ward on Attack', cost: 1, type: 'aside',
     text: '2 rounds: whenever you play an Attack, leave a 1 Block ward.',
     listener: {
       on: 'cardPlayed',
@@ -612,7 +610,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
   },
   arcanecho: {
-    id: 'arcanecho', name: 'Arcane Echo', cost: 2, type: 'aside',
+    id: 'arcanecho', name: 'Energy on Power', cost: 2, type: 'aside',
     text: '3 rounds: whenever you play a Power, gain 1 Energy next turn.',
     listener: {
       on: 'cardPlayed',
@@ -664,7 +662,7 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   dash: {
     id: 'dash', name: 'Footwork', cost: 0, type: 'instant',
-    text: 'Draw a card. Gain 1 Energy if you hold an Attack.',
+    text: 'Draw a card. Gain 1 Energy if you have an Attack in hand.',
     tags: ['draw'],
     play: ctx => { ctx.drawCards(1); if (ctx.handTypes.includes('attack')) ctx.gainEnergy(1); },
   },
@@ -719,19 +717,19 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.dealDamage(Math.min(10, ctx.selfWardTotal)); },
   },
   stoneborn: {
-    id: 'stoneborn', name: 'Stoneborn', cost: 2, type: 'power',
-    text: 'Whenever you create a ward, gain 1 Strength.',
-    listener: { on: 'wardCreated', text: 'Gain 1 Strength when you create a ward.', effect: ctx => { ctx.gainStrength(1); } },
+    id: 'stoneborn', name: 'Strength on Ward', cost: 2, type: 'power',
+    text: 'Whenever you leave a ward, gain 1 Strength.',
+    listener: { on: 'wardCreated', text: 'Gain 1 Strength when you leave a ward.', effect: ctx => { ctx.gainStrength(1); } },
     play: () => {},
   },
   wardensresolve: {
-    id: 'wardensresolve', name: 'Warden\u2019s Resolve', cost: 1, type: 'power',
+    id: 'wardensresolve', name: 'Ward on Hit', cost: 1, type: 'power',
     text: 'Whenever the enemy damages you, leave a 1 Block ward.',
     listener: { on: 'damageTaken', text: 'Leave a 1 Block ward when the enemy damages you.', effect: ctx => { ctx.leaveWard(1); } },
     play: () => {},
   },
   wardensoath: {
-    id: 'wardensoath', name: 'Warden\u2019s Oath', cost: 1, type: 'aside',
+    id: 'wardensoath', name: 'Ward at Turn Start', cost: 1, type: 'aside',
     text: '3 rounds: at your turn start, leave a 2 Block ward.',
     listener: { on: 'turnStarted', text: 'Leave a 2 Block ward at turn start.', effect: ctx => { ctx.leaveWard(2); } },
     play: ctx => { ctx.leaveAside(0, 3, 'mark'); },
@@ -781,14 +779,14 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.drawCards(2); if (ctx.targetWardCount > 0) ctx.gainEnergy(1); },
   },
   markedfordeath: {
-    id: 'markedfordeath', name: 'Marked for Death', cost: 1, type: 'aside',
+    id: 'markedfordeath', name: 'Bleed at Turn Start', cost: 1, type: 'aside',
     text: '2 rounds: at your turn start, apply 1 Bleed to the enemy.',
     tags: ['bleed'],
     listener: { on: 'turnStarted', text: 'Apply 1 Bleed at turn start.', effect: ctx => { ctx.applyBleed(1); } },
     play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
   },
   assassinspoise: {
-    id: 'assassinspoise', name: 'Assassin\u2019s Poise', cost: 1, type: 'power',
+    id: 'assassinspoise', name: 'Bleed on Damage', cost: 1, type: 'power',
     text: 'Whenever you deal damage, 25% chance to apply 1 Bleed.',
     listener: { on: 'damageDealt', chance: 25, text: '25%: apply 1 Bleed when you deal damage.', effect: ctx => { ctx.applyBleed(1); } },
     play: () => {},
@@ -823,19 +821,19 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.dealDamage(ctx.selfHp * 2 < ctx.selfMaxHp ? 10 : 5); },
   },
   bloodrage: {
-    id: 'bloodrage', name: 'Bloodrage', cost: 1, type: 'power',
+    id: 'bloodrage', name: 'Strength on Hit', cost: 1, type: 'power',
     text: 'Whenever the enemy damages you, gain 1 Strength.',
     listener: { on: 'damageTaken', text: 'Gain 1 Strength when the enemy damages you.', effect: ctx => { ctx.gainStrength(1); } },
     play: () => {},
   },
   painengine: {
-    id: 'painengine', name: 'Pain Engine', cost: 2, type: 'skill',
-    text: 'Lose 4 HP. Draw 3 cards. Gain 1 Energy.',
-    tags: ['draw', 'energy'],
-    play: ctx => { ctx.loseHpSelf(4); ctx.drawCards(3); ctx.gainEnergy(1); },
+    id: 'painengine', name: 'Pain Engine', cost: 1, type: 'skill',
+    text: 'Lose 4 HP. Draw 3 cards.',
+    tags: ['draw'],
+    play: ctx => { ctx.loseHpSelf(4); ctx.drawCards(3); },
   },
   ragebound: {
-    id: 'ragebound', name: 'Ragebound', cost: 1, type: 'aside',
+    id: 'ragebound', name: 'Strength at Turn Start', cost: 1, type: 'aside',
     text: '3 rounds: at your turn start, lose 1 HP and gain 1 Strength.',
     listener: {
       on: 'turnStarted',
@@ -862,7 +860,7 @@ export const CARDS: Record<CardId, CardDef> = {
 
   // ---- Class cards: Arcanist ----
   sigilofpower: {
-    id: 'sigilofpower', name: 'Sigil of Power', cost: 2, type: 'power',
+    id: 'sigilofpower', name: 'Energy on Power', cost: 2, type: 'power',
     text: 'Whenever you play a Power, gain 1 Energy next turn.',
     listener: {
       on: 'cardPlayed',
@@ -879,7 +877,7 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   runicbarrier: {
     id: 'runicbarrier', name: 'Runic Barrier', cost: 1, type: 'skill',
-    text: 'Leave a 3 Block ward. Leave 2 more if you played a Power this turn.',
+    text: 'Leave a 3 Block ward. If you played a Power this turn, leave a 2 Block ward too.',
     tags: ['ward'],
     play: ctx => { ctx.leaveWard(3); if (ctx.playedTypesThisTurn.includes('power')) ctx.leaveWard(2); },
   },
@@ -890,7 +888,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.dealDamage(4 + 2 * ctx.selfPowerCount); },
   },
   spellweave: {
-    id: 'spellweave', name: 'Spellweave', cost: 2, type: 'power',
+    id: 'spellweave', name: 'Draw on Power', cost: 2, type: 'power',
     text: 'Whenever you play a Power, draw a card.',
     listener: {
       on: 'cardPlayed',
@@ -906,7 +904,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.drawCards(2); if (ctx.selfPowerCount > 0) ctx.gainEnergy(1); },
   },
   arcanemark: {
-    id: 'arcanemark', name: 'Arcane Mark', cost: 1, type: 'aside',
+    id: 'arcanemark', name: 'Energy at Turn Start', cost: 1, type: 'aside',
     text: '2 rounds: at your turn start, gain 1 Energy.',
     tags: ['arcane'],
     listener: { on: 'turnStarted', text: 'Gain 1 Energy at turn start.', effect: ctx => { ctx.gainEnergy(1); } },
@@ -932,7 +930,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { const r = ctx.dealDamage(2); if (!r.lethal) ctx.applyWeak(1); if (ctx.targetWardCount === 0) ctx.applyVulnerable(1); },
   },
   eternalflame: {
-    id: 'eternalflame', name: 'Eternal Flame', cost: 1, type: 'aside',
+    id: 'eternalflame', name: 'Damage at Turn Start', cost: 1, type: 'aside',
     text: '3 rounds: at your turn start, deal 2 damage to the enemy.',
     tags: ['fire'],
     listener: { on: 'turnStarted', text: 'Deal 2 damage at turn start.', effect: ctx => { ctx.dealDamage(2); } },
@@ -948,7 +946,7 @@ export const CARDS: Record<CardId, CardDef> = {
     },
   },
   temporalecho: {
-    id: 'temporalecho', name: 'Temporal Echo', cost: 2, type: 'power',
+    id: 'temporalecho', name: 'Draw on Aside', cost: 2, type: 'power',
     text: 'Whenever you play an Aside, draw a card.',
     listener: {
       on: 'cardPlayed',
@@ -958,13 +956,13 @@ export const CARDS: Record<CardId, CardDef> = {
     play: () => {},
   },
   cursedveil: {
-    id: 'cursedveil', name: 'Cursed Veil', cost: 1, type: 'aside',
-    text: '2 rounds: at the enemy turn start, apply 2 Weak.',
+    id: 'cursedveil', name: 'Weak at Enemy Turn Start', cost: 1, type: 'aside',
+    text: '2 rounds: at the enemy\u2019s turn start, apply 2 Weak to them.',
     play: ctx => { ctx.leaveAsideOnTarget(2, 2, 'weakHolder'); },
   },
   doomsight: {
     id: 'doomsight', name: 'Doom Sight', cost: 2, type: 'attack',
-    text: 'Deal 3 damage. +1 per aside on the enemy.',
+    text: 'Deal 3 damage. +1 per aside the enemy has.',
     tags: ['arcane'],
     play: ctx => { ctx.dealDamage(3 + ctx.targetAsideCount); },
   },
@@ -994,7 +992,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.drawCards(2); if (ctx.playedTypesThisTurn.includes('instant')) ctx.drawCards(1); },
   },
   perfectform: {
-    id: 'perfectform', name: 'Perfect Form', cost: 2, type: 'power',
+    id: 'perfectform', name: 'Strength on Instant', cost: 2, type: 'power',
     text: 'Whenever you play an Instant, gain 1 Strength.',
     listener: {
       on: 'cardPlayed',
@@ -1004,7 +1002,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: () => {},
   },
   fencerspoise: {
-    id: 'fencerspoise', name: 'Fencer\u2019s Poise', cost: 1, type: 'aside',
+    id: 'fencerspoise', name: 'Draw at Turn Start', cost: 1, type: 'aside',
     text: '2 rounds: at your turn start, draw a card.',
     tags: ['draw'],
     listener: { on: 'turnStarted', text: 'Draw a card at turn start.', effect: ctx => { ctx.drawCards(1); } },
@@ -1029,11 +1027,11 @@ export const CARDS: Record<CardId, CardDef> = {
 
   // ---- Pool fillers ----
   bloodtithe: {
-    id: 'bloodtithe', name: 'Blood Tithe', cost: 1, type: 'aside',
-    text: '2 rounds: at your turn start, deal 2 damage and lose 1 HP.',
+    id: 'bloodtithe', name: 'Pain at Turn Start', cost: 1, type: 'aside',
+    text: '2 rounds: at your turn start, deal 2 damage to the enemy and lose 1 HP.',
     listener: {
       on: 'turnStarted',
-      text: 'Deal 2 damage and lose 1 HP at turn start.',
+      text: 'Deal 2 damage to the enemy and lose 1 HP at turn start.',
       effect: ctx => { ctx.dealDamage(2); ctx.loseHpSelf(1); },
     },
     play: ctx => { ctx.leaveAside(0, 2, 'mark'); },
@@ -1056,7 +1054,7 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { if (ctx.selfWardCount > 0) { ctx.shatterSelfOldestWard(); ctx.gainEnergy(2); } },
   },
   leyline: {
-    id: 'leyline', name: 'Ley Line', cost: 1, type: 'power',
+    id: 'leyline', name: 'Ward on Aside', cost: 1, type: 'power',
     text: 'Whenever you play an Aside, leave a 1 Block ward.',
     listener: {
       on: 'cardPlayed',
@@ -1137,8 +1135,8 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   hemorrhage: {
     id: 'hemorrhage', name: 'Hemorrhage', cost: 2, type: 'attack',
-    text: 'Deal 2 damage. Curse 3 rounds: 2 damage at enemy turn start.',
-    play: ctx => { const r = ctx.dealDamage(2); if (!r.lethal) ctx.leaveAsideOnTarget(2, 3, 'curseTarget'); },
+    text: 'Deal 2 damage. Poison 3 rounds: 2 damage at enemy turn start.',
+    play: ctx => { const r = ctx.dealDamage(2); if (!r.lethal) ctx.poisonAside(2, 3); },
   },
 
   // ---- Expansion skills ----
@@ -1149,12 +1147,12 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   fortifyline: {
     id: 'fortifyline', name: 'Fortify Line', cost: 1, type: 'skill',
-    text: 'Leave a 3 Block ward. +2 Block per ward you have (max 9).',
+    text: 'Leave a ward with 3 Block plus 2 per ward you have (max 9 Block).',
     play: ctx => { ctx.leaveWard(Math.min(9, 3 + 2 * ctx.selfWardCount)); },
   },
   reinforce: {
     id: 'reinforce', name: 'Reinforce', cost: 1, type: 'skill',
-    text: 'Add 4 Block to your oldest ward.',
+    text: 'Reinforce your oldest ward by 4.',
     play: ctx => { ctx.reinforceOldestWard(4); },
   },
   cleanse: {
@@ -1169,12 +1167,12 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   spikedward: {
     id: 'spikedward', name: 'Spiked Ward', cost: 1, type: 'skill',
-    text: 'Leave a 4 Block ward. When shattered: deal 4 damage.',
+    text: 'Leave a 4 Block ward. When it shatters, deal 4 damage to the attacker.',
     play: ctx => { ctx.leaveWard(4, { spike: 4 }); },
   },
   capacitor: {
     id: 'capacitor', name: 'Capacitor', cost: 1, type: 'skill',
-    text: 'Next turn, gain 3 bonus Energy.',
+    text: 'Gain 3 Energy next turn.',
     play: ctx => { ctx.gainEnergy(3); },
   },
 
@@ -1195,30 +1193,30 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.gainStrength(2); ctx.applyVulnerableToSelf(2); },
   },
   ironskin: {
-    id: 'ironskin', name: 'Iron Skin', cost: 2, type: 'power',
+    id: 'ironskin', name: 'Ward at Turn Start', cost: 2, type: 'power',
     text: 'At your turn start, leave a 2 Block ward.',
     play: ctx => { ctx.gainIronSkin(); },
   },
 
   // ---- Expansion asides ----
   wellspring: {
-    id: 'wellspring', name: 'Wellspring', cost: 1, type: 'aside',
+    id: 'wellspring', name: 'Energy at Turn Start', cost: 1, type: 'aside',
     text: 'Gain 1 Energy at your turn start for 2 rounds.',
     play: ctx => { ctx.leaveAside(1, 2, 'energySelf'); },
   },
   lingeringfog: {
-    id: 'lingeringfog', name: 'Lingering Fog', cost: 1, type: 'aside',
-    text: 'Apply 1 Weak at enemy turn start for 3 rounds.',
+    id: 'lingeringfog', name: 'Weak at Enemy Turn Start', cost: 1, type: 'aside',
+    text: 'Apply 1 Weak to the enemy at their turn start for 3 rounds.',
     tags: ['frost'],
     play: ctx => { ctx.leaveAsideOnTarget(1, 3, 'weakHolder'); },
   },
   huntersmark: {
-    id: 'huntersmark', name: 'Hunter\u2019s Mark', cost: 1, type: 'aside',
-    text: 'Apply 1 Vulnerable at your turn start for 2 rounds.',
+    id: 'huntersmark', name: 'Vulnerable at Turn Start', cost: 1, type: 'aside',
+    text: 'At your turn start, apply 1 Vulnerable to the enemy for 2 rounds.',
     play: ctx => { ctx.leaveAside(1, 2, 'vulnTarget'); },
   },
   rampartrite: {
-    id: 'rampartrite', name: 'Rampart Rite', cost: 1, type: 'aside',
+    id: 'rampartrite', name: 'Ward at Turn Start', cost: 1, type: 'aside',
     text: 'Leave a 3 Block ward at your turn start for 2 rounds.',
     play: ctx => { ctx.leaveAside(3, 2, 'wardSelf'); },
   },
@@ -1251,7 +1249,7 @@ export const CARDS: Record<CardId, CardDef> = {
   },
   focus: {
     id: 'focus', name: 'Focus', cost: 0, type: 'instant',
-    text: 'Your next attack this turn deals +2 damage. Draw a card.',
+    text: 'Your next Attack this turn deals +2 damage. Draw a card.',
     play: ctx => { ctx.empowerNextAttack(2); ctx.drawCards(1); },
   },
 
@@ -1263,13 +1261,13 @@ export const CARDS: Record<CardId, CardDef> = {
     play: ctx => { ctx.dealDamage(4); },
   },
   vampiric: {
-    id: 'vampiric', name: 'Vampiric Edge', cost: 1, type: 'power',
+    id: 'vampiric', name: 'Heal on Damage', cost: 1, type: 'power',
     text: 'Whenever you deal damage, heal 1 HP.',
     listener: { on: 'damageDealt', text: 'Heal 1 when you deal damage.', effect: ctx => { ctx.healSelf(1); } },
     play: () => {},
   },
   wardsong: {
-    id: 'wardsong', name: 'Ward Song', cost: 2, type: 'power',
+    id: 'wardsong', name: 'Ward on Heal', cost: 2, type: 'power',
     text: 'Whenever you heal, 50% chance to leave a 1 Block ward.',
     listener: { on: 'hpHealed', chance: 50, text: '50%: leave a 1 Block ward when you heal.', effect: ctx => { ctx.leaveWard(1); } },
     play: () => {},
@@ -1290,8 +1288,7 @@ export function asideCardIdForKind(kind: AsideKind): CardId {
   switch (kind) {
     case 'poisonTarget': return 'venom';
     case 'healSelf': return 'regrowth';
-    case 'curseTarget': return 'doomstrike';
-    case 'curseSelf': return 'embercurse';
+    case 'bargainSelf': return 'embercurse';
     case 'thornsSelf': return 'thornbond';
     case 'strengthSelf': return 'warbanner';
     case 'energySelf': return 'wellspring';

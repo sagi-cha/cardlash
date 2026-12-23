@@ -556,11 +556,10 @@ describe('stats and leaderboards', () => {
       { type: 'wardHit', target: 1, wardUid: 'w', cardId: 'defend', hpBefore: 5, hpAfter: 0, absorbed: 5, destroyed: true },
       { type: 'hpLost', source: 0, target: 1, amount: 6, absorbed: 5, hpAfter: 74, lethal: false },
       { type: 'poisonTicked', player: 1, amount: 2, roundsLeft: 1, hpAfter: 72, lethal: false },
-      { type: 'asideTicked', player: 1, kind: 'curseTarget', amount: 3, roundsLeft: 1, hpAfter: 69, lethal: false },
-      { type: 'asideTicked', player: 0, kind: 'curseSelf', amount: 2, roundsLeft: 1, hpAfter: 78, lethal: false },
+      { type: 'asideTicked', player: 0, kind: 'bargainSelf', amount: 2, roundsLeft: 1, hpAfter: 78, lethal: false },
     ];
     accumulateEvents(stats, events);
-    expect(stats[0]).toEqual({ damageDealt: 16, damageBlocked: 0 });
+    expect(stats[0]).toEqual({ damageDealt: 13, damageBlocked: 0 });
     expect(stats[1]).toEqual({ damageDealt: 0, damageBlocked: 5 });
   });
 });
