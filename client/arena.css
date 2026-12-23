@@ -1232,10 +1232,10 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .an-panel__title{margin:0; font-size:14px; font-weight:800; color:#f4f6fc}
 .an-panel__sub{margin:0; font-size:12px; color:#98a2c7}
 .an-insights{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px}
-.an-insight{border:1px solid #3b426b; border-radius:9px; padding:10px 12px; background:rgba(10,12,24,.5); border-left-width:3px}
-.an-insight--info{border-left-color:#8fc6ff}
-.an-insight--warn{border-left-color:#ffb86b}
-.an-insight--good{border-left-color:#7fe0a0}
+.an-insight{border:1px solid #3b426b; border-radius:9px; padding:10px 12px; background:rgba(10,12,24,.5)}
+.an-insight--info{background:rgba(143,198,255,.08)}
+.an-insight--warn{background:rgba(255,184,107,.08)}
+.an-insight--good{background:rgba(127,224,160,.08)}
 .an-insight__title{font-size:13px; font-weight:800; color:#f4f6fc; margin-bottom:3px}
 .an-insight__detail{font-size:12px; color:#98a2c7; line-height:1.45}
 .an-vbars{display:flex; align-items:flex-end; gap:6px; overflow-x:auto; padding-top:4px}
@@ -2029,13 +2029,13 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 }
 .sys-btn:hover{border-color:rgba(212,162,76,.5); color:var(--h-brass); background:none; transform:none}
 
-/* log: quiet slips with a brass edge */
+/* log: quiet slips */
 .log-pill{
-  background:var(--h-surface); border:0; border-left:2px solid rgba(212,162,76,.35);
-  border-radius:0 4px 4px 0; box-shadow:none; font-size:12px; font-weight:400; color:var(--h-text-2);
+  background:var(--h-surface); border:1px solid var(--h-line);
+  border-radius:4px; box-shadow:none; font-size:12px; font-weight:400; color:var(--h-text-2);
 }
 .log-pill b{font-weight:500; color:var(--h-text)}
-.log-pill--foe{border-left-color:rgba(229,72,77,.4)}
+.log-pill--foe{border-color:rgba(229,72,77,.25)}
 .log-icon{display:none}
 .auto-pill{
   background:none; border:1px solid var(--h-line-strong); border-radius:4px; color:var(--h-text-3);
@@ -2115,12 +2115,12 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .ideas-admin-btn--added:hover{color:#8fe0ad; border-color:rgba(76,195,138,.5)}
 .ideas-admin-btn--rejected:hover,.ideas-admin-btn--danger:hover{color:var(--h-danger-text); border-color:rgba(229,72,77,.5); background:rgba(229,72,77,.12)}
 
-/* 3. balance flags: no thick colored left border */
+/* 3. balance flags: dot instead of a colored left border */
 .an-insight{
-  position:relative; border:1px solid var(--h-line); border-left-width:1px; border-radius:8px;
+  position:relative; border:1px solid var(--h-line); border-radius:8px;
   background:var(--h-surface); padding:12px 14px 12px 30px;
 }
-.an-insight--info,.an-insight--warn,.an-insight--good{border-left-color:var(--h-line)}
+.an-insight--info,.an-insight--warn,.an-insight--good{background:var(--h-surface)}
 .an-insight::before{content:""; position:absolute; left:12px; top:18px; width:6px; height:6px; border-radius:50%; background:var(--h-text-3)}
 .an-insight--info::before{background:#7aa7d8}
 .an-insight--warn::before{background:var(--h-brass)}
