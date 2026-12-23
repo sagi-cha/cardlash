@@ -6,6 +6,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.13.0',
+    date: '2026-12-23',
+    changes: [
+      'Card library: every section - card types, class cards and each class - collapses from its heading.',
+      'Card library: a sticky Overview sidebar with counts jumps to any category and expands it when collapsed.',
+    ],
+  },
+  {
     version: '0.12.3',
     date: '2026-12-23',
     changes: [

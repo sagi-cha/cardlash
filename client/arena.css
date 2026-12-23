@@ -872,7 +872,7 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .cards-lib__rules b{color:#ffe294}
 .cards-lib__section{display:flex; flex-direction:column; gap:12px}
 .cards-lib__heading{font-size:16px; font-weight:900; letter-spacing:1.4px; text-transform:uppercase; color:#f4f6fc; display:flex; align-items:center; gap:10px}
-.cards-lib__heading span{font-size:12px; color:#98a2c7; border:1px solid #3b426b; border-radius:999px; padding:2px 8px}
+.cards-lib__count{font-size:12px; color:#98a2c7; border:1px solid #3b426b; border-radius:999px; padding:2px 8px}
 .cards-lib__classes{gap:26px}
 .cards-lib__class{display:flex; flex-direction:column}
 .cards-lib__class-heading{display:flex; align-items:center; gap:10px; margin:0; font-size:15px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:var(--h-text)}
@@ -1645,13 +1645,59 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .draft-card__name{font-size:11px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--h-text-2)}
 
 /* card library */
-.cards-lib{gap:24px}
+.cards-lib{display:grid; grid-template-columns:208px minmax(0,1fr); gap:24px; align-items:start}
+.cards-lib__nav{
+  position:sticky; top:24px; display:flex; flex-direction:column; gap:12px;
+  max-height:calc(100vh - 64px); overflow-y:auto;
+  padding:14px 12px; border:1px solid var(--h-line); border-radius:12px; background:var(--h-surface);
+}
+.cards-lib__nav-title{
+  padding:0 6px; font-family:var(--h-mono); font-size:10.5px; letter-spacing:.08em;
+  text-transform:uppercase; color:var(--h-text-3);
+}
+.cards-lib__nav-list{display:flex; flex-direction:column; gap:2px; margin:0; padding:0; list-style:none}
+.cards-lib__nav-sublist{
+  display:flex; flex-direction:column; gap:2px; margin:2px 0 4px 10px; padding:0 0 0 8px;
+  list-style:none; border-left:1px solid var(--h-line);
+}
+.cards-lib__nav-link{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;
+  padding:5px 8px; border:0; border-radius:6px; background:none; cursor:pointer;
+  color:var(--h-text-2); font:inherit; font-size:13px; text-align:left;
+  transition:color 140ms var(--h-ease), background-color 140ms var(--h-ease);
+}
+.cards-lib__nav-link:hover{color:var(--h-text); background:var(--h-tint-strong)}
+.cards-lib__nav-link--active{color:var(--h-text); background:var(--h-tint-strong); box-shadow:inset 2px 0 0 var(--h-brass)}
+.cards-lib__nav-link--active .cards-lib__nav-label{color:var(--h-brass)}
+.cards-lib__nav-count{font-family:var(--h-mono); font-size:10.5px; color:var(--h-text-3)}
+.cards-lib__content{display:flex; flex-direction:column; gap:24px; min-width:0}
+.cards-lib__heading,
+.cards-lib__class-heading{
+  width:100%; padding:0; border:0; background:none; font-family:inherit; text-align:left; cursor:pointer;
+  transition:color 140ms var(--h-ease);
+}
+.cards-lib__heading:hover,
+.cards-lib__class-heading:hover{color:var(--h-brass-bright)}
+.cards-lib__chevron{width:10px; height:10px; flex:none; color:var(--h-text-3); transition:transform 160ms var(--h-ease)}
+.cards-lib__chevron--open{transform:rotate(90deg)}
+.cards-lib__heading-label{min-width:0}
+.cards-lib__section,
+.cards-lib__class{scroll-margin-top:16px}
 .cards-lib__rules{font-size:13px; font-weight:400; color:var(--h-text-2)}
 .cards-lib__rules b{color:var(--h-text); font-weight:500}
 .cards-lib__heading{font-size:16px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--h-text)}
-.cards-lib__heading span{font-family:var(--h-mono); font-size:11px; color:var(--h-text-3); border:1px solid var(--h-line); border-radius:4px; padding:1px 6px}
+.cards-lib__count{font-family:var(--h-mono); font-size:11px; color:var(--h-text-3); border:1px solid var(--h-line); border-radius:4px; padding:1px 6px}
 .cards-lib__meta{font-size:12px; font-weight:400; color:var(--h-text-2)}
 .cards-lib__cost{font-family:var(--h-mono); font-size:10px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--h-brass); margin-bottom:2px}
+@media (max-width: 860px){
+  .cards-lib{grid-template-columns:minmax(0,1fr)}
+  .cards-lib__nav{position:static; max-height:none; padding:10px 12px}
+  .cards-lib__nav-title{display:none}
+  .cards-lib__nav-list{flex-direction:row; flex-wrap:wrap; gap:4px}
+  .cards-lib__nav-list > li{flex:none}
+  .cards-lib__nav-sublist{display:none}
+  .cards-lib__nav-link{width:auto; gap:6px; padding:4px 10px; border:1px solid var(--h-line)}
+}
 
 /* leaderboard */
 .lb-metrics{gap:4px; margin-bottom:20px; border-bottom:1px solid var(--h-line)}
