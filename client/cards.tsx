@@ -2,6 +2,7 @@ import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent
 import { CARDS } from '../shared/cards';
 import type { CardId } from '../shared/types';
 import { CRACK_SVG, PILL_ICON_SVG, cardArtFor, cardDescHtmlFor, pillInfoFor } from './cardArt';
+import { CardBackContent } from './cardFlip';
 
 interface CardViewProps {
   cardId: CardId;
@@ -14,6 +15,8 @@ interface CardViewProps {
   wardUid?: string;
   style?: CSSProperties;
   label?: string;
+  /** Render the hover/focus "back" side (off for tiny decorative copies). */
+  back?: boolean;
   onClick?: (event: MouseEvent<HTMLDivElement>) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
@@ -33,6 +36,7 @@ export function CardView({
   wardUid,
   style,
   label,
+  back = true,
   onClick,
   onKeyDown,
   onPointerDown,
@@ -77,6 +81,11 @@ export function CardView({
         <div className="card__pill" title={pillValue != null ? 'Block left' : `${pill.label} ${pillShown ?? ''}`.trim()}>
           <span className="card__pill-icon" dangerouslySetInnerHTML={{ __html: PILL_ICON_SVG[pill.icon] }} />
           <span className="card__pill-value">{pillShown}</span>
+        </div>
+      )}
+      {back && (
+        <div className="card__back">
+          <CardBackContent cardId={cardId} />
         </div>
       )}
       <div

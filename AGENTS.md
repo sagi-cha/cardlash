@@ -65,7 +65,9 @@ mockups/   standalone style explorations — not shipped
 - Card definitions are data plus small effect functions. No effect DSL.
 - Card face text lives once, in `CARDS[id].text` (`shared/cards.ts`), with `\n` marking line breaks; the
   client renders it (numbers bolded) and the Library and the "How to play" panel read the same strings.
-  Card faces also print the card type and a pill badge for the headline number.
+  Card faces also print the card type and a pill badge for the headline number. A card may carry an optional
+  `detail` shown on its back (hover/focus in a match, the Library's Details toggle): the long explanation,
+  plus its tags and the combos those tags can start.
 - Card text is written for a player who has never seen the game: totals instead of deltas ("Deals 12 if…"),
   named targets, explicit timing ("before the hit", "left in your hand", "last round"), and
   "For N rounds: at your turn start, …" for every aside. Terms the faces lean on are defined in the

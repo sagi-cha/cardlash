@@ -614,8 +614,9 @@ function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[
       const owner = aside.owner;
       // Enemy damage is regular (non-scaled) damage; self damage bypasses your own wards.
       dealDamage(state, owner, enemy, aside.amount, events, { addStrength: false, applyWeak: false });
+      // The caster pays 1 HP per tick; the enemy takes the aside's full amount.
       if (p.hp > 0) {
-        const loss = Math.min(aside.amount, p.hp);
+        const loss = Math.min(1, p.hp);
         p.hp -= loss;
         events.push({ type: 'selfDamaged', player, amount: loss, hpAfter: p.hp, lethal: p.hp <= 0 });
       }

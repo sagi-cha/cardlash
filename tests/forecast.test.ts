@@ -159,14 +159,14 @@ describe('forecast vs actual resolution (50 random hands)', () => {
       s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: uid }));
     }
     const fc = forecastQueue(snapshotOf(s, 0));
-    // Strike: 6 + 2 Strength + 2 Focus = 10. Riposte: 3 + 2 Strength + 2 reactive = 7.
-    expect(fc.foeHpAfter).toBe(MAX_HP - 10 - 7);
+    // Strike: 6 + 3 Strength + 2 Focus = 11. Riposte: 3 + 3 Strength + 2 reactive = 8.
+    expect(fc.foeHpAfter).toBe(MAX_HP - 11 - 8);
     // Glass Cannon applied 2 Vulnerable in round 1; still full after my end turn.
-    expect(fc.selfStatus).toEqual({ strength: 2, vuln: 2, weak: 0 });
+    expect(fc.selfStatus).toEqual({ strength: 3, vuln: 2, weak: 0 });
     expect(fc.foeStatus).toEqual({ strength: 0, vuln: 0, weak: 0 });
     const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));
     expect(resolved.players[1].hp).toBe(fc.foeHpAfter);
-    expect(resolved.players[0].strength).toBe(2);
+    expect(resolved.players[0].strength).toBe(3);
     expect(resolved.players[0].vuln).toBe(2);
   });
 
@@ -246,10 +246,10 @@ describe('forecast vs actual resolution (50 random hands)', () => {
     ];
     s = must(applyAction(s, { type: 'placeCard', side: 0, cardUid: 'lf1' }));
     const fc = forecastQueue(snapshotOf(s, 0));
-    // Foe turn start: bomb hits me for 15, pyre hits both for 2, blood pact
-    // drains foe for 2, and Lingering Fog applies 1 Weak to the foe.
+    // Foe turn start: bomb hits me for 15, pyre deals 2 to me and costs the foe
+    // 1 HP, blood pact drains the foe for 2, Lingering Fog applies 1 Weak.
     expect(fc.selfHpAfter).toBe(70 - 15 - 2);
-    expect(fc.foeHpAfter).toBe(70 - 2 - 2);
+    expect(fc.foeHpAfter).toBe(70 - 2 - 1);
     expect(fc.foeStatus).toEqual({ strength: 1, vuln: 0, weak: 1 });
     expect(fc.selfStatus).toEqual({ strength: 0, vuln: 0, weak: 0 });
     const resolved = must(applyAction(s, { type: 'endTurn', side: 0 }));

@@ -3,7 +3,7 @@ export function RulesBlock() {
   return (
     <div className="cards-lib__rules">
       <span><b>Energy</b> refills to 4 each turn; bonus energy stacks above the cap.</span>
-      <span><b>Wards</b> are cards with <b>Block</b>. Damage hits your oldest ward first; leftover Block never carries over and wards stay until destroyed.</span>
+      <span><b>Wards</b> are cards with <b>Block</b>. Damage hits your oldest ward first, the ward keeps whatever Block it has left, and wards stay until destroyed.</span>
       <span><b>Shatter</b> destroys a ward outright, Block and all. <b>Reinforce</b> adds Block to a ward you already have.</span>
       <span><b>Queue</b> cards on the mat, then End Turn to resolve them left to right.</span>
       <span><b>Instants</b> resolve immediately when played.</span>

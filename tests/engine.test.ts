@@ -1121,9 +1121,9 @@ describe('expansion cards', () => {
     expect(playAndResolve(none, 0, none.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP);
   });
 
-  it('Barrage hits three times for 2', () => {
+  it('Barrage hits three times for 3', () => {
     const s = craft({ p0: ['barrage'] });
-    expect(playAndResolve(s, 0, s.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 6);
+    expect(playAndResolve(s, 0, s.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 9);
   });
 
   it('Lifedrinker heals half the HP damage that gets through', () => {
@@ -1238,12 +1238,12 @@ describe('expansion cards', () => {
     expect(out2.state.players[0].hp).toBe(39);
   });
 
-  it('Capacitor banks 3 bonus energy for next turn', () => {
+  it('Capacitor banks 2 bonus energy for next turn', () => {
     const s = craft({ p0: ['capacitor'] });
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
-    expect(out.state.players[0].bonusEnergy).toBe(3);
+    expect(out.state.players[0].bonusEnergy).toBe(2);
     const next = endTurn(out.state, 1).state;
-    expect(next.players[0].energy).toBe(MAX_ENERGY + 3);
+    expect(next.players[0].energy).toBe(MAX_ENERGY + 2);
     expect(next.players[0].bonusEnergy).toBe(0);
   });
 
@@ -1270,10 +1270,10 @@ describe('expansion cards', () => {
     expect(out.state.players[0].wards[0]).toMatchObject({ hp: 6, maxHp: 6 });
   });
 
-  it('Glass Cannon grants +2 Strength and 2 turns of Vulnerable', () => {
+  it('Glass Cannon grants +3 Strength and 2 turns of Vulnerable', () => {
     const s = craft({ p0: ['glasscannon'] });
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
-    expect(out.state.players[0].strength).toBe(2);
+    expect(out.state.players[0].strength).toBe(3);
     expect(out.state.players[0].vuln).toBe(2); // applied 2 in round 1, still full through round 2
   });
 
@@ -1345,13 +1345,13 @@ describe('expansion cards', () => {
     expect(state.players[0].asides.some(a => a.kind === 'wardSelf')).toBe(false);
   });
 
-  it('Shared Pyre deals 2 to the enemy and 2 direct to you at turn start', () => {
+  it('Shared Pyre deals 2 to the enemy and 1 direct to you at turn start', () => {
     const s = craft({ p0: ['sharedpyre'], p0Hp: 70, p1Hp: 70, p0Wards: [5] });
     s.players[0].wards[0]!.maxHp = 5;
     let state = playAndResolve(s, 0, s.players[0].hand[0]).state;
     state = endTurn(state, 1).state;
     expect(state.players[1].hp).toBe(68);
-    expect(state.players[0].hp).toBe(68); // self damage bypasses own ward
+    expect(state.players[0].hp).toBe(69); // self damage bypasses own ward
     expect(state.players[0].wards[0]).toMatchObject({ hp: 5 });
   });
 
@@ -1709,7 +1709,7 @@ describe('procs', () => {
     cur = place(cur, 0, cur.players[0]!.hand.find(c => c.cardId === 'mend')!).state;
     const out = endTurn(cur, 0);
     expect(out.events.some(e => e.type === 'listenerTriggered')).toBe(true);
-    expect(out.state.players[0]!.hp).toBe(85);
+    expect(out.state.players[0]!.hp).toBe(86);
   });
 
   it('turn-start and card-played listeners fire under the standard ruleset', () => {
