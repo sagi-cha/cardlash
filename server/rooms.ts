@@ -392,7 +392,7 @@ export class RoomManager {
     this.seatHistory = options.seatHistory;
     this.botDelayMs = options.botDelayMs ?? 500;
     this.playerRating = options.playerRating;
-    this.queueRandom = options.queueRandom ?? Math.random;
+    this.queueRandom = options.queueRandom ?? (() => randomBytes(4).readUInt32BE(0) / 0x1_0000_0000);
     this.db = options.db ?? null;
     this.matchStore = this.db ? new MatchStore(this.db) : null;
     if (this.matchStore) this.rehydrateMatches();
