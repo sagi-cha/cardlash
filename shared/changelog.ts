@@ -6,6 +6,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.12.2',
+    date: '2026-12-23',
+    changes: ['Settings: the sign-in panel is spaced from the theme picker instead of sitting flush against it.'],
+  },
+  {
     version: '0.12.1',
     date: '2026-12-23',
     changes: [
