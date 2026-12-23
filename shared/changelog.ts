@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.12.0',
+    date: '2026-12-23',
+    changes: [
+      'Replay board redesign: each player gets its own seat panel with a separate face-up hand, wards, asides, energy and HP, so you can always tell whose cards are whose.',
+      'Every replay effect is labeled as it happens: damage, heals, wards raised, absorbed or shattered, asides placed, ticking or expired, status changes, draws and energy, plus an effect line on each played card.',
+      'Deck meta fields line up, and the remaining colored left-border accents are gone from match rows, replay events, log pills and analytics insights.',
+    ],
+  },
+  {
     version: '0.11.0',
     date: '2026-12-23',
     changes: [
