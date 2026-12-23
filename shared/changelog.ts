@@ -6,6 +6,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.12.3',
+    date: '2026-12-23',
+    changes: [
+      'The sign-in dialog and the bot difficulty picker are proper centered overlays again instead of cards flowing inline into the page.',
+      'The bot picker is laid out as a dialog: header with its close button on the right, and the two difficulty options side by side.',
+    ],
+  },
+  {
     version: '0.12.2',
     date: '2026-12-23',
     changes: ['Settings: the sign-in panel is spaced from the theme picker instead of sitting flush against it.'],
