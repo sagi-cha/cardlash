@@ -31,7 +31,7 @@ export type PillIcon =
   | 'cleanse'
   | 'focus';
 
-const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number | null }>> = {
+const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number | null; label?: string }>> = {
   strike: { icon: 'sword', value: 6 },
   sunder: { icon: 'sword', value: 7 },
   defend: { icon: 'shield', value: 5 },
@@ -66,7 +66,7 @@ const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number | null }
   finisher: { icon: 'skull', value: 7 },
   shieldbash: { icon: 'shield', value: 6 },
   barrage: { icon: 'multiHit', value: 3 },
-  lifedrinker: { icon: 'drain', value: 3 },
+  lifedrinker: { icon: 'drain', value: 3, label: 'damage dealt' },
   gambit: { icon: 'sword', value: 10 },
   plaguedart: { icon: 'sword', value: 3 },
   wreckingball: { icon: 'wardShatter', value: 4 },
@@ -79,7 +79,7 @@ const PILL_INFO: Partial<Record<CardId, { icon: PillIcon; value: number | null }
   siphonward: { icon: 'drain', value: 3 },
   spikedward: { icon: 'thorn', value: 4 },
   capacitor: { icon: 'energy', value: 2 },
-  bloodpact: { icon: 'heart', value: 2 },
+  bloodpact: { icon: 'heart', value: 2, label: 'HP lost per turn' },
   bulwarkdoctrine: { icon: 'shield', value: 1 },
   glasscannon: { icon: 'strength', value: 2 },
   ironskin: { icon: 'shield', value: 2 },
@@ -204,7 +204,7 @@ const PILL_LABEL: Record<PillIcon, string> = {
 
 export function pillInfoFor(cardId: CardId): { icon: PillIcon; value: number | null; label: string } {
   const info = PILL_INFO[cardId] ?? { ...DEFAULT_PILL[CARDS[cardId].type], value: null };
-  return { ...info, label: PILL_LABEL[info.icon] };
+  return { ...info, label: info.label ?? PILL_LABEL[info.icon] };
 }
 
 function escapeHtml(text: string): string {
