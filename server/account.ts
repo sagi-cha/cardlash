@@ -1,8 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import type { MatchHistoryEntry } from '../shared/competitive';
 import type { GameMode } from '../shared/types';
 import { deleteUserDecks, getActiveDeckId, listDecks, type SavedDeck } from './decks';
-import { deleteReplayOwners } from './replays';
+import { deleteReplayOwners, listMatchHistory } from './replays';
 import { listUserBugReports, type BugReportView } from './reports';
 import {
   getActiveClass,
@@ -102,6 +103,15 @@ interface ReplayOwnershipExport {
   createdAt: number;
 }
 
+/** Browser session metadata, never the session token itself. */
+interface SessionExport {
+  createdAt: string;
+  expiresAt: string;
+  updatedAt: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+}
+
 interface AccountExport {
   modeStats: ModeStats;
   exportedAt: string;
@@ -124,6 +134,8 @@ interface AccountExport {
   activeDeckId: string | null;
   dailyScores: DailyScoreExport[];
   replayOwnership: ReplayOwnershipExport[];
+  matchHistory: MatchHistoryEntry[];
+  sessions: SessionExport[];
   activeMatches: Array<{
     matchId: string;
     mode: GameMode;
@@ -245,6 +257,13 @@ export function exportAccount(
        FROM replay_owners WHERE user_id = ? ORDER BY created_at ASC, match_id ASC`,
     )
     .all(userId) as unknown as ReplayOwnershipExport[];
+  const matchHistory = replayOwnership.length > 0 ? listMatchHistory(db, userId, replayOwnership.length) : [];
+  const sessions = db
+    .prepare(
+      `SELECT createdAt, expiresAt, updatedAt, ipAddress, userAgent
+       FROM session WHERE userId = ? ORDER BY createdAt ASC`,
+    )
+    .all(userId) as unknown as SessionExport[];
 
   return {
     exportedAt: new Date().toISOString(),
@@ -268,6 +287,8 @@ export function exportAccount(
     activeDeckId,
     dailyScores,
     replayOwnership,
+    matchHistory,
+    sessions,
     activeMatches,
     seatHistory,
     seatHistoryRows,
@@ -305,6 +326,12 @@ export function deleteAccount(db: DatabaseSync, userId: string): boolean {
     db.prepare('DELETE FROM card_ideas WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM bug_reports WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_admin WHERE user_id = ?').run(userId);
+    // purgeUser already drops live matches; repeat inside the transaction so a late write cannot resurrect them.
+    db.prepare(
+      `DELETE FROM live_match_actions
+       WHERE match_id IN (SELECT match_id FROM live_matches WHERE seat0_user_id = ? OR seat1_user_id = ?)`,
+    ).run(userId, userId);
+    db.prepare('DELETE FROM live_matches WHERE seat0_user_id = ? OR seat1_user_id = ?').run(userId, userId);
     db.prepare('DELETE FROM user WHERE id = ?').run(userId);
     db.exec('COMMIT');
     return true;

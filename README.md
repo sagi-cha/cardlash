@@ -25,8 +25,8 @@ against exactly one HP + ward pool.
   bypassing wards); Regrowth sits beside you healing 2 HP per turn for 3 rounds. Echo repeats your last aside effect on its original target.
 - **Hand discards:** each player has 2 match-long discards; select any number of cards in hand, discard them, and redraw that many.
 - **Target preview:** cards that steal/duplicate/shatter wards or copy an aside highlight the exact target on hover/focus/drag.
-- Private rooms are invite-only by 5-character code; disconnects get a 60s reconnect grace
-  period (in draft or match), then a forfeit.
+- Disconnects get a 60s reconnect grace period (in draft or match), then a forfeit; an
+  account finds its active matches on any device and can rejoin or resign them.
 - **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Every match needs an account; it also carries matchmaking, stats, your
   saved class and avatars.
 - **Lobby hub** with a full card library (every card and its effects), the mode cards,
@@ -54,7 +54,7 @@ against exactly one HP + ward pool.
 - **Simultaneous first round**: both players select cards at the same time, lock in, then cards resolve alternating starting with seat 0.
 - **Live instance stats**: lobby shows online players and registered accounts for this instance.
 - **Version + changelog**: footer shows the current version and opens the on-site changelog.
-- **Bot matches**: signed-in players can choose “Play easy bot” (deterministic random card order, no lookahead) or “Play hard bot” (greedy one-step scoring). Each bot is its own leaderboard identity, and bot matches can be paused/resumed.
+- **Bot matches**: signed-in players can choose “Play easy bot” (deterministic random card order, no lookahead) or “Play hard bot” (greedy one-step scoring). Bot matches are practice: they write no stats and never appear on leaderboards, and can be paused/resumed.
 - **Bug reports**: an always-present bug button opens a report modal for signed-in players to submit reports and track their statuses. Admins triage reports in the Reports tab.
 - **Admin panel**: the first registered account becomes admin automatically. Admins get an Admin tab split into Survey (KPI overview, rating distribution charts, survey answers by question or respondent), Users (registered accounts, avatar clearing, account deletion) and Reports (bug report triage with status controls), plus an Analytics tab with anonymous match, card, draft and outcome data, filters and a JSON export.
 - Server-authoritative: the client renders personalized snapshots and replays server events
@@ -189,7 +189,7 @@ full development workflow.
 ```
 shared/    pure deterministic rules engine, card data, types, protocol
 server/    ws transport, rooms, queue, auth/API, stats, avatars, static serving
-client/    React UI (lobby hub, card library, leaderboard, settings, waiting room, Arena match)
+client/    React UI (lobby hub, card library, leaderboard, settings, Arena match)
 mockups/   standalone style explorations — not shipped
 ```
 

@@ -540,7 +540,7 @@ describe('GDPR export and deletion', () => {
     const h = await startServer();
     const alice = await signUp(h, 'Alice');
     const bob = await signUp(h, 'Bob');
-    recordRankedMatch(h.app.db, { matchId: 'ranked-gdpr', winnerId: alice.user.id, loserId: bob.user.id });
+    recordRankedMatch(h.app.db, { matchId: 'match-gdpr', winnerId: alice.user.id, loserId: bob.user.id });
     recordDailyAttempt(h.app.db, {
       userId: alice.user.id,
       date: new Date().toISOString().slice(0, 10),
@@ -593,6 +593,7 @@ describe('GDPR export and deletion', () => {
       activeDeckId: string | null;
       dailyScores: unknown[];
       replayOwnership: unknown[];
+      matchHistory: Array<{ matchId: string; opponent: string; result: string; ratingDelta: number | null }>;
     }>(exportRes);
     expect(exported.ratings).toHaveLength(1);
     expect(exported.ratingHistory).toHaveLength(1);
@@ -601,6 +602,14 @@ describe('GDPR export and deletion', () => {
     expect(exported.activeDeckId).toBe(deckId);
     expect(exported.dailyScores).toHaveLength(1);
     expect(exported.replayOwnership).toEqual([expect.objectContaining({ matchId: 'match-gdpr', seat: 0 })]);
+    expect(exported.matchHistory).toEqual([
+      expect.objectContaining({
+        matchId: 'match-gdpr',
+        opponent: 'Bob',
+        result: 'win',
+        ratingDelta: expect.any(Number),
+      }),
+    ]);
 
     const deleted = await fetch(`${h.httpUrl}/api/account`, {
       method: 'DELETE',

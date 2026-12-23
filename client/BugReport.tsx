@@ -1,4 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
+
+import './BugReport.css';
 
 const MAX_BODY = 2000;
 
@@ -136,7 +139,7 @@ export function BugReportLauncher({ user }: { user: { id: string; name: string }
   return (
     <>
       <button
-        className="bug-launcher"
+        className="sys-btn bug-launcher"
         type="button"
         aria-label="Report a bug"
         title="Report a bug"
@@ -144,9 +147,9 @@ export function BugReportLauncher({ user }: { user: { id: string; name: string }
         onClick={openModal}
       >
         <BugIcon />
-        <span className="bug-launcher__label">Report a bug</span>
       </button>
-      {open && (
+      {open &&
+        createPortal(
         <div
           className="bug-overlay"
           role="dialog"
@@ -233,7 +236,8 @@ export function BugReportLauncher({ user }: { user: { id: string; name: string }
               </>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

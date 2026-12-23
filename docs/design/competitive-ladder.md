@@ -1,7 +1,6 @@
 # Competitive ladder - implementation plan
 
-Status: approved; implementation in progress on the branch.
-Branch: `feat/competitive-ladder` (cut from `main` at `5cc7640`).
+Status: shipped (v0.10.0, extended through v0.12).
 Decisions were grilled with the owner; this file is the reference for the agent split.
 
 ## Goal
@@ -127,9 +126,10 @@ homepage plus leaderboards.
   match, kept indefinitely. Viewer with step/autoplay, reachable from match history and
   from share links (two players + anyone with the link).
 - Replay rows are anonymous gameplay logs. Ownership is a separate mapping
-  (`user_id -> match_id`): the user owns replay ids, not the other way round, so GDPR
-  export/delete only touches the mapping and never the log. Account deletion removes
-  ownership; the log stays anonymous.
+  (`user_id -> match_id`): the user owns replay ids, not the other way round. Replay
+  ownership and the match history built from it are included in the GDPR export and
+  deleted with the account; the anonymous replay log itself is not exported and is not
+  erased on deletion.
 
 ### Homepage and queue UX
 
@@ -148,7 +148,8 @@ homepage plus leaderboards.
 - Version bump (0.10.0) and a matching `shared/changelog.ts` entry.
 - README, AGENTS.md, Terms of Service, Privacy Policy and Cookie Policy updated.
 - GDPR export/delete cover ratings, season history, badges, decks, daily scores,
-  replays and match history.
+  replay ownership and the match history built from it; the anonymous replay log is
+  not exported and is not deleted with the account.
 
 ## Architecture notes
 

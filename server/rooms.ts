@@ -1877,7 +1877,7 @@ export class RoomManager {
     const records: MatchRecord[] = [];
     for (const i of SEAT_INDEXES) {
       const seat = room.seats[i];
-      if (!seat?.userId) continue;
+      if (!seat?.userId || !this.userExists(seat.userId)) continue;
       records.push({
         userId: seat.userId,
         mode,

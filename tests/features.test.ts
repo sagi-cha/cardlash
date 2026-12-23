@@ -4,6 +4,7 @@ import { WebSocket } from 'ws';
 import sharp from 'sharp';
 
 import { createAppServer, type CardlashServer } from '../server/app';
+import { deleteAccount } from '../server/account';
 import { BOT_EASY_NAME, BOT_NAME, botPlan } from '../server/bot';
 import { accumulateEvents, getUserModeStats, recordMatch } from '../server/stats';
 import { CARDS } from '../shared/cards';
@@ -703,6 +704,35 @@ describe('player survey', () => {
     });
     expect(cross.status).toBe(403);
 
+    const crossDelete = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'DELETE',
+      headers: { cookie: account.cookie, origin: 'http://evil.example' },
+    });
+    expect(crossDelete.status).toBe(403);
+
+    const anonDelete = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'DELETE',
+      headers: { origin: h.httpUrl },
+    });
+    expect(anonDelete.status).toBe(401);
+
+    const withdraw = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'DELETE',
+      headers: { cookie: account.cookie, origin: h.httpUrl },
+    });
+    expect(withdraw.status).toBe(200);
+    expect(await withdraw.json()).toEqual({ ok: true, deleted: true });
+    expect(h.app.db.prepare('SELECT COUNT(*) AS n FROM user_survey WHERE user_id = ?').get(account.user.id)).toEqual({
+      n: 0,
+    });
+    expect(await surveyStatus(h, account.cookie)).toMatchObject({ completed: false, shouldPrompt: true });
+
+    const withdrawAgain = await fetch(`${h.httpUrl}/api/survey/response`, {
+      method: 'DELETE',
+      headers: { cookie: account.cookie, origin: h.httpUrl },
+    });
+    expect(await withdrawAgain.json()).toEqual({ ok: true, deleted: false });
+
     const anon = await fetch(`${h.httpUrl}/api/survey/status`);
     expect(anon.status).toBe(401);
   });
@@ -782,6 +812,16 @@ describe('account data rights', () => {
       survey: { q1: number; q7: number; q3: string } | null;
       activeClass: string | null;
       seatHistory: { pairings: number; opened: number };
+      seatHistoryRows: Array<{ userA: string; userB: string; firstUserId: string }>;
+      isAdmin: boolean;
+      matchHistory: unknown[];
+      sessions: Array<{
+        createdAt: string;
+        expiresAt: string;
+        updatedAt: string;
+        ipAddress: string | null;
+        userAgent: string | null;
+      }>;
       avatar: string | null;
       cardIdeas: Array<{ id: number; name: string; functionality: string }>;
       cardIdeaVotes: Array<{ ideaId: number; value: number }>;
@@ -792,6 +832,38 @@ describe('account data rights', () => {
     expect(data.survey).toMatchObject({ q1: 9, q7: 8, q3: 'Nice idea' });
     expect(data.activeClass).toBe('oracle');
     expect(data.seatHistory).toEqual({ pairings: 2, opened: 1 });
+    expect(
+      [...data.seatHistoryRows].sort((a, b) => `${a.userA}:${a.userB}`.localeCompare(`${b.userA}:${b.userB}`)),
+    ).toEqual(
+      [
+        { userA: account.user.id, userB: 'other-account', firstUserId: account.user.id },
+        { userA: 'other-account-2', userB: account.user.id, firstUserId: 'other-account-2' },
+      ].sort((a, b) => `${a.userA}:${a.userB}`.localeCompare(`${b.userA}:${b.userB}`)),
+    );
+    expect(data.isAdmin).toBe(
+      h.app.db.prepare('SELECT 1 AS ok FROM user_admin WHERE user_id = ?').get(account.user.id) !== undefined,
+    );
+    expect(data.matchHistory).toEqual([]);
+    const sessionRow = h.app.db
+      .prepare('SELECT createdAt, expiresAt, updatedAt, ipAddress, userAgent, token FROM session WHERE userId = ?')
+      .get(account.user.id) as {
+      createdAt: string;
+      expiresAt: string;
+      updatedAt: string;
+      ipAddress: string | null;
+      userAgent: string | null;
+      token: string;
+    };
+    expect(data.sessions).toEqual([
+      {
+        createdAt: sessionRow.createdAt,
+        expiresAt: sessionRow.expiresAt,
+        updatedAt: sessionRow.updatedAt,
+        ipAddress: sessionRow.ipAddress,
+        userAgent: sessionRow.userAgent,
+      },
+    ]);
+    expect(JSON.stringify(data)).not.toContain(sessionRow.token);
     expect(data.avatar).toMatch(/^data:image\/webp;base64,/);
     expect(data.cardIdeas).toHaveLength(1);
     expect(data.cardIdeas[0]).toMatchObject({ name: 'GDPR Strike', functionality: 'Deal 6 damage.' });
@@ -836,6 +908,34 @@ describe('account data rights', () => {
 
     const anon = await fetch(`${h.httpUrl}/api/account/export`);
     expect(anon.status).toBe(401);
+  });
+
+  it('drops persisted live matches inside the account deletion transaction', async () => {
+    const h = await startServer();
+    const account = await signUp(h, 'live-gdpr@example.com', 'Live GDPR');
+    const now = Date.now();
+    h.app.db
+      .prepare(
+        `INSERT INTO live_matches
+           (match_id, room_code, mode, status, seat0_user_id, seat1_user_id, started_at, updated_at, record_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run('live-gdpr', 'ABCDE', 'duels', 'playing', account.user.id, 'other-seat', now, now, '{}');
+    h.app.db
+      .prepare(
+        `INSERT INTO live_match_actions (match_id, seq, at_ms, seat, kind, payload_json)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run('live-gdpr', 1, now, 0, 'action', '{}');
+
+    expect(deleteAccount(h.app.db, account.user.id)).toBe(true);
+
+    expect(h.app.db.prepare('SELECT COUNT(*) AS n FROM live_matches WHERE match_id = ?').get('live-gdpr')).toEqual({
+      n: 0,
+    });
+    expect(h.app.db.prepare('SELECT COUNT(*) AS n FROM live_match_actions WHERE match_id = ?').get('live-gdpr')).toEqual({
+      n: 0,
+    });
   });
 });
 
