@@ -58,9 +58,6 @@ export function accumulateEvents(stats: [MatchStats, MatchStats], events: readon
       case 'poisonTicked':
         stats[ev.player === 0 ? 1 : 0].damageDealt += ev.amount;
         break;
-      case 'asideTicked':
-        if (ev.kind === 'curseTarget') stats[ev.player === 0 ? 1 : 0].damageDealt += ev.amount;
-        break;
     }
   }
 }

@@ -55,7 +55,7 @@ const TAG_PALETTE: Partial<Record<CardTag, Palette>> = {
   bleed: { base: 'rgba(200,40,60,0.28)', main: '#c94044', light: '#ffd9d2' },
   frost: { base: 'rgba(90,170,255,0.26)', main: '#4a8fd8', light: '#d6ecff' },
   arcane: { base: 'rgba(160,100,255,0.26)', main: '#9a5fd0', light: '#ecd8ff' },
-  physical: { base: 'rgba(160,175,200,0.24)', main: '#8d9bb4', light: '#eef3fc' },
+  steel: { base: 'rgba(160,175,200,0.24)', main: '#8d9bb4', light: '#eef3fc' },
 };
 
 const TYPE_PALETTE: Record<CardType, Palette> = {

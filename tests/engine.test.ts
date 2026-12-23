@@ -964,7 +964,7 @@ describe('expanded card pool: new mechanics', () => {
     expect(nextTurn.state.players[0].bonusEnergy).toBe(0);
   });
 
-  it('Ember Curse grants +1 energy on every round including its final tick', () => {
+  it('Ember Pact grants +1 energy on every round including its final tick', () => {
     let s = craft({ p0: ['embercurse'], p0Hp: 40 });
     s = playAndResolve(s, 0, s.players[0].hand[0]).state;
     for (let round = 0; round < 3; round++) {
@@ -972,7 +972,7 @@ describe('expanded card pool: new mechanics', () => {
       expect(s.players[0].energy).toBe(MAX_ENERGY + 1);
       s = endTurn(s, 0).state;
     }
-    expect(s.players[0].asides.some(a => a.kind === 'curseSelf')).toBe(false);
+    expect(s.players[0].asides.some(a => a.kind === 'bargainSelf')).toBe(false);
   });
 
   it('Tonic heals and cleanses Vulnerable', () => {
@@ -1011,16 +1011,16 @@ describe('expanded card pool: new mechanics', () => {
     expect(out.state.players[1].asides.some(a => a.kind === 'poisonTarget')).toBe(true);
   });
 
-  it('Doomstrike curses the enemy', () => {
+  it('Doomstrike poisons the enemy', () => {
     const s = craft({ p0: ['doomstrike'] });
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
-    expect(out.state.players[1].asides.some(a => a.kind === 'curseTarget')).toBe(true);
+    expect(out.state.players[1].asides.some(a => a.kind === 'poisonTarget')).toBe(true);
   });
 
-  it('Ember Curse hurts then empowers its caster', () => {
+  it('Ember Pact hurts then empowers its caster', () => {
     const s = craft({ p0: ['embercurse'], p0Hp: 40 });
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
-    expect(out.state.players[0].asides.some(a => a.kind === 'curseSelf')).toBe(true);
+    expect(out.state.players[0].asides.some(a => a.kind === 'bargainSelf')).toBe(true);
     // p0 turn start next round: -2 HP, +1 energy (energy observable on p0 turn)
     const s2 = endTurn(out.state, 1).state; // p1 ends -> p0 begins: tick + energy bonus
     expect(s2.players[0].hp).toBe(38);
@@ -1168,13 +1168,13 @@ describe('expansion cards', () => {
     expect(playAndResolve(provoked, 0, provoked.players[0].hand[0]).state.players[1].hp).toBe(MAX_HP - 5);
   });
 
-  it('Hemorrhage deals 2 and curses for 2 over 3 rounds', () => {
+  it('Hemorrhage deals 2 and poisons for 2 over 3 rounds', () => {
     const s = craft({ p0: ['hemorrhage'] });
     const out = playAndResolve(s, 0, s.players[0].hand[0]);
-    // 2 hit + 2 curse tick at p1 turn start
+    // 2 hit + 2 poison tick at p1 turn start
     expect(out.state.players[1].hp).toBe(MAX_HP - 4);
-    const curse = out.state.players[1].asides.find(a => a.kind === 'curseTarget');
-    expect(curse).toMatchObject({ amount: 2, roundsLeft: 2 });
+    const poison = out.state.players[1].asides.find(a => a.kind === 'poisonTarget');
+    expect(poison).toMatchObject({ amount: 2, roundsLeft: 2 });
   });
 
   it('Phalanx leaves two 4 Block wards', () => {

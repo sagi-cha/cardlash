@@ -5,7 +5,7 @@ import type { CardType, DamageResult, PlayerIndex } from './types';
  * change damage or healing by themselves. They decide which reactions fire.
  */
 export type CardTag =
-  | 'physical'
+  | 'steel'
   | 'fire'
   | 'poison'
   | 'bleed'
@@ -108,7 +108,7 @@ export interface ReactionDef {
 export const REACTIONS: readonly ReactionDef[] = [
   {
     id: 'explosion',
-    name: 'Explosion',
+    name: 'Fire + Poison',
     trigger: 'fire',
     mark: { kind: 'asideTag', tag: 'poison' },
     text: 'Fire ignites poison: consume it and deal 3 damage plus 2 per poison.',
@@ -117,7 +117,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'cauterize',
-    name: 'Cauterize',
+    name: 'Fire + Bleed',
     trigger: 'fire',
     mark: { kind: 'status', status: 'bleed' },
     text: 'Fire seals a bleeding wound: deal damage equal to the Bleed, then heal 2.',
@@ -125,7 +125,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'melt',
-    name: 'Melt',
+    name: 'Fire + Frost',
     trigger: 'fire',
     mark: { kind: 'asideTag', tag: 'frost' },
     text: 'Fire thaws frost: consume it and apply 2 Vulnerable.',
@@ -133,7 +133,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'combust',
-    name: 'Combust',
+    name: 'Fire + Fire',
     trigger: 'fire',
     mark: { kind: 'asideTag', tag: 'fire' },
     text: 'Fire feeds fire: consume the ember and deal 2 plus its amount.',
@@ -142,7 +142,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'overcharge',
-    name: 'Overcharge',
+    name: 'Arcane + Ward',
     trigger: 'arcane',
     mark: { kind: 'ward' },
     text: 'Arcane overloads a ward: shatter it and deal its Block as damage.',
@@ -150,7 +150,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'shatterhex',
-    name: 'Shatter Hex',
+    name: 'Arcane + Weak',
     trigger: 'arcane',
     mark: { kind: 'status', status: 'weak' },
     text: 'Arcane cracks a weakened mind: consume 1 Weak and apply 2 Vulnerable.',
@@ -158,7 +158,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'static',
-    name: 'Static',
+    name: 'Arcane + Bleed',
     trigger: 'arcane',
     mark: { kind: 'status', status: 'bleed' },
     text: 'Arcane charges spilled blood: deal 2 damage and draw a card.',
@@ -166,7 +166,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'brittle',
-    name: 'Brittle',
+    name: 'Frost + Poison',
     trigger: 'frost',
     mark: { kind: 'asideTag', tag: 'poison' },
     text: 'Frost curdles poison: consume it and apply 2 Weak.',
@@ -174,7 +174,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'frostbite',
-    name: 'Frostbite',
+    name: 'Frost + Vulnerable',
     trigger: 'frost',
     mark: { kind: 'status', status: 'vulnerable' },
     text: 'Frost finds an opening: deal 2 damage and apply 1 Weak.',
@@ -182,7 +182,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'bloodboil',
-    name: 'Blood Boil',
+    name: 'Bleed + Poison',
     trigger: 'bleed',
     mark: { kind: 'asideTag', tag: 'poison' },
     text: 'Bleed carries poison: consume it and deal 2 plus its amount.',
@@ -190,7 +190,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'leech',
-    name: 'Leech',
+    name: 'Poison + Bleed',
     trigger: 'poison',
     mark: { kind: 'status', status: 'bleed' },
     text: 'Poison feeds on a wound: consume all Bleed, heal that much.',
@@ -198,23 +198,23 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'rend',
-    name: 'Rend',
-    trigger: 'physical',
+    name: 'Steel + Vulnerable',
+    trigger: 'steel',
     mark: { kind: 'status', status: 'vulnerable' },
     text: 'Steel finds the crack: consume 1 Vulnerable and deal 4 damage.',
     effect: ctx => { ctx.dealDamage(4); },
   },
   {
     id: 'fissure',
-    name: 'Fissure',
-    trigger: 'physical',
+    name: 'Steel + Ward',
+    trigger: 'steel',
     mark: { kind: 'ward' },
     text: 'Blunt force shatters a ward and deals 2 damage.',
     effect: ctx => { ctx.dealDamage(2); },
   },
   {
     id: 'smite',
-    name: 'Smite',
+    name: 'Heal + Vulnerable',
     trigger: 'heal',
     mark: { kind: 'status', status: 'vulnerable' },
     text: 'A mended foe is still exposed: consume 1 Vulnerable and deal 3 damage.',
@@ -222,7 +222,7 @@ export const REACTIONS: readonly ReactionDef[] = [
   },
   {
     id: 'emberward',
-    name: 'Ember Ward',
+    name: 'Ward + Fire',
     trigger: 'ward',
     mark: { kind: 'asideTag', tag: 'fire' },
     text: 'A ward smothers an ember: consume the fire mark and gain 2 Block.',

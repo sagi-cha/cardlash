@@ -227,18 +227,17 @@ function asideSeatFor(card: CardInstance, player: PlayerIndex, shown?: GameSnaps
 /** Human label for an aside tick float. */
 function asideTickLabel(kind: string): string {
   switch (kind) {
-    case 'curseSelf': return 'CURSED!';
-    case 'curseTarget': return 'CURSED!';
+    case 'bargainSelf': return 'BARGAIN';
     case 'thornsSelf': return 'THORNS';
     case 'strengthSelf': return 'STRENGTH';
     case 'healSelf': return 'HEALED';
-    case 'energySelf': return 'WELLSPRING';
-    case 'weakHolder': return 'FOGGED';
-    case 'vulnTarget': return 'MARKED';
-    case 'wardSelf': return 'RAMPART';
+    case 'energySelf': return 'ENERGY';
+    case 'weakHolder': return 'WEAKENED';
+    case 'vulnTarget': return 'VULNERABLE';
+    case 'wardSelf': return 'WARD';
     case 'pyreBoth': return 'PYRE';
     case 'bombTarget': return 'BOMB';
-    default: return 'POISONED';
+    default: return 'POISON';
   }
 }
 

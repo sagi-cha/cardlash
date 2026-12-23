@@ -513,14 +513,14 @@ function expireAside(state: GameState, holder: PlayerIndex, aside: Aside, events
 function tickAsidesFor(state: GameState, player: PlayerIndex, events: GameEvent[]): boolean {
   const p = state.players[player];
   const rank = (k: AsideKind): number =>
-    k === 'poisonTarget' || k === 'curseTarget' || k === 'curseSelf' || k === 'pyreBoth' || k === 'bombTarget' ? 0 : 1;
+    k === 'poisonTarget' || k === 'bargainSelf' || k === 'pyreBoth' || k === 'bombTarget' ? 0 : 1;
   const ordered = [...p.asides].sort((a, b) => rank(a.kind) - rank(b.kind));
   for (const aside of ordered) {
     if (!state.players[player].asides.includes(aside)) continue;
     const kind = aside.kind;
     aside.roundsLeft -= 1;
     const roundsLeft = Math.max(0, aside.roundsLeft);
-    if (kind === 'poisonTarget' || kind === 'curseTarget' || kind === 'curseSelf') {
+    if (kind === 'poisonTarget' || kind === 'bargainSelf') {
       p.hp = Math.max(0, p.hp - aside.amount);
       const lethal = p.hp <= 0;
       if (kind === 'poisonTarget') {
@@ -953,8 +953,8 @@ function beginTurn(state: GameState, player: PlayerIndex, events: GameEvent[]): 
   }
 
   const p = state.players[player];
-  // Count Ember Curse and Wellspring before ticking: the final tick still grants its energy this turn.
-  const curseBonus = p.asides.filter(a => a.kind === 'curseSelf').length;
+  // Count Ember Pact and Wellspring before ticking: the final tick still grants its energy this turn.
+  const curseBonus = p.asides.filter(a => a.kind === 'bargainSelf').length;
   const wellspringBonus = p.asides.filter(a => a.kind === 'energySelf').reduce((sum, a) => sum + a.amount, 0);
   // Wards are physical cards on the table: they stay until destroyed, never expire.
   // Poison/curse strikes before anything else can save the afflicted player this turn.
@@ -1241,9 +1241,6 @@ function resolveCard(
     get selfBleed() { return state.players[side].bleed; },
     get targetPoison() {
       return state.players[target].asides.filter(a => a.kind === 'poisonTarget').reduce((sum, a) => sum + a.amount, 0);
-    },
-    get targetCurse() {
-      return state.players[target].asides.filter(a => a.kind === 'curseTarget').reduce((sum, a) => sum + a.amount, 0);
     },
     get targetTags() {
       const tags = new Set<CardTag>();

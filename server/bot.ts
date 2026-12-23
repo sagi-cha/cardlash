@@ -49,8 +49,8 @@ function scoreState(state: GameState, side: PlayerIndex): number {
   const foe = state.players[side === 0 ? 1 : 0];
   const myWards = me.wards.reduce((sum, ward) => sum + ward.hp, 0);
   const foeWards = foe.wards.reduce((sum, ward) => sum + ward.hp, 0);
-  const myDebuffs = me.asides.filter(a => a.kind === 'poisonTarget' || a.kind === 'curseTarget' || a.kind === 'weakHolder').length;
-  const foeDebuffs = foe.asides.filter(a => a.kind === 'poisonTarget' || a.kind === 'curseTarget' || a.kind === 'weakHolder').length;
+  const myDebuffs = me.asides.filter(a => a.kind === 'poisonTarget' || a.kind === 'weakHolder').length;
+  const foeDebuffs = foe.asides.filter(a => a.kind === 'poisonTarget' || a.kind === 'weakHolder').length;
   const myBuffs = me.asides.filter(a =>
     a.kind === 'healSelf' || a.kind === 'strengthSelf' || a.kind === 'thornsSelf' ||
     a.kind === 'energySelf' || a.kind === 'wardSelf' || a.kind === 'vulnTarget' || a.kind === 'bombTarget'
