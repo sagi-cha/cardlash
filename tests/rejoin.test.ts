@@ -553,22 +553,21 @@ describe('live match persistence and rejoin', () => {
     expect(exported[0]?.clock?.oppMs).toBe(300_000);
   });
 
-  it('refuses to resume a seat with another account token', () => {
+  it('refuses to rejoin a match the account is not a player in', () => {
     const db = memoryDb();
     const rooms = makeRooms(db);
     const alice = new FakeSocket();
-    connect(db, rooms, alice, 'alice', 'Alice');
-    alice.say({ type: 'createRoom' });
-    const code = alice.last('session')?.code;
-    const token = alice.last('session')?.token;
-    expect(code).toBeTruthy();
-    expect(token).toBeTruthy();
-
     const bob = new FakeSocket();
+    connect(db, rooms, alice, 'alice', 'Alice');
     connect(db, rooms, bob, 'bob', 'Bob');
-    bob.say({ type: 'joinRoom', code, token });
-    expect(bob.last('error')?.code).toBe('NOT_IN_ROOM');
-    expect(bob.last('session')).toBeUndefined();
+    queueTwo(db, rooms, alice, bob, ['duels']);
+    const matchId = matchIdFor(db, 'alice');
+
+    const carol = new FakeSocket();
+    connect(db, rooms, carol, 'carol', 'Carol');
+    carol.say({ type: 'rejoinMatch', matchId });
+    expect(carol.last('error')?.code).toBe('NOT_IN_ROOM');
+    expect(carol.last('session')).toBeUndefined();
     expect(alice.readyState).toBe(1);
   });
 
@@ -741,7 +740,7 @@ describe('room manager resilience', () => {
       managers.push(rooms);
       const alice = new FakeSocket();
       rooms.connect(alice as unknown as WebSocket, { id: 'alice', name: 'Alice' });
-      alice.say({ type: 'createRoom' });
+      alice.say({ type: 'playBot' });
       expect(alice.last('session')).toBeDefined();
       expect(errors).toHaveBeenCalled();
     } finally {

@@ -9,23 +9,24 @@ import { CARDS, HAND_SIZE, MAX_ENERGY } from '../shared/cards';
 import type { ClientMessage, ServerMessage } from '../shared/protocol';
 import type { GameSnapshot } from '../shared/types';
 import { createAppServer, type AppServerOptions, type CardlashServer } from '../server/app';
-import { cleanName, normalizeCode, parseClientMessage } from '../server/rooms';
+import { cleanName, parseClientMessage } from '../server/rooms';
 
 type SessionMsg = Extract<ServerMessage, { type: 'session' }>;
-type WaitingMsg = Extract<ServerMessage, { type: 'waiting' }>;
 type UpdateMsg = Extract<ServerMessage, { type: 'matchUpdate' }>;
 type PresenceMsg = Extract<ServerMessage, { type: 'presence' }>;
 type ErrorMsg = Extract<ServerMessage, { type: 'error' }>;
 type RejectedMsg = Extract<ServerMessage, { type: 'actionRejected' }>;
+type ActiveMatchesMsg = Extract<ServerMessage, { type: 'activeMatches' }>;
 
 type RematchMsg = Extract<ServerMessage, { type: 'rematchState' }>;
 
 const isSession = (m: ServerMessage): m is SessionMsg => m.type === 'session';
-const isWaiting = (m: ServerMessage): m is WaitingMsg => m.type === 'waiting';
 const isUpdate = (m: ServerMessage): m is UpdateMsg => m.type === 'matchUpdate';
 const isPresence = (m: ServerMessage): m is PresenceMsg => m.type === 'presence';
 const isError = (m: ServerMessage): m is ErrorMsg => m.type === 'error';
 const isRejected = (m: ServerMessage): m is RejectedMsg => m.type === 'actionRejected';
+const isQueueState = (m: ServerMessage): boolean => m.type === 'queueState';
+const isActiveMatches = (m: ServerMessage): m is ActiveMatchesMsg => m.type === 'activeMatches';
 
 const isRematchState = (m: ServerMessage): m is RematchMsg => m.type === 'rematchState';
 
@@ -172,16 +173,13 @@ async function connect(harness: Harness, cookie?: string): Promise<TestClient> {
   return client;
 }
 
-/** Register a fresh account and connect as it. Private rooms require an account. */
+/** Register a fresh account and connect as it. Matches require an account. */
 async function connectAs(harness: Harness, name: string): Promise<{ client: TestClient; cookie: string }> {
   const cookie = await signUpAndGetCookie(harness, name);
   return { client: await connect(harness, cookie), cookie };
 }
 
 interface Joined {
-  code: string;
-  hostToken: string;
-  guestToken: string;
   host: TestClient;
   guest: TestClient;
   hostCookie: string;
@@ -190,20 +188,20 @@ interface Joined {
   guestSnap: GameSnapshot;
 }
 
-/** Connect a host + guest and consume the handshake messages up to and including initial snapshots and presence. */
+/** Queue a host + guest account for a Duels match and consume the handshake up to initial snapshots and presence. */
 async function joinMatch(harness: Harness, names: [string, string] = ['Aeloria', 'Malakor']): Promise<Joined> {
   const hostAuth = await connectAs(harness, names[0]);
   const guestAuth = await connectAs(harness, names[1]);
   const host = hostAuth.client;
   const guest = guestAuth.client;
 
-  host.send({ type: 'createRoom' });
-  const hostSession = await host.waitFor(isSession);
-  await host.waitFor(isWaiting);
-  expect(hostSession.you).toBe(0);
+  host.send({ type: 'queueJoin', modes: ['duels'] });
+  await host.waitFor(isQueueState);
+  guest.send({ type: 'queueJoin', modes: ['duels'] });
 
-  guest.send({ type: 'joinRoom', code: hostSession.code });
+  const hostSession = await host.waitFor(isSession);
   const guestSession = await guest.waitFor(isSession);
+  expect(hostSession.you).toBe(0);
   expect(guestSession.you).toBe(1);
 
   const guestUpdate = await guest.waitFor(isUpdate);
@@ -215,9 +213,6 @@ async function joinMatch(harness: Harness, names: [string, string] = ['Aeloria',
   expect(hostUpdate.initial).toBe(true);
 
   return {
-    code: hostSession.code,
-    hostToken: hostSession.token,
-    guestToken: guestSession.token,
     host,
     guest,
     hostCookie: hostAuth.cookie,
@@ -261,7 +256,7 @@ function expectNoSeed(snapshot: GameSnapshot): void {
 /* ================= unit helpers ================= */
 
 describe('room helpers', () => {
-  it('cleans names and normalizes room codes', () => {
+  it('cleans player names', () => {
     expect(cleanName('  Aeloria\u0000 \n the Bold  ')).toBe('Aeloria the Bold');
     expect(cleanName('x'.repeat(40))).toHaveLength(16);
     expect(cleanName('   ')).toBe('');
@@ -269,8 +264,6 @@ describe('room helpers', () => {
     expect(cleanName('Ash\u200b\u202e the Bold')).toBe('Ash the Bold');
     // Surrogate pairs count as one code point and are never split.
     expect(cleanName('🔥'.repeat(20))).toBe('🔥'.repeat(16));
-    expect(normalizeCode(' ab-cde ')).toBe('ABCDE');
-    expect(normalizeCode('abc')).toBe('ABC');
   });
 
   it('parses only well-formed client messages', () => {
@@ -283,17 +276,9 @@ describe('room helpers', () => {
       cardUid: 'c1',
       toIndex: 2,
     });
-    expect(parseClientMessage('{"type":"joinRoom"}')).toBeNull();
-    expect(parseClientMessage('{"type":"createRoom"}')).toEqual({ type: 'createRoom' });
-    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE","token":"t"}')).toEqual({
-      type: 'joinRoom',
-      code: 'ABCDE',
-      token: 't',
-    });
-    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE","token":""}')).toEqual({
-      type: 'joinRoom',
-      code: 'ABCDE',
-    });
+    // Retired private-duel messages are no longer recognized.
+    expect(parseClientMessage('{"type":"joinRoom","code":"ABCDE"}')).toBeNull();
+    expect(parseClientMessage('{"type":"createRoom"}')).toBeNull();
     expect(parseClientMessage('{"type":"endTurn"}')).toEqual({ type: 'endTurn' });
     expect(parseClientMessage('{"type":"surrender"}')).toEqual({ type: 'surrender' });
     expect(parseClientMessage('{"type":"rematch"}')).toEqual({ type: 'rematch' });
@@ -308,14 +293,10 @@ describe('room helpers', () => {
 
 /* ================= rooms and match start ================= */
 
-describe('rooms over WebSocket', () => {
-  it('creates a room, joins by code, and sends personalized initial snapshots', async () => {
+describe('matches over WebSocket', () => {
+  it('matches two queued players and sends personalized initial snapshots', async () => {
     const harness = await startServer();
     const joined = await joinMatch(harness);
-
-    expect(joined.code).toMatch(/^[A-Z0-9]{5}$/);
-    expect(joined.hostToken).not.toBe(joined.guestToken);
-    expect(joined.hostToken.length).toBeGreaterThan(10);
 
     const { hostSnap, guestSnap } = joined;
     expect(hostSnap.you).toBe(0);
@@ -350,7 +331,7 @@ describe('rooms over WebSocket', () => {
     }
   });
 
-  it('rejects unknown rooms and garbage frames, and keeps guests out of rooms', async () => {
+  it('rejects garbage frames and unauthenticated match actions', async () => {
     const harness = await startServer();
 
     const probe = await connect(harness);
@@ -358,67 +339,11 @@ describe('rooms over WebSocket', () => {
     const bad = await probe.waitFor(isError);
     expect(bad.code).toBe('INVALID_MESSAGE');
 
-    probe.send({ type: 'createRoom' });
-    expect((await probe.waitFor(isError)).code).toBe('SIGN_IN_REQUIRED');
+    probe.send({ type: 'queueJoin', modes: ['duels'] });
+    expect((await probe.waitFor(isError)).code).toBe('NOT_AUTHENTICATED');
 
-    probe.send({ type: 'joinRoom', code: 'ZZZZZ' });
-    expect((await probe.waitFor(isError)).code).toBe('SIGN_IN_REQUIRED');
-
-    const member = (await connectAs(harness, 'Ash')).client;
-    member.send({ type: 'joinRoom', code: 'ZZZZZ' });
-    expect((await member.waitFor(isError)).code).toBe('ROOM_NOT_FOUND');
-  });
-
-  it('returns ROOM_FULL when a third duelist tries to join a live match', async () => {
-    const harness = await startServer();
-    const joined = await joinMatch(harness);
-
-    const third = (await connectAs(harness, 'Intruder')).client;
-    third.send({ type: 'joinRoom', code: joined.code });
-    const err = await third.waitFor(isError);
-    expect(err.code).toBe('ROOM_FULL');
-  });
-
-  it('lets a host resume a waiting room with their token after a disconnect', async () => {
-    const harness = await startServer();
-    const hostCookie = await signUpAndGetCookie(harness, 'Host');
-    const host = await connect(harness, hostCookie);
-    host.send({ type: 'createRoom' });
-    const session = await host.waitFor(isSession);
-    await host.waitFor(isWaiting);
-    await host.close();
-
-    const host2 = await connect(harness, hostCookie);
-    host2.send({ type: 'joinRoom', code: session.code, token: session.token });
-    const resumed = await host2.waitFor(isSession);
-    expect(resumed.you).toBe(0);
-    expect(resumed.code).toBe(session.code);
-    expect(resumed.token).toBe(session.token);
-    expect((await host2.waitFor(isWaiting)).code).toBe(session.code);
-
-    // A guest can now join the resumed room and start the match.
-    const guest = (await connectAs(harness, 'Guest')).client;
-    guest.send({ type: 'joinRoom', code: session.code });
-    expect((await guest.waitFor(isSession)).you).toBe(1);
-    const hostUpdate = await host2.waitFor(isUpdate);
-    expect(hostUpdate.initial).toBe(true);
-    expect(hostUpdate.snapshot.players[0].name).toBe('Host');
-    expect(hostUpdate.snapshot.players[1].name).toBe('Guest');
-    expect((await guest.waitFor(isUpdate)).snapshot.you).toBe(1);
-  });
-
-  it('deletes a waiting room when the host leaves', async () => {
-    const harness = await startServer();
-    const host = (await connectAs(harness, 'Host')).client;
-    host.send({ type: 'createRoom' });
-    const session = await host.waitFor(isSession);
-    await host.waitFor(isWaiting);
-    host.send({ type: 'leaveRoom' });
-    await new Promise(resolve => setTimeout(resolve, 30));
-
-    const guest = (await connectAs(harness, 'Guest')).client;
-    guest.send({ type: 'joinRoom', code: session.code });
-    expect((await guest.waitFor(isError)).code).toBe('ROOM_NOT_FOUND');
+    probe.send({ type: 'rejoinMatch', matchId: 'no-such-match' });
+    expect((await probe.waitFor(isError)).code).toBe('NOT_AUTHENTICATED');
   });
 
   it('rate limits WebSocket messages per connection', async () => {
@@ -446,14 +371,6 @@ describe('rooms over WebSocket', () => {
     // Omitted Origin stays allowed for non-browser clients.
     const plain = await connect(harness);
     expect(plain.ws.readyState).toBe(WebSocket.OPEN);
-  });
-
-  it('disconnects after too many failed joinRoom attempts', async () => {
-    const harness = await startServer();
-    const client = (await connectAs(harness, 'Probe')).client;
-    for (let i = 0; i < 10; i++) client.send({ type: 'joinRoom', code: `ZZZZ${i}` });
-    const info = await client.waitClosed();
-    expect(info.code).toBe(4008);
   });
 });
 
@@ -650,7 +567,7 @@ describe('authoritative play', () => {
 /* ================= disconnect, reconnect, forfeit, surrender ================= */
 
 describe('presence, reconnect, forfeit and surrender', () => {
-  it('keeps the seat alive across a disconnect and resumes with the saved token', async () => {
+  it('keeps the seat alive across a disconnect and resumes by account', async () => {
     const harness = await startServer({ turnTimeMs: 5000, graceMs: 3000 });
     const joined = await joinMatch(harness);
 
@@ -665,11 +582,12 @@ describe('presence, reconnect, forfeit and surrender', () => {
     expect(presenceDown.graceDeadline).toBeTypeOf('number');
 
     const guest2 = await connect(harness, joined.guestCookie);
-    guest2.send({ type: 'joinRoom', code: joined.code, token: joined.guestToken });
+    const active = await guest2.waitFor(isActiveMatches);
+    const mine = active.matches.find(m => m.mode === 'duels' && m.opponent === 'Aeloria');
+    expect(mine).toBeDefined();
+    guest2.send({ type: 'rejoinMatch', matchId: mine!.matchId });
     const session = await guest2.waitFor(isSession);
     expect(session.you).toBe(1);
-    expect(session.token).toBe(joined.guestToken);
-    expect(session.code).toBe(joined.code);
 
     const resumed = await guest2.waitFor(isUpdate);
     expect(resumed.initial).toBe(true);
@@ -698,12 +616,15 @@ describe('presence, reconnect, forfeit and surrender', () => {
     expect(resolved.guestSnap.turn).toBe(2);
   });
 
-  it('replaces a live connection when the same token resumes elsewhere', async () => {
+  it('replaces a live connection when the same account rejoins elsewhere', async () => {
     const harness = await startServer({ turnTimeMs: 5000, graceMs: 3000 });
     const joined = await joinMatch(harness);
 
     const guest2 = await connect(harness, joined.guestCookie);
-    guest2.send({ type: 'joinRoom', code: joined.code, token: joined.guestToken });
+    const active = await guest2.waitFor(isActiveMatches);
+    const mine = active.matches.find(m => m.mode === 'duels' && m.opponent === 'Aeloria');
+    expect(mine).toBeDefined();
+    guest2.send({ type: 'rejoinMatch', matchId: mine!.matchId });
     await guest2.waitFor(isSession);
     await guest2.waitFor(isUpdate);
     await guest2.waitFor(isPresence);
@@ -723,7 +644,7 @@ describe('presence, reconnect, forfeit and surrender', () => {
     expect(resolved.guestSnap.turn).toBe(2);
   });
 
-  it('forfeits after the grace period expires and lets the loser reconnect to the finished match', async () => {
+  it('forfeits after the grace period expires and clears the active match', async () => {
     const harness = await startServer({ turnTimeMs: 5000, graceMs: 150 });
     const joined = await joinMatch(harness);
 
@@ -752,15 +673,9 @@ describe('presence, reconnect, forfeit and surrender', () => {
     joined.host.send({ type: 'endTurn' });
     expect((await joined.host.waitFor(isRejected)).code).toBe('ILLEGAL_ACTION');
 
-    // The forfeiting player can still resume the room and see the result.
+    // The finished match no longer appears in the forfeiting account's active matches.
     const guest2 = await connect(harness, joined.guestCookie);
-    guest2.send({ type: 'joinRoom', code: joined.code, token: joined.guestToken });
-    expect((await guest2.waitFor(isSession)).you).toBe(1);
-    const resumed = await guest2.waitFor(isUpdate);
-    expect(resumed.initial).toBe(true);
-    expect(resumed.snapshot.status).toBe('over');
-    expect(resumed.snapshot.winner).toBe(0);
-    expect(resumed.snapshot.reason).toBe('forfeit');
+    expect((await guest2.waitFor(isActiveMatches)).matches).toEqual([]);
   });
 
   it('ends the match for both players on surrender', async () => {

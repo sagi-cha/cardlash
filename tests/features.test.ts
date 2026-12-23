@@ -407,23 +407,6 @@ describe('matchmaking queue', () => {
     a2.send({ type: 'queueLeave' });
     expect(await a2.waitFor(isQueue)).toMatchObject({ inQueue: false, waiting: 0 });
   });
-
-  it('keeps one account in a single room across tabs', async () => {
-    const h = await startServer();
-    const alice = await signUp(h, 'onetab@example.com', 'Alice');
-    const first = await WsClient.connect(h.wsUrl, alice.cookie);
-    first.send({ type: 'createRoom' });
-    const session = await first.waitFor(isSession);
-    await first.waitFor(m => m.type === 'waiting');
-
-    const second = await WsClient.connect(h.wsUrl, alice.cookie);
-    // A second tab cannot take the remaining seat of the same room...
-    second.send({ type: 'joinRoom', code: session.code });
-    expect((await second.waitFor(isError)).code).toBe('INVALID_MESSAGE');
-    // ...nor open another room while the account is still seated.
-    second.send({ type: 'createRoom' });
-    expect((await second.waitFor(isError)).code).toBe('INVALID_MESSAGE');
-  });
 });
 
 describe('stats and leaderboards', () => {
@@ -1703,17 +1686,18 @@ describe('game modes: queues and timers', () => {
     expect(bobMe.hand.length + bobMe.drawCount + bobMe.discardCount).toBe(34);
   });
 
-  it('resumes an in-progress draft with the saved seat token', async () => {
+  it('resumes an in-progress draft by account from the active matches list', async () => {
     const h = await startServer();
     const alice = await signUp(h, 'draftresume-a@example.com', 'Alice');
     const bob = await signUp(h, 'draftresume-b@example.com', 'Bob');
     const a = await WsClient.connect(h.wsUrl, alice.cookie);
     const b = await WsClient.connect(h.wsUrl, bob.cookie);
     const isDraft = (m: ServerMessage): m is Extract<ServerMessage, { type: 'draftState' }> => m.type === 'draftState';
+    const isActive = (m: ServerMessage): m is Extract<ServerMessage, { type: 'activeMatches' }> => m.type === 'activeMatches';
     a.send({ type: 'queueJoin', mode: 'drafts' });
     await a.waitFor(isQueue);
     b.send({ type: 'queueJoin', mode: 'drafts' });
-    const aSession = await a.waitFor(isSession);
+    await a.waitFor(isSession);
     await b.waitFor(isSession);
     const before = (await a.waitFor(isDraft)).draft;
 
@@ -1722,7 +1706,10 @@ describe('game modes: queues and timers', () => {
     await new Promise(resolve => setTimeout(resolve, 50));
 
     const a2 = await WsClient.connect(h.wsUrl, alice.cookie);
-    a2.send({ type: 'joinRoom', code: aSession.code, token: aSession.token });
+    const active = await a2.waitFor(isActive);
+    const mine = active.matches.find(m => m.mode === 'drafts');
+    expect(mine).toBeDefined();
+    a2.send({ type: 'rejoinMatch', matchId: mine!.matchId });
     expect((await a2.waitFor(isSession)).you).toBe(0);
     const resumed = (await a2.waitFor(isDraft)).draft;
     expect(resumed.round).toBe(before.round);

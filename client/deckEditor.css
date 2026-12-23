@@ -152,9 +152,12 @@
   background: var(--h-tint-hover);
 }
 .deck-slot--open {
-  border-color: rgba(212, 162, 76, 0.55);
-  background: rgba(212, 162, 76, 0.06);
-  box-shadow: inset 2px 0 0 var(--h-brass);
+  border-color: rgba(212, 162, 76, 0.45);
+  background: rgba(212, 162, 76, 0.07);
+}
+.deck-slot--open:hover {
+  border-color: rgba(212, 162, 76, 0.65);
+  background: rgba(212, 162, 76, 0.1);
 }
 .deck-slot__open {
   flex: 1;
@@ -523,30 +526,60 @@
     0 12px 28px rgba(0, 0, 0, 0.72),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
-.deck-browser__tile--maxed .card {
-  opacity: 0.55;
-  filter: saturate(0.7);
-}
 .deck-browser__tile--maxed .card[role='button']:hover {
   transform: none;
 }
-.deck-browser__copies {
-  position: absolute;
-  top: -6px;
-  right: 2px;
-  z-index: 5;
+.deck-browser__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  margin-top: 7px;
+  padding: 0 3px;
+  border: 1px solid var(--h-line-strong);
+  border-radius: 999px;
+  background: var(--h-surface);
+  transition: border-color 140ms var(--h-ease);
+}
+.deck-browser__tile--in .deck-browser__pill {
+  border-color: rgba(212, 162, 76, 0.55);
+}
+.deck-browser__pill-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 26px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--h-brass);
-  color: var(--h-brass-ink);
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--h-text-2);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color 120ms var(--h-ease),
+    background-color 120ms var(--h-ease);
+}
+.deck-browser__pill-btn:hover:not(:disabled) {
+  color: var(--h-text);
+  background: var(--h-tint-strong);
+}
+.deck-browser__pill-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.deck-browser__pill-count {
+  min-width: 24px;
+  text-align: center;
   font-family: var(--h-mono);
   font-size: 10px;
-  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--h-text-3);
+}
+.deck-browser__tile--in .deck-browser__pill-count {
+  color: var(--h-brass);
 }
 .deck-browser__class {
   position: absolute;
@@ -576,13 +609,16 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  max-height: 420px;
   margin: 0;
-  padding: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
   list-style: none;
+  scrollbar-width: thin;
 }
 .deck-cards__row {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto auto;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
@@ -637,44 +673,14 @@
   color: var(--h-danger-text);
   border-color: rgba(229, 72, 77, 0.4);
 }
-.deck-cards__type {
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--h-text-3);
-}
-.deck-cards__stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.deck-cards__step {
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--h-line);
-  border-radius: 6px;
-  background: none;
-  color: var(--h-text-2);
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-}
-.deck-cards__step:hover:not(:disabled) {
-  color: var(--h-text);
-  border-color: var(--h-line-strong);
-  background: var(--h-tint-strong);
-}
-.deck-cards__step:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.deck-cards__count {
-  min-width: 16px;
-  text-align: center;
+.deck-cards__copies {
+  min-width: 20px;
+  text-align: right;
   font-family: var(--h-mono);
   font-size: 11px;
   font-weight: 500;
   color: var(--h-text);
+  font-variant-numeric: tabular-nums;
 }
 
 /* deck codes */
@@ -777,18 +783,13 @@
   }
 }
 @media (max-width: 520px) {
-  .deck-cards__type {
-    display: none;
-  }
   .deck-browser__grid {
     --card-w: 104px;
     grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   }
-}
-@media (pointer: coarse) {
-  .deck-cards__step {
-    width: 28px;
-    height: 28px;
+  .deck-browser__pill-btn {
+    width: 20px;
+    height: 20px;
   }
 }
 

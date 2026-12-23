@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ROOM_CODE_LENGTH } from '../shared/cards';
 import type { ActiveMatchSummary, ClockSeconds, ClockStateMessage, MatchDeckSummary } from '../shared/competitive';
 import type { LegalConfig } from '../shared/legal';
 import type { BotDifficulty, ClientMessage, DraftView, QueueCounts, ServerMessage } from '../shared/protocol';
@@ -18,11 +17,10 @@ import { playAdopted, playEvents } from './effects';
 import { Home, type QueueJoinOptions } from './Home';
 import type { SessionUser } from './me';
 import { LegalPage, type LegalPageId } from './Legal';
-import { WaitingRoom } from './Lobby';
 import { Match } from './Match';
 import { GameSocket, type ConnectionStatus } from './net';
 import { Replay } from './Replay';
-import { clearSession, loadClass, loadSession, saveClass, saveSession, type StoredSession } from './storage';
+import { loadClass, saveClass } from './storage';
 import { SurveyModal } from './SurveyModal';
 
 const EMPTY_QUEUES: QueueCounts = { total: 0, quicks: 0, duels: 0, drafts: 0, timed: 0, ranked: 0 };
@@ -49,14 +47,6 @@ interface PresenceState {
   graceDeadline: number | null;
 }
 
-function initialRoomCode(): string {
-  try {
-    return new URLSearchParams(window.location.search).get('room')?.toUpperCase() ?? '';
-  } catch {
-    return '';
-  }
-}
-
 /** Keeps the ?replay= URL parameter in sync with the open replay viewer. */
 function syncReplayParam(matchId: string | null): void {
   try {
@@ -78,10 +68,8 @@ export function App() {
 
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [classId, setClassId] = useState<ClassId>(() => loadClass());
-  const [code, setCode] = useState<string>(() => initialRoomCode());
+  // Kept for the Home private-duel row until it is removed there.
   const [error, setError] = useState<string | null>(null);
-  const [session, setSession] = useState<StoredSession | null>(() => loadSession());
-  const [waitingCode, setWaitingCode] = useState<string | null>(() => loadSession()?.code ?? null);
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [presence, setPresence] = useState<PresenceState | null>(null);
   const [rematch, setRematch] = useState<{ offered: boolean; accepted: boolean }>({ offered: false, accepted: false });
@@ -114,8 +102,8 @@ export function App() {
   const socketRef = useRef<GameSocket | null>(null);
   const classRef = useRef<ClassId>(classId);
   const userRef = useRef<SessionUser | null>(user);
-  const sessionRef = useRef<StoredSession | null>(session);
   const snapshotRef = useRef<GameSnapshot | null>(null);
+  const draftRef = useRef<DraftView | null>(null);
   const queueRef = useRef<QueuedUpdate[]>([]);
   const processingRef = useRef(false);
   const pendingRef = useRef(false);
@@ -128,6 +116,7 @@ export function App() {
 
   userRef.current = user;
   classRef.current = classId;
+  draftRef.current = draft;
 
   // The account's saved class wins over this browser's stored one on sign-in.
   useEffect(() => {
@@ -198,23 +187,10 @@ export function App() {
 
   handleMessageRef.current = (msg: ServerMessage) => {
     switch (msg.type) {
-      case 'session': {
-        const stored: StoredSession = {
-          code: msg.code,
-          you: msg.you,
-          token: msg.token,
-        };
-        sessionRef.current = stored;
-        saveSession(stored);
-        setSession(stored);
-        setWaitingCode(msg.code);
+      case 'session':
         setError(null);
         lastQueueRef.current = null;
         setQueue(prev => ({ inQueue: false, mode: null, queues: prev.queues }));
-        break;
-      }
-      case 'waiting':
-        setWaitingCode(msg.code);
         break;
       case 'queueState':
         if (!msg.inQueue) lastQueueRef.current = null;
@@ -234,9 +210,21 @@ export function App() {
       case 'matchDecks':
         setMatchDecks(msg.decks);
         break;
-      case 'activeMatches':
+      case 'activeMatches': {
         setActiveMatches(msg.matches);
+        // A reconnected tab resumes the match it was already showing.
+        const current = snapshotRef.current;
+        const currentDraft = draftRef.current;
+        if ((!current || current.status === 'over') && !currentDraft) break;
+        const foeName = current ? current.players[current.you === 0 ? 1 : 0].name : null;
+        const match = msg.matches.find(m =>
+          current ? m.mode === current.mode && m.opponent === foeName : m.mode === 'drafts',
+        );
+        if (match && send({ type: 'rejoinMatch', matchId: match.matchId })) {
+          pendingRejoinRef.current = match.matchId;
+        }
         break;
+      }
       case 'ratingUpdate':
         showToast(`Rating ${msg.delta >= 0 ? '+' : ''}${msg.delta} → ${msg.rating} (${msg.season})`);
         break;
@@ -273,12 +261,6 @@ export function App() {
       case 'error': {
         setError(msg.message);
         if (msg.code === 'NOT_AUTHENTICATED') showToast(msg.message);
-        if (msg.code === 'ROOM_NOT_FOUND' && !snapshotRef.current) {
-          clearSession();
-          sessionRef.current = null;
-          setSession(null);
-          setWaitingCode(null);
-        }
         break;
       }
       case 'actionRejected': {
@@ -296,14 +278,10 @@ export function App() {
     const socket = new GameSocket({
       onMessage: msg => handleMessageRef.current(msg),
       onOpen: () => {
-        const stored = loadSession();
-        if (stored) {
-          sessionRef.current = stored;
-          setSession(stored);
-          setWaitingCode(stored.code);
-          socketRef.current?.send({ type: 'joinRoom', code: stored.code, token: stored.token, classId: classRef.current });
-        } else if (lastQueueRef.current) {
-          const pendingQueue = lastQueueRef.current;
+        // A reconnected tab finds its live match through activeMatches and rejoins it;
+        // a pending queue search is simply restarted.
+        const pendingQueue = lastQueueRef.current;
+        if (pendingQueue) {
           socketRef.current?.send({
             type: 'queueJoin',
             modes: pendingQueue.modes,
@@ -358,6 +336,8 @@ export function App() {
       .catch(() => undefined);
   };
 
+  const inDraft = draft !== null;
+
   useEffect(() => {
     if (!user) {
       setSurveyPrompt(null);
@@ -368,8 +348,8 @@ export function App() {
       else setSurveyPrompt(null);
       return;
     }
-    if (!session && !waitingCode) checkSurvey();
-  }, [user?.id, snapshot?.status, session, waitingCode]);
+    if (!inDraft) checkSurvey();
+  }, [user?.id, snapshot?.status, inDraft]);
 
   const send = (msg: ClientMessage): boolean => {
     const ok = socketRef.current?.send(msg) ?? false;
@@ -387,29 +367,6 @@ export function App() {
         body: JSON.stringify({ classId: value }),
       }).catch(() => undefined);
     }
-  };
-
-  const handleCreate = () => {
-    if (!userRef.current) {
-      setError('Sign in to create a duel.');
-      return;
-    }
-    setError(null);
-    send({ type: 'createRoom', classId: classRef.current });
-  };
-
-  const handleJoin = () => {
-    const normalized = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, ROOM_CODE_LENGTH);
-    if (normalized.length !== ROOM_CODE_LENGTH) {
-      setError('Enter the 5-character room code.');
-      return;
-    }
-    if (!userRef.current) {
-      setError('Sign in to join a duel.');
-      return;
-    }
-    setError(null);
-    send({ type: 'joinRoom', code: normalized, classId: classRef.current });
   };
 
   const handleQueueJoinModes = (modes: GameMode[], options: QueueJoinOptions = {}) => {
@@ -552,10 +509,6 @@ export function App() {
 
   const handleLeave = () => {
     send({ type: 'leaveRoom' });
-    clearSession();
-    sessionRef.current = null;
-    setSession(null);
-    setWaitingCode(null);
     snapshotRef.current = null;
     setSnapshot(null);
     setDraft(null);
@@ -566,13 +519,6 @@ export function App() {
     setError(null);
     pendingRef.current = false;
     setBusyBoth(false);
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('room');
-      window.history.replaceState(null, '', url.toString());
-    } catch {
-      // ignore
-    }
   };
 
   const handleRematch = () => {
@@ -594,10 +540,6 @@ export function App() {
   };
 
   const handleAccountDeleted = () => {
-    clearSession();
-    sessionRef.current = null;
-    setSession(null);
-    setWaitingCode(null);
     snapshotRef.current = null;
     setSnapshot(null);
     setSurveyPrompt(null);
@@ -649,24 +591,18 @@ export function App() {
       onPauseBot={handlePauseBot}
       onResumeBot={handleResumeBot}
     />
-  ) : draft && (session || waitingCode) ? (
+  ) : draft ? (
     <Draft draft={draft} busy={busy} status={status} onPick={handleDraftPick} onLeave={handleLeave} />
-  ) : session || waitingCode ? (
-    <WaitingRoom code={waitingCode ?? session?.code ?? ''} status={status} onCancel={handleLeave} />
   ) : (
     <Home
       user={user}
       authPending={authPending}
-      code={code}
       error={error}
       status={status}
       queue={queue}
       classId={classId}
       activeMatches={activeMatches}
       onClassChange={handleClassChange}
-      onCodeChange={setCode}
-      onCreate={handleCreate}
-      onJoin={handleJoin}
       onQueueJoin={handleQueueJoin}
       onQueueJoinModes={handleQueueJoinModes}
       onQueueLeave={handleQueueLeave}

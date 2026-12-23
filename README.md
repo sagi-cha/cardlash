@@ -6,7 +6,7 @@ against exactly one HP + ward pool.
 
 - **Five modes**, each with its own queue: **Quick play** (seeded 32-card deck: 4 class cards +
   28 quota cards, 80 HP, 90s turns), **Duels** (the full 150-card pool + 4 class cards + repeats,
-  100 HP, 120s turns; private room-code matches are Duels too), **Drafts** (10 rounds of 3-of-15
+  100 HP, 120s turns), **Drafts** (10 rounds of 3-of-15
   picks plus a class round, then a 34-card, 80 HP, 120s match), **Timed** (custom decks on a
   5 min / 15 min / 24 h chess clock) and **Ranked** (custom decks, a 30-minute clock, true Elo with
   seasons and badges). Multi-queue lets you wait on several unranked modes at once.
@@ -27,8 +27,7 @@ against exactly one HP + ward pool.
 - **Target preview:** cards that steal/duplicate/shatter wards or copy an aside highlight the exact target on hover/focus/drag.
 - Private rooms are invite-only by 5-character code; disconnects get a 60s reconnect grace
   period (in draft or match), then a forfeit.
-- **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Every match,
-  including private room-code duels, needs an account; it also carries matchmaking, stats, your
+- **Accounts** (Better Auth, email + password) with secure httpOnly session cookies. Every match needs an account; it also carries matchmaking, stats, your
   saved class and avatars.
 - **Lobby hub** with a full card library (every card and its effects), the mode cards,
   a class picker, leaderboards and settings.

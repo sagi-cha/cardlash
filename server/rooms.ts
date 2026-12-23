@@ -93,12 +93,9 @@ const MAX_UNCLOCKED_MATCH_AGE_MS = 24 * 60 * 60 * 1000;
 const SEAT_INDEXES: readonly PlayerIndex[] = [0, 1];
 const WS_RATE_CAPACITY = 100;
 const WS_RATE_REFILL_PER_MS = 20 / 1000;
-const MAX_FAILED_JOINS = 10;
 /** Ping interval for dead-connection detection (half-open sockets never fire 'close'). */
 const HEARTBEAT_MS = 30_000;
 /** Parser bounds: one 16 kB frame is not a validation strategy. */
-const MAX_CODE_INPUT = 32;
-const MAX_TOKEN_INPUT = 200;
 const MAX_CARD_UID_INPUT = 100;
 const MAX_CARD_LIST_INPUT = 64;
 const MAX_MATCH_ID_INPUT = 100;
@@ -124,7 +121,6 @@ interface Conn {
   userName: string | null;
   tokens: number;
   lastRefill: number;
-  failedJoins: number;
 }
 
 /** One active match as shown in an account export (GDPR), with its clocks. */
@@ -157,7 +153,7 @@ type RoomStatus = 'waiting' | 'playing' | 'over';
 
 interface Room {
   code: string;
-  /** Game mode played in this room (Duels for private room-code rooms). */
+  /** Game mode played in this room. */
   mode: GameMode;
   status: RoomStatus;
   seats: [Seat, Seat | null];
@@ -220,10 +216,6 @@ export function cleanName(raw: string): string {
   return Array.from(stripped).slice(0, MAX_NAME_LENGTH).join('').trim();
 }
 
-export function normalizeCode(raw: string): string {
-  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, ROOM_CODE_LENGTH);
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -245,20 +237,6 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
   if (!isRecord(parsed) || typeof parsed.type !== 'string') return null;
   switch (parsed.type) {
-    case 'createRoom': {
-      const classId = parseOptionalClass(parsed.classId);
-      if (classId === null) return null;
-      return classId === undefined ? { type: 'createRoom' } : { type: 'createRoom', classId };
-    }
-    case 'joinRoom': {
-      if (!isBoundedString(parsed.code, MAX_CODE_INPUT)) return null;
-      const classId = parseOptionalClass(parsed.classId);
-      if (classId === null) return null;
-      const msg: ClientMessage = { type: 'joinRoom', code: parsed.code };
-      if (classId !== undefined) msg.classId = classId;
-      if (isBoundedString(parsed.token, MAX_TOKEN_INPUT) && parsed.token.length > 0) msg.token = parsed.token;
-      return msg;
-    }
     case 'placeCard':
       return isBoundedString(parsed.cardUid, MAX_CARD_UID_INPUT) ? { type: 'placeCard', cardUid: parsed.cardUid } : null;
     case 'unplaceCard':
@@ -460,7 +438,6 @@ export class RoomManager {
       userName,
       tokens: WS_RATE_CAPACITY,
       lastRefill: Date.now(),
-      failedJoins: 0,
     };
     this.conns.set(conn.id, conn);
     if (user) this.send(conn, { type: 'activeMatches', matches: this.activeMatchesFor(user.id) });
@@ -619,12 +596,6 @@ export class RoomManager {
       return;
     }
     switch (msg.type) {
-      case 'createRoom':
-        this.onCreateRoom(conn, msg.classId);
-        return;
-      case 'joinRoom':
-        this.onJoinRoom(conn, msg.code, msg.token, msg.classId);
-        return;
       case 'placeCard':
         this.onPlaceCard(conn, msg.cardUid);
         return;
@@ -686,121 +657,6 @@ export class RoomManager {
     if (conn.tokens < 1) return false;
     conn.tokens -= 1;
     return true;
-  }
-
-  private failedJoin(conn: Conn, code: ErrorCode = 'ROOM_NOT_FOUND', message = 'No room with that code. Check the code and try again.'): void {
-    conn.failedJoins += 1;
-    if (conn.failedJoins >= MAX_FAILED_JOINS) {
-      this.sendError(conn, 'RATE_LIMITED', 'Too many failed room attempts.');
-      try {
-        conn.ws.close(4008, 'Too many failed join attempts');
-      } catch {
-        // already closed
-      }
-      return;
-    }
-    this.sendError(conn, code, message);
-  }
-
-  private onCreateRoom(conn: Conn, rawClass?: unknown): void {
-    if (!conn.userId) {
-      this.sendError(conn, 'SIGN_IN_REQUIRED', 'Sign in to start a duel.');
-      return;
-    }
-    if (conn.roomCode) {
-      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
-      return;
-    }
-    if (conn.userId && this.userInActiveRoom(conn.userId)) {
-      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a match.');
-      return;
-    }
-    if (this.removeFromQueue(conn)) this.broadcastQueueState();
-    const name = conn.userName || 'Player';
-    const code = this.makeCode();
-    const seat0: Seat = {
-      token: randomUUID(),
-      name,
-      userId: conn.userId,
-      avatarUrl: conn.userId ? this.resolveAvatarUrl(conn.userId) : null,
-      conn: null,
-      disconnectTimer: null,
-      graceDeadline: null,
-      classId: parseClassField(rawClass),
-    };
-    const room = this.emptyRoom(code, 'duels', 'waiting', [seat0, null]);
-    this.registerRoom(room);
-    this.bindSeat(room, 0, conn);
-    this.send(conn, { type: 'session', code, you: 0, token: seat0.token, name: seat0.name });
-    this.send(conn, { type: 'waiting', code, you: 0 });
-  }
-
-  private onJoinRoom(conn: Conn, rawCode: string, token?: string, rawClass?: unknown): void {
-    if (!conn.userId) {
-      this.sendError(conn, 'SIGN_IN_REQUIRED', 'Sign in to join a duel.');
-      return;
-    }
-    if (conn.roomCode) {
-      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a room.');
-      return;
-    }
-    if (this.removeFromQueue(conn)) this.broadcastQueueState();
-    const code = normalizeCode(rawCode);
-    const room = this.rooms.get(code);
-    if (!room) {
-      this.failedJoin(conn);
-      return;
-    }
-
-    // Resume an existing seat when the token matches (reconnect / page reload).
-    if (token) {
-      const seatIndex = SEAT_INDEXES.find(i => {
-        const seat = room.seats[i];
-        return seat != null && seat.token === token;
-      });
-      if (seatIndex !== undefined) {
-        const seat = room.seats[seatIndex];
-        if (!seat) return;
-        // A seat token resumes that seat only for the account that owns it.
-        if (seat.userId !== conn.userId) {
-          this.failedJoin(conn, 'NOT_IN_ROOM', 'That seat belongs to another account.');
-          return;
-        }
-        conn.failedJoins = 0;
-        this.bindSeat(room, seatIndex, conn);
-        this.resumeSeat(room, seatIndex, conn);
-        return;
-      }
-    }
-
-    // One account, one seat: never let a second tab take the other seat (or
-    // another room) while this account is already in one.
-    if (conn.userId && this.userInActiveRoom(conn.userId)) {
-      this.sendError(conn, 'INVALID_MESSAGE', 'You are already in a match.');
-      return;
-    }
-
-    // Otherwise join as the second seat of a room that is still waiting.
-    if (room.status !== 'waiting' || room.seats[1] !== null) {
-      this.failedJoin(conn, 'ROOM_FULL', 'That room already has two duelists.');
-      return;
-    }
-    const name = conn.userName || 'Player';
-    const seat1: Seat = {
-      token: randomUUID(),
-      name,
-      userId: conn.userId,
-      avatarUrl: conn.userId ? this.resolveAvatarUrl(conn.userId) : null,
-      conn: null,
-      disconnectTimer: null,
-      graceDeadline: null,
-      classId: parseClassField(rawClass),
-    };
-    room.seats[1] = seat1;
-    conn.failedJoins = 0;
-    this.bindSeat(room, 1, conn);
-    this.send(conn, { type: 'session', code: room.code, you: 1, token: seat1.token, name: seat1.name });
-    this.beginRoom(room);
   }
 
   /* ---------- matchmaking queues ---------- */
@@ -922,8 +778,8 @@ export class RoomManager {
     this.bindSeat(room, 1, b.conn);
     this.send(a.conn, this.queueStateFor(null));
     this.send(b.conn, this.queueStateFor(null));
-    this.send(a.conn, { type: 'session', code, you: 0, token: seat0.token, name: seat0.name });
-    this.send(b.conn, { type: 'session', code, you: 1, token: seat1.token, name: seat1.name });
+    this.send(a.conn, { type: 'session', code, you: 0, name: seat0.name });
+    this.send(b.conn, { type: 'session', code, you: 1, name: seat1.name });
     this.beginRoom(room);
   }
 
@@ -977,7 +833,7 @@ export class RoomManager {
     const room = this.emptyRoom(code, mode, 'waiting', [humanSeat, botSeat], difficulty);
     this.registerRoom(room);
     this.bindSeat(room, 0, conn);
-    this.send(conn, { type: 'session', code, you: 0, token: humanSeat.token, name: humanSeat.name });
+    this.send(conn, { type: 'session', code, you: 0, name: humanSeat.name });
     this.beginRoom(room);
   }
 
@@ -1025,7 +881,7 @@ export class RoomManager {
     room.dailyDate = config.date;
     this.registerRoom(room);
     this.bindSeat(room, 0, conn);
-    this.send(conn, { type: 'session', code, you: 0, token: humanSeat.token, name: humanSeat.name });
+    this.send(conn, { type: 'session', code, you: 0, name: humanSeat.name });
     // Fixed seed and classes, and no seat-history flip: everyone plays the same board.
     room.state = createMatch({
       seed: config.seed,
@@ -1279,13 +1135,11 @@ export class RoomManager {
   private resumeSeat(room: Room, seatIndex: PlayerIndex, conn: Conn): void {
     const seat = room.seats[seatIndex];
     if (!seat) return;
-    this.send(conn, { type: 'session', code: room.code, you: seatIndex, token: seat.token, name: seat.name });
-    if (room.status === 'waiting' || (!room.state && !room.draft)) {
-      this.send(conn, { type: 'waiting', code: room.code, you: seatIndex });
-    } else if (room.draft) {
+    this.send(conn, { type: 'session', code: room.code, you: seatIndex, name: seat.name });
+    if (room.draft) {
       this.sendDraft(room, seatIndex);
       this.broadcastPresence(room);
-    } else {
+    } else if (room.state) {
       this.sendUpdate(room, seatIndex, [], true);
       this.broadcastPresence(room);
       this.sendClock(room, seatIndex);
@@ -2734,7 +2588,7 @@ export class RoomManager {
     }
     if (room.cleanupTimer) return;
     // Waiting, live and finished rooms get a cleanup window so a disconnected
-    // player can resume with their token first.
+    // player can rejoin by account first.
     room.cleanupTimer = setTimeout(() => {
       room.cleanupTimer = null;
       const current = this.rooms.get(room.code);
