@@ -18,8 +18,6 @@ interface CardViewProps {
   label?: string;
   /** Give the card a flippable back (off for wards, asides and tiny decorative copies). */
   back?: boolean;
-  /** Pin the card on its back, as the Library's Details toggle does. */
-  flipped?: boolean;
   onClick?: (event: MouseEvent<HTMLDivElement>) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
@@ -40,7 +38,6 @@ export function CardView({
   style,
   label,
   back = true,
-  flipped = false,
   onClick,
   onKeyDown,
   onPointerDown,
@@ -54,7 +51,7 @@ export function CardView({
   const pillShown = pillValue ?? pill.value;
   /** Tapping the corner button pins the back — the only route to it on a touch screen. */
   const [pinned, setPinned] = useState(false);
-  const classes = `card card--${def.type}${back ? ' card--flippable' : ''}${flipped || pinned ? ' is-flipped' : ''}${className ? ` ${className}` : ''}`;
+  const classes = `card card--${def.type}${back ? ' card--flippable' : ''}${pinned ? ' is-flipped' : ''}${className ? ` ${className}` : ''}`;
   const interactive = onClick != null;
   const face = (
     <>

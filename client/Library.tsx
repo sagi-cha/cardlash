@@ -181,29 +181,13 @@ export function Library() {
     return () => target.removeEventListener('scroll', update);
   }, [collapsed]);
 
-  const [flippedId, setFlippedId] = useState<CardId | null>(null);
-  const cardItem = (id: CardId) => {
-    const def = CARDS[id];
-    const flipped = flippedId === id;
-    return (
-      <div key={id} className={`cards-lib__item${flipped ? ' is-flipped' : ''}`}>
-        <CardView cardId={id} flipped={flipped} label={`${def.name} (${def.cost} energy): ${def.text}`} />
-        <div className="cards-lib__meta">
-          <span className="cards-lib__cost">{def.cost} energy</span>
-          <span>{def.text}</span>
-          <button
-            type="button"
-            className="cards-lib__flip"
-            aria-pressed={flipped}
-            title={flipped ? 'Show the card face' : 'Show the details on the card’s back'}
-            onClick={() => setFlippedId(prev => (prev === id ? null : id))}
-          >
-            {flipped ? 'Front' : 'Details'}
-          </button>
-        </div>
-      </div>
-    );
-  };
+  // The face already prints the name, cost, type and rules text, so a card is the
+  // whole entry here; its back is one hover (or one tap on the corner button) away.
+  const cardItem = (id: CardId) => (
+    <div key={id} className="cards-lib__item">
+      <CardView cardId={id} label={`${CARDS[id].name} (${CARDS[id].cost} energy): ${CARDS[id].text}`} />
+    </div>
+  );
 
   return (
     <div className="cards-lib" ref={rootRef}>

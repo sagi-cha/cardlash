@@ -910,8 +910,6 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 .cards-lib__item{display:flex; flex-direction:column; align-items:center; gap:10px}
 .cards-lib__item .card{height:calc(var(--card-w) * 1.55)}
 .cards-lib__item .card__desc{font-size:.72em}
-.cards-lib__meta{font-size:12px; font-weight:600; color:#b4bce0; line-height:1.4; text-align:center; max-width:170px}
-.cards-lib__cost{display:block; font-size:11px; font-weight:900; letter-spacing:.8px; text-transform:uppercase; color:#ffe294; margin-bottom:2px}
 
 .lb-metrics{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px}
 .lb-metric{padding:8px 14px; border-radius:999px; cursor:pointer; border:1.5px solid #3b426b; background:transparent; color:#98a2c7; font-size:12px; font-weight:800; letter-spacing:.5px; text-transform:uppercase}
@@ -1713,8 +1711,6 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .cards-lib__rules b{color:var(--h-text); font-weight:500}
 .cards-lib__heading{font-size:16px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--h-text)}
 .cards-lib__count{font-family:var(--h-mono); font-size:11px; color:var(--h-text-3); border:1px solid var(--h-line); border-radius:4px; padding:1px 6px}
-.cards-lib__meta{font-size:12px; font-weight:400; color:var(--h-text-2)}
-.cards-lib__cost{font-family:var(--h-mono); font-size:10px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--h-brass); margin-bottom:2px}
 @media (max-width: 860px){
   .cards-lib{grid-template-columns:minmax(0,1fr)}
   .cards-lib__nav{position:static; max-height:none; padding:10px 12px}
@@ -2384,11 +2380,4 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .synergy__needs{margin:0 0 6px; font-size:11.5px; font-weight:700; color:#aab3d2}
 .synergy__needs b{color:#f2d9a0}
 .synergy__text{margin:0; font-size:12px; font-weight:600; color:#dfe4f5; line-height:1.4}
-.cards-lib__flip{
-  margin-left:auto; flex:0 0 auto; align-self:flex-start;
-  font-size:9px; letter-spacing:.08em; text-transform:uppercase; font-weight:800;
-  padding:3px 7px; border-radius:6px; cursor:pointer;
-  color:#0d1020; background:#c9d2ea; border:0;
-}
-.cards-lib__flip:hover{background:#e6ecff}
 
