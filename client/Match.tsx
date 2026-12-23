@@ -1105,7 +1105,6 @@ export function Match({
                   <div className="v-divider" />
                 </>
               )}
-              <div className="sys-stack">
               <div className="sys-btns">
                 {isBotMatch && !over && (
                   <button
@@ -1176,8 +1175,7 @@ export function Match({
                     <path d="M5 4c4-2.2 8 2.2 13 0v8c-5 2.2-9-2.2-13 0z" />
                   </svg>
                 </button>
-              </div>
-              {bugButton && <div className="sys-btns sys-btns--sub">{bugButton}</div>}
+                {bugButton}
               </div>
             </div>
           </header>
