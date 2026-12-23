@@ -7,7 +7,7 @@ import type { ReplayActionEntry, ReplayPayload, ReplaySeat } from '../shared/com
 import { applyReplayEntry, isGameAction, isGameState } from '../shared/replayRunner';
 import type { CardId, CardInstance, GameAction, GameState, PlayerIndex } from '../shared/types';
 import { cardDescHtmlFor } from './cardArt';
-import { CardView } from './cards';
+import { CardView, SvgDefs } from './cards';
 import { formatDuration } from './time';
 import './replay.css';
 
@@ -21,8 +21,11 @@ type ReplaySpeed = (typeof SPEEDS)[number];
 
 /** Autoplay dwell per step at 1x; the speed buttons scale it. */
 const BASE_STEP_MS = 900;
-/** Hand cards shown beside the played card before collapsing into a counter. */
-const MAX_HAND_SHOWN = 8;
+/** Hand cards shown in a seat row before collapsing into a counter. */
+const MAX_HAND_SHOWN = 10;
+/** Played cards shown on the mat per step before collapsing into a counter. */
+const MAX_MAT_SHOWN = 6;
+const MAX_MANA_PIPS = 12;
 
 const prefersReducedMotion = (): boolean =>
   typeof window !== 'undefined' &&
@@ -87,6 +90,10 @@ function statusKey(value: unknown): StatusKey | null {
     default:
       return null;
   }
+}
+
+function statusShort(effect: StatusKey): string {
+  return effect === 'strength' ? 'Str' : effect === 'vuln' ? 'Vuln' : 'Weak';
 }
 
 function describeEntry(entry: AnalyticsTimelineEntry, seats: [ReplaySeat, ReplaySeat]): string {
@@ -158,7 +165,8 @@ function describeEntry(entry: AnalyticsTimelineEntry, seats: [ReplaySeat, Replay
     case 'aside': {
       const amount = num(data.amount);
       const rounds = num(data.rounds);
-      return `${cardName ?? 'An aside'} beside ${who}${amount != null ? ` (${amount} for ${rounds ?? '?'} rounds)` : ''}`;
+      const onTarget = data.onTarget === true;
+      return `${cardName ?? 'An aside'} beside ${who}${amount != null ? ` (${amount} for ${rounds ?? '?'} rounds${onTarget ? ', on the foe' : ''})` : ''}`;
     }
     case 'asideExpired':
       return `${cardName ?? 'An aside'} expires`;
@@ -208,6 +216,14 @@ interface ReplaySeatView {
   strength: number;
   vuln: number;
   weak: number;
+  energy: number;
+  maxEnergy: number;
+  hand: CardInstance[];
+  drawCount: number;
+  discardCount: number;
+  queuedCount: number;
+  /** True when the exact engine state was available for this step. */
+  hasState: boolean;
 }
 
 /** One card as it entered the table, used by the mat and the round strip. */
@@ -235,6 +251,7 @@ interface ReplayBoard {
   roundPlays: PlayedCard[];
   round: number;
   active: PlayerIndex | null;
+  planning: boolean;
   lastPlay: PlayedCard | null;
   finished: boolean;
 }
@@ -242,7 +259,22 @@ interface ReplayBoard {
 /* ---- legacy: fold the analytics timeline (no engine log stored) ---- */
 
 function emptySeat(maxHp: number): ReplaySeatView {
-  return { hp: maxHp, maxHp, wards: [], asides: [], strength: 0, vuln: 0, weak: 0 };
+  return {
+    hp: maxHp,
+    maxHp,
+    wards: [],
+    asides: [],
+    strength: 0,
+    vuln: 0,
+    weak: 0,
+    energy: 0,
+    maxEnergy: 0,
+    hand: [],
+    drawCount: 0,
+    discardCount: 0,
+    queuedCount: 0,
+    hasState: false,
+  };
 }
 
 function foldReplay(payload: ReplayPayload, upTo: number): ReplayBoard {
@@ -403,6 +435,7 @@ function foldReplay(payload: ReplayPayload, upTo: number): ReplayBoard {
     roundPlays,
     round,
     active,
+    planning: false,
     lastPlay,
     finished,
   };
@@ -427,13 +460,21 @@ function boardFromState(state: GameState, lastPlay: PlayedCard | null, roundPlay
       strength: player.strength,
       vuln: player.vuln,
       weak: player.weak,
+      energy: player.energy,
+      maxEnergy: player.maxEnergy,
+      hand: player.hand,
+      drawCount: player.draw.length,
+      discardCount: player.discard.length,
+      queuedCount: player.queued.length,
+      hasState: true,
     };
   };
   return {
     seats: [seatView(0), seatView(1)],
-    roundPlays,
+    roundPlays: [...roundPlays],
     round: state.turn,
     active: state.planning || state.status !== 'playing' ? null : state.active,
+    planning: state.planning && state.status === 'playing',
     lastPlay,
     finished: state.status === 'over',
   };
@@ -602,61 +643,276 @@ function roundMarksFor(timeline: AnalyticsTimelineEntry[]): Array<{ round: numbe
   return marks;
 }
 
-/* ================= display-only effect deltas ================= */
+/* ================= display-only effect labels ================= */
 
-type EffectTone = 'dmg' | 'heal' | 'block' | 'buff' | 'aside';
-type EffectKind = 'float' | 'hit' | 'shatter' | 'aside-tick' | 'aside-expire';
+type BadgeTone = 'dmg' | 'heal' | 'block' | 'buff' | 'debuff' | 'aside' | 'draw' | 'energy';
+type BadgeAnchor = 'hp' | 'ward' | 'aside' | 'status' | 'hand' | 'energy';
 
-interface ReplayEffect {
+/**
+ * One derived label for the current step. Badges never touch the replayed
+ * state: they are computed from the timeline entry amounts and the board diff.
+ */
+interface ReplayBadge {
   key: string;
   seat: PlayerIndex;
-  kind: EffectKind;
-  tone: EffectTone;
-  text: string;
-  cardId: CardId | null;
-  /** Ward uid or aside uid the effect belongs to, when it has one. */
+  anchor: BadgeAnchor;
+  /** Ward or aside uid the badge belongs to, when it has one. */
   refKey: string | null;
-  hp: number;
-  maxHp: number;
+  tone: BadgeTone;
+  text: string;
 }
 
-function diffBoards(prev: ReplayBoard, next: ReplayBoard, step: number): ReplayEffect[] {
-  const out: ReplayEffect[] = [];
-  const seats: PlayerIndex[] = [0, 1];
-  for (const seat of seats) {
-    const a = prev.seats[seat];
-    const b = next.seats[seat];
-    const hpDelta = b.hp - a.hp;
-    if (hpDelta < 0) {
-      out.push({ key: `hp-${step}-${seat}`, seat, kind: 'float', tone: 'dmg', text: `-${-hpDelta}`, cardId: null, refKey: null, hp: 0, maxHp: 0 });
-      out.push({ key: `hit-${step}-${seat}`, seat, kind: 'hit', tone: 'dmg', text: '', cardId: null, refKey: null, hp: 0, maxHp: 0 });
-    } else if (hpDelta > 0) {
-      out.push({ key: `hp-${step}-${seat}`, seat, kind: 'float', tone: 'heal', text: `+${hpDelta}`, cardId: null, refKey: null, hp: 0, maxHp: 0 });
-    }
+interface PlaySummary {
+  key: string;
+  seat: PlayerIndex;
+  cardId: CardId;
+  effects: string;
+}
 
-    const wardBefore = a.wards.reduce((sum, ward) => sum + ward.hp, 0);
-    const wardAfter = b.wards.reduce((sum, ward) => sum + ward.hp, 0);
-    if (wardAfter < wardBefore) {
-      out.push({ key: `ward-${step}-${seat}`, seat, kind: 'float', tone: 'block', text: `-${wardBefore - wardAfter}`, cardId: null, refKey: null, hp: 0, maxHp: 0 });
-    } else if (wardAfter > wardBefore) {
-      out.push({ key: `ward-${step}-${seat}`, seat, kind: 'float', tone: 'buff', text: `+${wardAfter - wardBefore} block`, cardId: null, refKey: null, hp: 0, maxHp: 0 });
+interface StepFx {
+  badges: ReplayBadge[];
+  ghostWards: Array<{ seat: PlayerIndex; ward: ReplayWard }>;
+  ghostAsides: Array<{ seat: PlayerIndex; aside: ReplayAside }>;
+  plays: PlaySummary[];
+}
+
+/** A compact "what did this card do" line for the mat, from the recorded play entry. */
+function playEffectLine(data: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const push = (value: number, text: (n: number) => string) => {
+    if (value > 0) parts.push(text(value));
+  };
+  push(num(data.damage) ?? 0, n => `Deal ${n} dmg`);
+  push(num(data.absorbed) ?? 0, n => `${n} blocked`);
+  push(num(data.selfDamage) ?? 0, n => `${n} self-dmg`);
+  push(num(data.ward) ?? 0, n => `+${n} ward`);
+  push(num(data.healed) ?? 0, n => `+${n} HP`);
+  push(num(data.drawn) ?? 0, n => `draw ${n}`);
+  push(num(data.vuln) ?? 0, n => `${n} Vuln`);
+  push(num(data.weak) ?? 0, n => `${n} Weak`);
+  push(num(data.strength) ?? 0, n => `+${n} Str`);
+  push(num(data.shattered) ?? 0, n => `shatter ${n}`);
+  push(num(data.stolen) ?? 0, n => `steal ${n} ward`);
+  push(num(data.reinforced) ?? 0, n => `+${n} block`);
+  const aside = data.aside;
+  if (aside != null && typeof aside === 'object' && !Array.isArray(aside)) {
+    const record = aside as Record<string, unknown>;
+    const amount = num(record.amount);
+    const rounds = num(record.rounds);
+    if (amount != null && rounds != null) {
+      parts.push(`Aside ${amount}x${rounds}${record.onTarget === true ? ' on foe' : ''}`);
     }
-    for (const ward of a.wards) {
-      if (!b.wards.some(current => current.key === ward.key)) {
-        out.push({ key: `shatter-${step}-${seat}-${ward.key}`, seat, kind: 'shatter', tone: 'block', text: '', cardId: ward.cardId, refKey: ward.key, hp: ward.hp, maxHp: ward.maxHp });
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * All labels for one step: timeline amounts first (they are exact and carry
+ * card ids), then a board diff for anything the timeline did not name.
+ */
+function deriveStepFx(prev: ReplayBoard | null, next: ReplayBoard | null, entries: AnalyticsTimelineEntry[], step: number): StepFx {
+  const badges: ReplayBadge[] = [];
+  const ghostWards: Array<{ seat: PlayerIndex; ward: ReplayWard }> = [];
+  const ghostAsides: Array<{ seat: PlayerIndex; aside: ReplayAside }> = [];
+  const plays: PlaySummary[] = [];
+  const hpCovered = new Set<PlayerIndex>();
+  const wardCovered = new Set<string>();
+  const asideCovered = new Set<string>();
+  const refKey = (seat: PlayerIndex, key: string) => `${seat}:${key}`;
+
+  const findWard = (seat: PlayerIndex, cardId: CardId, hpBefore: number | null): ReplayWard | null => {
+    const list = prev?.seats[seat].wards ?? [];
+    if (hpBefore != null) {
+      const exact = list.find(w => w.cardId === cardId && w.hp === hpBefore);
+      if (exact) return exact;
+    }
+    return list.find(w => w.cardId === cardId) ?? null;
+  };
+  const findAside = (seat: PlayerIndex, kind: string | null): ReplayAside | null => {
+    const list = [...(prev?.seats[seat].asides ?? [])].reverse();
+    if (kind == null) return list[0] ?? null;
+    return list.find(a => a.kind === kind) ?? null;
+  };
+
+  for (const entry of entries) {
+    const seat = seatOf(entry.seat);
+    const data = entry.data;
+    const cardId = cardIdOf(entry.cardId);
+    switch (entry.kind) {
+      case 'play':
+        if (seat != null && cardId) plays.push({ key: `play-${entry.seq}`, seat, cardId, effects: playEffectLine(data) });
+        break;
+      case 'hpLost': {
+        if (seat == null) break;
+        hpCovered.add(seat);
+        const amount = num(data.amount) ?? 0;
+        if (amount > 0) {
+          badges.push({ key: `hp-${entry.seq}`, seat, anchor: 'hp', refKey: null, tone: 'dmg', text: data.self === true ? `-${amount} self` : `-${amount} HP` });
+        }
+        break;
       }
+      case 'heal': {
+        if (seat == null) break;
+        hpCovered.add(seat);
+        const amount = num(data.amount) ?? 0;
+        if (amount > 0) badges.push({ key: `heal-${entry.seq}`, seat, anchor: 'hp', refKey: null, tone: 'heal', text: `+${amount} HP` });
+        break;
+      }
+      case 'poison': {
+        if (seat == null) break;
+        hpCovered.add(seat);
+        const amount = num(data.amount) ?? 0;
+        if (amount > 0) badges.push({ key: `poison-${entry.seq}`, seat, anchor: 'hp', refKey: null, tone: 'dmg', text: `-${amount} poison` });
+        break;
+      }
+      case 'wardHit': {
+        if (seat == null || !cardId) break;
+        const ward = findWard(seat, cardId, num(data.hpBefore));
+        const absorbed = num(data.absorbed) ?? 0;
+        if (!ward) break;
+        wardCovered.add(refKey(seat, ward.key));
+        if (absorbed > 0) badges.push({ key: `wh-${entry.seq}`, seat, anchor: 'ward', refKey: ward.key, tone: 'block', text: `-${absorbed}` });
+        break;
+      }
+      case 'wardShattered': {
+        if (seat == null || !cardId) break;
+        const ward = findWard(seat, cardId, num(data.hp));
+        if (ward && !ghostWards.some(g => g.ward.key === ward.key)) ghostWards.push({ seat, ward });
+        break;
+      }
+      case 'wardStolen': {
+        if (seat == null) break;
+        const hp = num(data.hp) ?? 0;
+        badges.push({ key: `ws-${entry.seq}`, seat, anchor: 'hp', refKey: null, tone: 'block', text: `+${hp} ward stolen` });
+        break;
+      }
+      case 'wardReinforced': {
+        if (seat == null || !cardId) break;
+        const ward = findWard(seat, cardId, null);
+        const amount = num(data.amount) ?? 0;
+        if (!ward) break;
+        wardCovered.add(refKey(seat, ward.key));
+        badges.push({ key: `wr-${entry.seq}`, seat, anchor: 'ward', refKey: ward.key, tone: 'block', text: `+${amount} block` });
+        break;
+      }
+      case 'status': {
+        if (seat == null) break;
+        const effect = statusKey(data.effect);
+        if (!effect) break;
+        const label = statusShort(effect);
+        const removed = num(data.removed);
+        const amount = num(data.amount);
+        const after = num(data.after);
+        const tone: BadgeTone = effect === 'strength' ? 'buff' : 'debuff';
+        const arrow = tone === 'buff' ? '↑' : '↓';
+        if (removed != null && removed > 0) badges.push({ key: `st-${entry.seq}`, seat, anchor: 'status', refKey: null, tone, text: `${arrow} -${removed} ${label}` });
+        else if (amount != null && amount > 0) badges.push({ key: `st-${entry.seq}`, seat, anchor: 'status', refKey: null, tone, text: `${arrow} +${amount} ${label}` });
+        else if (after != null) badges.push({ key: `st-${entry.seq}`, seat, anchor: 'status', refKey: null, tone, text: `${label} ${after}` });
+        break;
+      }
+      case 'tick': {
+        if (seat == null) break;
+        const effect = statusKey(data.effect);
+        const from = num(data.from);
+        const to = num(data.to);
+        if (effect && from != null && to != null && to < from) {
+          badges.push({ key: `tick-${entry.seq}`, seat, anchor: 'status', refKey: null, tone: effect === 'strength' ? 'buff' : 'debuff', text: `${statusShort(effect)} ${from}->${to}` });
+        }
+        break;
+      }
+      case 'asideTicked': {
+        if (seat == null) break;
+        const aside = findAside(seat, typeof data.kind === 'string' ? data.kind : null);
+        if (!aside) break;
+        asideCovered.add(refKey(seat, aside.key));
+        const left = num(data.roundsLeft);
+        badges.push({ key: `at-${entry.seq}`, seat, anchor: 'aside', refKey: aside.key, tone: 'aside', text: left != null ? `${left} r left` : 'ticks' });
+        break;
+      }
+      case 'asideExpired': {
+        if (seat == null) break;
+        const aside = findAside(seat, typeof data.kind === 'string' ? data.kind : null);
+        if (aside && !ghostAsides.some(g => g.aside.key === aside.key)) ghostAsides.push({ seat, aside });
+        break;
+      }
+      case 'draw': {
+        if (seat == null) break;
+        const count = num(data.count) ?? 0;
+        if (count > 0) badges.push({ key: `draw-${entry.seq}`, seat, anchor: 'hand', refKey: null, tone: 'draw', text: `+${count} drawn` });
+        break;
+      }
+      case 'discard': {
+        if (seat == null) break;
+        const count = num(data.count) ?? 0;
+        if (count > 0) badges.push({ key: `disc-${entry.seq}`, seat, anchor: 'hand', refKey: null, tone: 'debuff', text: `-${count} discarded` });
+        break;
+      }
+      case 'mulligan': {
+        if (seat == null) break;
+        const cards = Array.isArray(data.cards) ? data.cards.length : 0;
+        badges.push({ key: `mul-${entry.seq}`, seat, anchor: 'hand', refKey: null, tone: 'draw', text: `mulligan ${cards}` });
+        break;
+      }
+      default:
+        break;
     }
+  }
 
-    for (const aside of a.asides) {
-      const now = b.asides.find(current => current.key === aside.key);
-      if (!now) {
-        out.push({ key: `aside-out-${step}-${seat}-${aside.key}`, seat, kind: 'aside-expire', tone: 'aside', text: '', cardId: aside.cardId, refKey: aside.key, hp: 0, maxHp: 0 });
-      } else if (now.rounds < aside.rounds) {
-        out.push({ key: `aside-tick-${step}-${seat}-${aside.key}-${now.rounds}`, seat, kind: 'aside-tick', tone: 'aside', text: '', cardId: aside.cardId, refKey: aside.key, hp: 0, maxHp: 0 });
+  if (prev && next) {
+    const seats: PlayerIndex[] = [0, 1];
+    for (const seat of seats) {
+      const before = prev.seats[seat];
+      const after = next.seats[seat];
+
+      if (!hpCovered.has(seat) && before.hp !== after.hp) {
+        const delta = after.hp - before.hp;
+        badges.push({
+          key: `hp-diff-${step}-${seat}`,
+          seat,
+          anchor: 'hp',
+          refKey: null,
+          tone: delta < 0 ? 'dmg' : 'heal',
+          text: delta < 0 ? `-${-delta} HP` : `+${delta} HP`,
+        });
+      }
+
+      for (const ward of after.wards) {
+        if (before.wards.some(w => w.key === ward.key)) continue;
+        badges.push({ key: `ward-new-${step}-${seat}-${ward.key}`, seat, anchor: 'ward', refKey: ward.key, tone: 'block', text: `+${ward.hp} ward` });
+      }
+      for (const ward of before.wards) {
+        if (after.wards.some(w => w.key === ward.key)) continue;
+        if (!ghostWards.some(g => g.ward.key === ward.key)) ghostWards.push({ seat, ward });
+      }
+      for (const ward of after.wards) {
+        const old = before.wards.find(w => w.key === ward.key);
+        if (!old || old.hp === ward.hp || wardCovered.has(refKey(seat, ward.key))) continue;
+        const delta = ward.hp - old.hp;
+        badges.push({ key: `ward-hp-${step}-${seat}-${ward.key}`, seat, anchor: 'ward', refKey: ward.key, tone: 'block', text: delta < 0 ? `${delta}` : `+${delta}` });
+      }
+
+      for (const aside of after.asides) {
+        if (before.asides.some(a => a.key === aside.key)) continue;
+        badges.push({ key: `aside-new-${step}-${seat}-${aside.key}`, seat, anchor: 'aside', refKey: aside.key, tone: 'aside', text: `${aside.amount}x${aside.rounds}` });
+      }
+      for (const aside of after.asides) {
+        const old = before.asides.find(a => a.key === aside.key);
+        if (!old || old.rounds === aside.rounds || asideCovered.has(refKey(seat, aside.key))) continue;
+        badges.push({ key: `aside-r-${step}-${seat}-${aside.key}`, seat, anchor: 'aside', refKey: aside.key, tone: 'aside', text: `${aside.rounds} r` });
+      }
+      for (const aside of before.asides) {
+        if (after.asides.some(a => a.key === aside.key)) continue;
+        if (!ghostAsides.some(g => g.aside.key === aside.key)) ghostAsides.push({ seat, aside });
+      }
+
+      if (before.hasState && after.hasState && before.energy !== after.energy) {
+        const delta = after.energy - before.energy;
+        badges.push({ key: `energy-${step}-${seat}`, seat, anchor: 'energy', refKey: null, tone: 'energy', text: delta > 0 ? `+${delta} energy` : `${delta} energy` });
       }
     }
   }
-  return out;
+
+  return { badges, ghostWards, ghostAsides, plays };
 }
 
 /* ================= card inspector ================= */
@@ -713,6 +969,13 @@ function entryFacts(entry: AnalyticsTimelineEntry, seats: [ReplaySeat, ReplaySea
     if (key === 'hp') {
       if (Array.isArray(value)) facts.push({ label: 'HP', value: value.join(' / ') });
       else if (typeof value === 'number') facts.push({ label: 'Ward HP', value: String(value) });
+      continue;
+    }
+    if (key === 'aside' && value != null && typeof value === 'object' && !Array.isArray(value)) {
+      const record = value as Record<string, unknown>;
+      const amount = num(record.amount);
+      const rounds = num(record.rounds);
+      if (amount != null && rounds != null) facts.push({ label: 'Aside', value: `${amount} for ${rounds} rounds` });
       continue;
     }
     const label = FACT_LABELS[key];
@@ -780,208 +1043,360 @@ function CardInspector({
   );
 }
 
-/* ================= board components ================= */
+/* ================= per-seat board ================= */
 
-interface StatusChip {
-  kind: string;
-  cls: string;
-  value: number;
-  label: string;
-  title: string;
-}
-
-function SeatStrip({
+function SeatPanel({
   seat,
   view,
   info,
   active,
-  effects,
-  animate,
+  badges,
+  ghosts,
+  stepPlay,
 }: {
   seat: PlayerIndex;
   view: ReplaySeatView;
   info: ReplaySeat;
   active: boolean;
-  effects: ReplayEffect[];
-  animate: boolean;
+  badges: ReplayBadge[];
+  ghosts: { wards: ReplayWard[]; asides: ReplayAside[] };
+  stepPlay: StepPlay | null;
 }) {
   const wardTotal = view.wards.reduce((sum, ward) => sum + ward.hp, 0);
   const barMax = Math.max(1, view.maxHp, view.hp + wardTotal);
   const hpPct = Math.max(0, (view.hp / barMax) * 100);
   const wardPct = (wardTotal / barMax) * 100;
-  const mine = effects.filter(effect => effect.seat === seat);
-  const floats = mine.filter(effect => effect.kind === 'float');
-  const hits = mine.filter(effect => effect.kind === 'hit');
-  const shatters = mine.filter(effect => effect.kind === 'shatter');
-  const expired = mine.filter(effect => effect.kind === 'aside-expire');
-  const ticking = new Set(mine.filter(effect => effect.kind === 'aside-tick').map(effect => effect.refKey));
-  const chips: StatusChip[] = [];
-  if (view.strength > 0) chips.push({ kind: 'str', cls: 'str', value: view.strength, label: `+${view.strength} Str`, title: 'Strength' });
-  if (view.vuln > 0) chips.push({ kind: 'vuln', cls: 'vuln', value: view.vuln, label: `${view.vuln} Vulnerable`, title: 'Vulnerable' });
-  if (view.weak > 0) chips.push({ kind: 'weak', cls: 'weak', value: view.weak, label: `${view.weak} Weak`, title: 'Weak' });
+  const hpBadges = badges.filter(badge => badge.anchor === 'hp');
+  const statusBadges = badges.filter(badge => badge.anchor === 'status');
+  const handBadges = badges.filter(badge => badge.anchor === 'hand');
+  const energyBadges = badges.filter(badge => badge.anchor === 'energy');
+  const hit = hpBadges.some(badge => badge.tone === 'dmg');
+  const pips = Math.min(Math.max(view.maxEnergy, view.energy), MAX_MANA_PIPS);
+  const touched = new Set(stepPlay && stepPlay.seat === seat ? stepPlay.cards.map(card => card.uid).filter((uid): uid is string => uid !== null) : []);
+  const handClass = (uid: string) => {
+    if (!touched.has(uid)) return '';
+    if (stepPlay?.kind === 'unplace') return ' is-returning';
+    if (stepPlay?.kind === 'mulligan') return ' is-discarding';
+    return '';
+  };
+
   return (
-    <section className={`replay-seat replay-seat--${seat}${active ? ' is-active' : ''}`}>
-      {animate && hits.map(effect => <span key={effect.key} className="replay-seat__hit" aria-hidden="true" />)}
-      {animate && floats.length > 0 && (
-        <span className="replay-seat__floats" aria-hidden="true">
-          {floats.map(effect => (
-            <span key={effect.key} className={`replay-float replay-float--${effect.tone}`}>
-              {effect.text}
-            </span>
-          ))}
-        </span>
-      )}
-      <div className="replay-seat__head">
+    <section className={`replay-seat replay-seat--${seat}${active ? ' is-active' : ''}`} aria-label={`${info.name} board`}>
+      {hit && <span className="replay-seat__hit" aria-hidden="true" />}
+      <header className="replay-seat__head">
+        <span className="replay-seat__badge">P{seat + 1}</span>
         <span className="replay-seat__dot" aria-hidden="true" />
         <span className="replay-seat__name">{info.name}</span>
         {info.classId && <span className="replay-seat__class">{CLASSES[info.classId].name}</span>}
         {info.isBot && <span className="replay-seat__bot">BOT</span>}
         {active && <span className="replay-seat__turn">to act</span>}
-      </div>
-      <div className="hp-track replay-hp">
-        <div className="hp-fill" style={{ width: `${hpPct}%` }} />
-        <div className={`hp-shield-fill${wardTotal > 0 ? '' : ' is-empty'}`} style={{ left: `${hpPct}%`, width: `${wardPct}%` }} />
-        <span className="hp-text">
-          {view.hp} / {view.maxHp}
-          {wardTotal > 0 ? ` +${wardTotal}` : ''}
-        </span>
-      </div>
-      {chips.length > 0 && (
+        <div className="replay-seat__meta">
+          {view.hasState && (
+            <span className="replay-seat__pile" title="Cards in hand / draw pile / discard pile">
+              hand {view.hand.length} · deck {view.drawCount} · discard {view.discardCount}
+            </span>
+          )}
+          {view.queuedCount > 0 && <span className="replay-seat__queued">{view.queuedCount} queued</span>}
+          {view.hasState && (
+            <div className="replay-energy" title="Energy">
+              {Array.from({ length: Math.max(0, pips) }, (_, index) => {
+                const lit = index < view.energy;
+                const gem = lit ? (seat === 1 ? 'purple' : 'blue') : 'empty';
+                return (
+                  <svg key={index} className={`replay-gem${lit ? '' : ' is-empty'}`} width="13" height="12" viewBox="0 0 20 18" aria-hidden="true">
+                    <use href={`#gem-${gem}`} />
+                  </svg>
+                );
+              })}
+              <span className="replay-energy__label">
+                {view.energy}/{view.maxEnergy}
+              </span>
+              {energyBadges.map(badge => (
+                <span key={badge.key} className={`replay-tag replay-tag--${badge.tone}`}>
+                  {badge.text}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </header>
+
+      <div className="replay-seat__vitals">
+        <div className="replay-hp-row">
+          <svg className="replay-heart" width="20" height="20" viewBox="0 0 26 26" aria-hidden="true">
+            <use href="#heart-icon" />
+          </svg>
+          <div className="hp-track replay-hp">
+            <div className="hp-fill" style={{ width: `${hpPct}%` }} />
+            <div className={`hp-shield-fill${wardTotal > 0 ? '' : ' is-empty'}`} style={{ left: `${hpPct}%`, width: `${wardPct}%` }} />
+            <span className="hp-text">
+              {view.hp} / {view.maxHp}
+              {wardTotal > 0 ? ` +${wardTotal}` : ''}
+            </span>
+          </div>
+          <div className="replay-tags" aria-live="off">
+            {hpBadges.map(badge => (
+              <span key={badge.key} className={`replay-tag replay-tag--${badge.tone}`}>
+                {badge.text}
+              </span>
+            ))}
+          </div>
+        </div>
         <div className="replay-seat__chips">
-          {chips.map(chip => (
-            <span key={`${chip.kind}-${chip.value}`} className={`status-chip status-chip--${chip.cls} replay-chip`} title={chip.title}>
-              {chip.label}
+          {view.strength > 0 && <span className="status-chip status-chip--str replay-chip">+{view.strength} Str</span>}
+          {view.vuln > 0 && <span className="status-chip status-chip--vuln replay-chip">{view.vuln} Vulnerable</span>}
+          {view.weak > 0 && <span className="status-chip status-chip--weak replay-chip">{view.weak} Weak</span>}
+          {statusBadges.map(badge => (
+            <span key={badge.key} className={`replay-tag replay-tag--${badge.tone}`}>
+              {badge.text}
             </span>
           ))}
         </div>
-      )}
-      <div className="replay-cards" style={{ '--card-w': '52px' } as CSSProperties}>
-        {view.wards.map(ward => (
-          <div className={`replay-ward${ward.hp < ward.maxHp ? ' is-damaged' : ''}`} key={`${ward.key}-${ward.hp}`}>
-            <CardView
-              cardId={ward.cardId}
-              className="ward-card"
-              wardUid={ward.key}
-              pillValue={ward.hp}
-              cracks={ward.hp >= ward.maxHp ? 0 : 0.45 + 0.55 * (1 - ward.hp / ward.maxHp)}
-              label={`${CARDS[ward.cardId].name} ward, ${ward.hp} block`}
-            />
+      </div>
+
+      <div className="replay-seat__body">
+        {view.hasState && (
+          <section className="replay-seat__hand" aria-label={`${info.name} hand`}>
+            <div className="replay-row-label">
+              <span className="replay-row-label__swatch" aria-hidden="true" />
+              Hand · {view.hand.length}
+              {handBadges.map(badge => (
+                <span key={badge.key} className={`replay-tag replay-tag--${badge.tone}`}>
+                  {badge.text}
+                </span>
+              ))}
+            </div>
+            <div className="replay-hand-row" style={{ '--card-w': '58px' } as CSSProperties}>
+              {view.hand.slice(0, MAX_HAND_SHOWN).map(card => (
+                <div className={`replay-hand-card${handClass(card.uid)}`} key={card.uid}>
+                  <CardView cardId={card.cardId} label={CARDS[card.cardId].name} />
+                </div>
+              ))}
+              {view.hand.length > MAX_HAND_SHOWN && <span className="replay-hand-more">+{view.hand.length - MAX_HAND_SHOWN}</span>}
+              {view.hand.length === 0 && <span className="replay-empty">no cards</span>}
+            </div>
+          </section>
+        )}
+
+        <section className="replay-seat__table" aria-label={`${info.name} table`}>
+          <div className="replay-table-group">
+            <div className="replay-row-label">
+              <span className="replay-row-label__swatch" aria-hidden="true" />
+              Wards · {wardTotal}
+            </div>
+            <div className="replay-card-row" style={{ '--card-w': '58px' } as CSSProperties}>
+              {view.wards.map(ward => (
+                <div className="replay-slot" key={`${ward.key}-${ward.hp}`}>
+                  <CardView
+                    cardId={ward.cardId}
+                    className={`ward-card${ward.hp < ward.maxHp ? ' is-damaged' : ''}`}
+                    wardUid={ward.key}
+                    pillValue={ward.hp}
+                    cracks={ward.hp >= ward.maxHp ? 0 : 0.45 + 0.55 * (1 - ward.hp / ward.maxHp)}
+                    label={`${CARDS[ward.cardId].name} ward, ${ward.hp} block`}
+                  />
+                  {badges
+                    .filter(badge => badge.anchor === 'ward' && badge.refKey === ward.key)
+                    .map(badge => (
+                      <span key={badge.key} className={`replay-slot__tag replay-tag--${badge.tone}`}>
+                        {badge.text}
+                      </span>
+                    ))}
+                </div>
+              ))}
+              {ghosts.wards.map(ward => (
+                <div className="replay-slot replay-slot--ghost" key={`ghost-${ward.key}`} aria-hidden="true">
+                  <CardView cardId={ward.cardId} className="ward-card" pillValue={ward.hp} cracks={1} />
+                  <span className="replay-slot__tag replay-tag--dmg">shattered</span>
+                </div>
+              ))}
+              {view.wards.length === 0 && ghosts.wards.length === 0 && <span className="replay-empty">no wards</span>}
+            </div>
           </div>
-        ))}
-        {animate &&
-          shatters.map(effect =>
-            effect.cardId ? (
-              <div className="replay-ward replay-shatter" key={effect.key} aria-hidden="true">
-                <CardView cardId={effect.cardId} className="ward-card" pillValue={effect.hp} cracks={1} />
-              </div>
-            ) : null,
-          )}
-        {view.asides.map(aside => (
-          <div className={`replay-aside${ticking.has(aside.key) ? ' is-ticking' : ''}`} key={`${aside.key}-${aside.rounds}`}>
-            <CardView cardId={aside.cardId} className="aside-card" pillValue={aside.amount} label={`${CARDS[aside.cardId].name} aside, ${aside.rounds} rounds left`} />
+
+          <div className="replay-table-group">
+            <div className="replay-row-label">
+              <span className="replay-row-label__swatch" aria-hidden="true" />
+              Asides · {view.asides.length}
+            </div>
+            <div className="replay-card-row" style={{ '--card-w': '58px' } as CSSProperties}>
+              {view.asides.map(aside => (
+                <div className="replay-slot" key={`${aside.key}-${aside.rounds}`}>
+                  <CardView cardId={aside.cardId} className="aside-card" pillValue={aside.amount} label={`${CARDS[aside.cardId].name} aside, ${aside.rounds} rounds left`} />
+                  <span className="replay-aside__rounds" title="Rounds left">
+                    {aside.rounds}
+                  </span>
+                  {badges
+                    .filter(badge => badge.anchor === 'aside' && badge.refKey === aside.key)
+                    .map(badge => (
+                      <span key={badge.key} className={`replay-slot__tag replay-tag--${badge.tone}`}>
+                        {badge.text}
+                      </span>
+                    ))}
+                </div>
+              ))}
+              {ghosts.asides.map(aside => (
+                <div className="replay-slot replay-slot--ghost" key={`ghost-${aside.key}`} aria-hidden="true">
+                  <CardView cardId={aside.cardId} className="aside-card" pillValue={aside.amount} />
+                  <span className="replay-slot__tag replay-tag--aside">expired</span>
+                </div>
+              ))}
+              {view.asides.length === 0 && ghosts.asides.length === 0 && <span className="replay-empty">no asides</span>}
+            </div>
           </div>
-        ))}
-        {animate &&
-          expired.map(effect =>
-            effect.cardId ? (
-              <div className="replay-aside replay-aside--expired" key={effect.key} aria-hidden="true">
-                <CardView cardId={effect.cardId} className="aside-card" />
-              </div>
-            ) : null,
-          )}
+        </section>
       </div>
     </section>
   );
 }
 
+/* ================= center stage ================= */
+
 const STEP_VERBS: Record<StepPlayKind, string> = {
-  place: 'plays',
+  place: 'queues',
   unplace: 'takes back',
   mulligan: 'mulligans',
   resolve: 'resolves',
 };
 
-function PlayStage({
+interface MatItem {
+  key: string;
+  seat: PlayerIndex;
+  cardId: CardId;
+  verb: string;
+  line: string;
+}
+
+function stepLine(kind: StepPlayKind, cardId: CardId): string {
+  const cost = CARDS[cardId].cost;
+  switch (kind) {
+    case 'place':
+      return `${cost} energy · queued`;
+    case 'unplace':
+      return `returned · +${cost} energy`;
+    case 'mulligan':
+      return 'discarded for a redraw';
+    case 'resolve':
+      return 'resolves from the queue';
+    default:
+      return '';
+  }
+}
+
+function CenterStage({
   seats,
-  lastPlay,
+  board,
   stepPlay,
-  step,
-  round,
-  roundPlays,
+  fx,
+  previous,
   timelineOnly,
+  result,
+  firstSeat,
 }: {
   seats: [ReplaySeat, ReplaySeat];
-  lastPlay: PlayedCard | null;
+  board: ReplayBoard;
   stepPlay: StepPlay | null;
-  step: number;
-  round: number;
-  roundPlays: PlayedCard[];
+  fx: StepFx;
+  previous: AnalyticsTimelineEntry | null;
   timelineOnly: boolean;
+  result: ReplayPayload['result'];
+  firstSeat: PlayerIndex;
 }) {
-  const cards = stepPlay && stepPlay.cards.length > 0 ? stepPlay.cards : lastPlay ? [lastPlay] : [];
-  const primary = cards[0] ?? null;
-  const echoes = cards.slice(1, 4);
-  const hand = stepPlay?.hand ?? null;
-  const touched = new Set(
-    stepPlay ? stepPlay.cards.map(card => card.uid).filter((uid): uid is string => uid !== null) : [],
-  );
-  const returning = stepPlay?.kind === 'unplace';
-  const verb = stepPlay ? STEP_VERBS[stepPlay.kind] : 'played';
-  const matKey = primary ? (stepPlay ? `${step}-${primary.key}` : primary.key) : '';
+  const mat: { items: MatItem[]; total: number } = (() => {
+    const pending = [...fx.plays];
+    const items: MatItem[] = [];
+    if (stepPlay && stepPlay.cards.length > 0) {
+      for (const card of stepPlay.cards) {
+        const index = pending.findIndex(play => play.cardId === card.cardId);
+        if (index >= 0) {
+          const play = pending.splice(index, 1)[0]!;
+          items.push({ key: play.key, seat: play.seat, cardId: play.cardId, verb: 'plays', line: play.effects });
+        } else {
+          items.push({ key: card.key, seat: card.seat, cardId: card.cardId, verb: STEP_VERBS[stepPlay.kind], line: stepLine(stepPlay.kind, card.cardId) });
+        }
+      }
+    }
+    for (const play of pending) {
+      items.push({ key: play.key, seat: play.seat, cardId: play.cardId, verb: 'plays', line: play.effects });
+    }
+    if (items.length === 0 && board.lastPlay) {
+      items.push({ key: board.lastPlay.key, seat: board.lastPlay.seat, cardId: board.lastPlay.cardId, verb: 'last played', line: '' });
+    }
+    return { items: items.slice(0, MAX_MAT_SHOWN), total: items.length };
+  })();
+  const matItems = mat.items;
+  const extra = mat.total - matItems.length;
+  const activeName = board.active != null ? seatName(seats, board.active) : null;
+
   return (
-    <div className="replay-center__play">
-      {primary ? (
-        <>
-          <span className="replay-center__play-label">
-            <span className={`replay-seat-dot replay-seat-dot--${primary.seat}`} aria-hidden="true" />
-            {seatName(seats, primary.seat)} {verb}
-            {stepPlay?.kind === 'resolve' && cards.length > 1 ? ` ${cards.length} cards` : ''}
-          </span>
-          <div className={`replay-mat replay-mat--${stepPlay?.kind ?? 'last'}`}>
-            {echoes.map((card, index) => (
-              <div className="replay-mat__echo" key={card.key} style={{ '--i': index } as CSSProperties}>
-                <CardView cardId={card.cardId} label={CARDS[card.cardId].name} />
-              </div>
-            ))}
-            <div className="replay-mat__card" key={matKey}>
-              <CardView cardId={primary.cardId} label={CARDS[primary.cardId].name} />
-            </div>
-          </div>
-        </>
-      ) : (
-        <span className="replay-center__hint">
-          {timelineOnly ? 'Timeline-only replay: the exact board was not recorded for this match.' : 'Step through the match to see plays.'}
+    <div className="replay-stage">
+      <div className="replay-stage__banner">
+        <span className={`replay-stage__round replay-stage__round--seat${board.active ?? 0}`}>Round {board.round}</span>
+        <span className="replay-stage__turn">
+          {board.finished ? (
+            'Match over'
+          ) : board.planning ? (
+            'Opening round · both seats lock in'
+          ) : activeName ? (
+            <>
+              <span className={`replay-seat-dot replay-seat-dot--${board.active}`} aria-hidden="true" />
+              {activeName}&apos;s turn
+            </>
+          ) : (
+            'Between turns'
+          )}
         </span>
-      )}
-      {hand && hand.length > 0 && (
-        <div className="replay-hand">
-          <span className="replay-hand__label">from hand</span>
-          <div className="replay-hand__cards">
-            {hand.slice(0, MAX_HAND_SHOWN).map(card => (
-              <div
-                className={`replay-hand__card${touched.has(card.uid) ? (returning ? ' is-returning' : ' is-leaving') : ''}`}
-                key={card.uid}
-              >
-                <CardView cardId={card.cardId} label={CARDS[card.cardId].name} />
-              </div>
-            ))}
-            {hand.length > MAX_HAND_SHOWN && <span className="replay-hand__more">+{hand.length - MAX_HAND_SHOWN}</span>}
-          </div>
+        <span className="replay-stage__first">First seat: {seatName(seats, firstSeat)}</span>
+      </div>
+
+      {previous && (
+        <div className="replay-stage__previous" aria-live="off">
+          <span className="replay-stage__previous-label">before</span>
+          {describeEntry(previous, seats)}
         </div>
       )}
+
+      <div className={`replay-mat${matItems.length > 1 ? ' replay-mat--multi' : ''}`}>
+        {matItems.length === 0 ? (
+          <span className="replay-stage__hint">
+            {timelineOnly ? 'Timeline-only replay: the exact board was not recorded for this match.' : 'Step through the match to see plays.'}
+          </span>
+        ) : (
+          matItems.map((item, index) => (
+            <div
+              className={`replay-mat__slot replay-mat__slot--seat${item.seat}${index === matItems.length - 1 ? ' is-current' : ''}`}
+              key={item.key}
+              style={{ '--i': index } as CSSProperties}
+            >
+              <div className="replay-mat__who">
+                <span className={`replay-seat-dot replay-seat-dot--${item.seat}`} aria-hidden="true" />
+                {seatName(seats, item.seat)} <span className="replay-mat__verb">{item.verb}</span>
+              </div>
+              <CardView cardId={item.cardId} label={CARDS[item.cardId].name} />
+              {item.line && <div className="replay-mat__line">{item.line}</div>}
+            </div>
+          ))
+        )}
+        {extra > 0 && <span className="replay-mat__extra">+{extra} earlier</span>}
+      </div>
+
+      {board.finished && (
+        <div className={`replay-result${result.winner == null ? '' : ` replay-result--seat${result.winner}`}`}>
+          <span className="replay-result__title">{result.winner == null ? 'Draw' : `${seats[result.winner].name} wins`}</span>
+          <span className="replay-result__reason">{reasonLabel(result.reason)}</span>
+        </div>
+      )}
+
       <div className="replay-round-plays">
-        <span className="replay-round-plays__label">Round {round}</span>
+        <span className="replay-round-plays__label">Round {board.round}</span>
         <div className="replay-round-plays__list">
-          {roundPlays.length === 0 ? (
+          {board.roundPlays.length === 0 ? (
             <span className="replay-round-plays__empty">{timelineOnly ? 'No cards recorded' : 'No cards yet'}</span>
           ) : (
-            roundPlays.map((card, index) => (
-              <span
-                className={`replay-round-play replay-round-play--${card.seat}`}
-                key={`${card.key}-${index}`}
-                title={`${CARDS[card.cardId].name} - ${seatName(seats, card.seat)}`}
-              >
+            board.roundPlays.map((card, index) => (
+              <span className={`replay-round-play replay-round-play--${card.seat}`} key={`${card.key}-${index}`} title={`${CARDS[card.cardId].name} - ${seatName(seats, card.seat)}`}>
                 <span className="replay-round-play__n">{index + 1}</span>
+                <span className={`replay-seat-dot replay-seat-dot--${card.seat}`} aria-hidden="true" />
                 {CARDS[card.cardId].name}
               </span>
             ))
@@ -1091,25 +1506,43 @@ export function Replay({ matchId, onExit }: ReplayProps) {
     return buildExact(payload.initialState, payload.actions, payload.timeline);
   }, [payload]);
 
-  const total = exact ? exact.actions.length : payload?.timeline.length ?? 0;
+  const total = exact ? exact.actions.length : (payload?.timeline.length ?? 0);
   const clamped = Math.min(step, total);
   const legacyBoard = useMemo(() => (payload && !exact ? foldReplay(payload, clamped) : null), [payload, exact, clamped]);
-  const legacyPrev = useMemo(
-    () => (payload && !exact && clamped > 0 ? foldReplay(payload, clamped - 1) : null),
-    [payload, exact, clamped],
-  );
-  const board = exact ? exact.boards[clamped] ?? null : legacyBoard;
-  const prevBoard = exact ? (clamped > 0 ? exact.boards[clamped - 1] ?? null : null) : legacyPrev;
-  const stepPlay = exact ? exact.stepPlays[clamped] ?? null : payload ? legacyStepPlay(payload, clamped) : null;
-  const currentEvent = exact ? exact.stepTimeline[clamped] ?? -1 : clamped - 1;
+  const legacyPrev = useMemo(() => (payload && !exact && clamped > 0 ? foldReplay(payload, clamped - 1) : null), [payload, exact, clamped]);
+  const board = exact ? (exact.boards[clamped] ?? null) : legacyBoard;
+  const prevBoard = exact ? (clamped > 0 ? (exact.boards[clamped - 1] ?? null) : null) : legacyPrev;
+  const stepPlay = exact ? (exact.stepPlays[clamped] ?? null) : payload ? legacyStepPlay(payload, clamped) : null;
+  const currentEvent = exact ? (exact.stepTimeline[clamped] ?? -1) : clamped - 1;
   const groups = useMemo(() => (payload ? groupTimeline(payload.timeline) : []), [payload]);
   const roundMarks = useMemo(() => (payload ? roundMarksFor(payload.timeline) : []), [payload]);
-  const detailEntry = detailIndex != null && payload ? payload.timeline[detailIndex] ?? null : null;
+  const detailEntry = detailIndex != null && payload ? (payload.timeline[detailIndex] ?? null) : null;
   const animate = motion === 'animate' && !prefersReducedMotion();
-  const effects = useMemo(
-    () => (animate && prevBoard && board ? diffBoards(prevBoard, board, clamped) : []),
-    [animate, prevBoard, board, clamped],
+
+  // Timeline entries that landed inside this step, plus the entry just before it.
+  const stepRange = useMemo(() => {
+    if (!payload) return { entries: [] as AnalyticsTimelineEntry[], previous: null as AnalyticsTimelineEntry | null };
+    const timeline = payload.timeline;
+    let start = 0;
+    let end = -1;
+    if (exact) {
+      end = exact.stepTimeline[clamped] ?? -1;
+      start = clamped > 0 ? (exact.stepTimeline[clamped - 1] ?? -1) + 1 : 0;
+    } else {
+      start = clamped - 1;
+      end = clamped - 1;
+    }
+    const entries = end >= start ? timeline.slice(start, end + 1) : [];
+    const previous = start > 0 ? (timeline[start - 1] ?? null) : null;
+    return { entries, previous };
+  }, [payload, exact, clamped]);
+
+  const fx = useMemo(
+    () => deriveStepFx(prevBoard, board, stepRange.entries, clamped),
+    [prevBoard, board, stepRange, clamped],
   );
+  const ghostWards = animate ? fx.ghostWards : [];
+  const ghostAsides = animate ? fx.ghostAsides : [];
 
   const stepRef = useRef(step);
   const playingRef = useRef(playing);
@@ -1135,9 +1568,8 @@ export function Replay({ matchId, onExit }: ReplayProps) {
   }, [playing, step, speed, payload, total]);
 
   useEffect(() => {
-    if (!playing) return;
     currentRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [playing, step]);
+  }, [step]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1210,7 +1642,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
   };
 
   const seekTimeline = (index: number) => {
-    jumpTo(exact ? exact.timelineSteps[index] ?? 0 : index + 1);
+    jumpTo(exact ? (exact.timelineSteps[index] ?? 0) : index + 1);
   };
 
   const selectEvent = (index: number) => {
@@ -1221,6 +1653,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
 
   return (
     <div className="replay-page">
+      <SvgDefs />
       <header className="replay-header">
         <button className="replay-back" type="button" onClick={onExit} aria-label="Back">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1253,35 +1686,36 @@ export function Replay({ matchId, onExit }: ReplayProps) {
         <>
           <div className={`replay-layout${animate ? '' : ' is-instant'}`}>
             <section className="replay-board" aria-label="Replay board">
-              <SeatStrip seat={0} view={board.seats[0]} info={payload.seats[0]} active={!board.finished && board.active === 0} effects={effects} animate={animate} />
+              <SeatPanel
+                seat={1}
+                view={board.seats[1]}
+                info={payload.seats[1]}
+                active={!board.finished && (board.planning || board.active === 1)}
+                badges={fx.badges.filter(badge => badge.seat === 1)}
+                ghosts={{ wards: ghostWards.filter(ghost => ghost.seat === 1).map(ghost => ghost.ward), asides: ghostAsides.filter(ghost => ghost.seat === 1).map(ghost => ghost.aside) }}
+                stepPlay={stepPlay}
+              />
 
-              <div className="replay-center">
-                <div className="replay-center__meta">
-                  <span className="replay-center__round" key={`round-${board.round}`}>
-                    Round {board.round}
-                  </span>
-                  <span className="replay-center__first">First seat: {payload.seats[payload.firstSeat].name}</span>
-                </div>
-                <PlayStage
-                  seats={payload.seats}
-                  lastPlay={board.lastPlay}
-                  stepPlay={stepPlay}
-                  step={clamped}
-                  round={board.round}
-                  roundPlays={board.roundPlays}
-                  timelineOnly={!exact}
-                />
-                {board.finished && (
-                  <div className={`replay-result${payload.result.winner == null ? '' : ` replay-result--seat${payload.result.winner}`}`}>
-                    <span className="replay-result__title">
-                      {payload.result.winner == null ? 'Draw' : `${payload.seats[payload.result.winner].name} wins`}
-                    </span>
-                    <span className="replay-result__reason">{reasonLabel(payload.result.reason)}</span>
-                  </div>
-                )}
-              </div>
+              <CenterStage
+                seats={payload.seats}
+                board={board}
+                stepPlay={stepPlay}
+                fx={fx}
+                previous={stepRange.previous}
+                timelineOnly={!exact}
+                result={payload.result}
+                firstSeat={payload.firstSeat}
+              />
 
-              <SeatStrip seat={1} view={board.seats[1]} info={payload.seats[1]} active={!board.finished && board.active === 1} effects={effects} animate={animate} />
+              <SeatPanel
+                seat={0}
+                view={board.seats[0]}
+                info={payload.seats[0]}
+                active={!board.finished && (board.planning || board.active === 0)}
+                badges={fx.badges.filter(badge => badge.seat === 0)}
+                ghosts={{ wards: ghostWards.filter(ghost => ghost.seat === 0).map(ghost => ghost.ward), asides: ghostAsides.filter(ghost => ghost.seat === 0).map(ghost => ghost.aside) }}
+                stepPlay={stepPlay}
+              />
             </section>
 
             <aside className="replay-log" aria-label="Event timeline">
@@ -1320,9 +1754,7 @@ export function Replay({ matchId, onExit }: ReplayProps) {
                   </div>
                 ))}
               </div>
-              {detailEntry && (
-                <CardInspector entry={detailEntry} seats={payload.seats} startedAt={payload.startedAt} onClose={() => setDetailIndex(null)} />
-              )}
+              {detailEntry && <CardInspector entry={detailEntry} seats={payload.seats} startedAt={payload.startedAt} onClose={() => setDetailIndex(null)} />}
             </aside>
           </div>
 

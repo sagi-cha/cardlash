@@ -775,18 +775,6 @@
   background: var(--h-tint);
 }
 
-.home-recent-match--win {
-  border-left: 2px solid var(--h-good);
-}
-
-.home-recent-match--loss {
-  border-left: 2px solid #e5484d;
-}
-
-.home-recent-match--draw {
-  border-left: 2px solid var(--h-text-3);
-}
-
 .home-recent-match__result {
   font-family: var(--h-mono);
   font-size: 10px;
