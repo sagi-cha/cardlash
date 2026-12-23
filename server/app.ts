@@ -463,24 +463,9 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
   const { db, secret } = openDatabase(dataDir, options.authSecret);
   const publicBaseURL = options.baseURL ?? process.env.BETTER_AUTH_URL;
   const auth = createAuth(db, { secret, baseURL: publicBaseURL });
-  const ready = (async () => {
-    const migrations = await getMigrations(auth.options);
-    await migrations.runMigrations();
-    // The name indexes live on Better Auth's user table, which only exists
-    // after its migrations (our migration 14 covers existing databases).
-    createPlayerIdentityIndexes(db);
-    ensureBotUser(db);
-    ensureAdmin(db);
-    // Email verification is disabled: clear legacy verified flags so changeEmail works without a mailer.
-    const verificationReset = db
-      .prepare("SELECT 1 AS ok FROM app_meta WHERE key = 'email_verification_off'")
-      .get();
-    if (!verificationReset) {
-      db.exec('UPDATE user SET emailVerified = 0');
-      db.prepare("INSERT INTO app_meta (key, value) VALUES ('email_verification_off', '1')").run();
-    }
-    // Prune stale Better Auth rate-limit rows: they are keyed by client IP and
-    // have no other retention mechanism.
+  // Better Auth rows keyed by client IP (rate limits) or holding a session's IP
+  // and user agent are pruned at startup and then hourly while the server runs.
+  const pruneAuthRows = (): void => {
     try {
       db.prepare('DELETE FROM rateLimit WHERE lastRequest < ?').run(Date.now() - 24 * 60 * 60 * 1000);
     } catch {
@@ -498,6 +483,26 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     } catch {
       // best effort
     }
+  };
+  const pruneTimer = setInterval(pruneAuthRows, HOUR_MS);
+  pruneTimer.unref();
+  const ready = (async () => {
+    const migrations = await getMigrations(auth.options);
+    await migrations.runMigrations();
+    // The name indexes live on Better Auth's user table, which only exists
+    // after its migrations (our migration 14 covers existing databases).
+    createPlayerIdentityIndexes(db);
+    ensureBotUser(db);
+    ensureAdmin(db);
+    // Email verification is disabled: clear legacy verified flags so changeEmail works without a mailer.
+    const verificationReset = db
+      .prepare("SELECT 1 AS ok FROM app_meta WHERE key = 'email_verification_off'")
+      .get();
+    if (!verificationReset) {
+      db.exec('UPDATE user SET emailVerified = 0');
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('email_verification_off', '1')").run();
+    }
+    pruneAuthRows();
   })();
 
   const rooms = new RoomManager({
@@ -1398,7 +1403,8 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     }
 
     if (pathname === '/api/survey/skip' || pathname === '/api/survey/response') {
-      if (req.method !== 'POST') {
+      const isResponse = pathname === '/api/survey/response';
+      if (req.method !== 'POST' && !(isResponse && req.method === 'DELETE')) {
         sendJson(res, 405, { error: 'Method not allowed' });
         return true;
       }
@@ -1419,6 +1425,12 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
           return true;
         }
         sendJson(res, 200, { ok: true });
+        return true;
+      }
+      if (req.method === 'DELETE') {
+        // Withdrawing consent removes the stored answers entirely.
+        const result = db.prepare('DELETE FROM user_survey WHERE user_id = ?').run(session.user.id);
+        sendJson(res, 200, { ok: true, deleted: Number(result.changes) > 0 });
         return true;
       }
       let raw: unknown;
@@ -1881,6 +1893,7 @@ export function createAppServer(options: AppServerOptions = {}): CardlashServer 
     db,
     ready,
     close(): Promise<void> {
+      clearInterval(pruneTimer);
       rooms.dispose();
       for (const client of wss.clients) {
         try {

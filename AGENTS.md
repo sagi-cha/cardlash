@@ -126,8 +126,9 @@ conversation resolution, and blocks force pushes and deletion.
 - **Drafts:** 8 rounds of 9-card offers (4 picks each, 32-card deck total) with no draft clock. Both
   players draft independently and simultaneously; a player who locked in sees the opponent's status.
   After the 8th round the match uses the drafted 32-card decks.
-- Reconnect grace period: 60s after a disconnect during a live match, then forfeit. Resuming requires the seat token
-  (client keeps it in `sessionStorage`). A live match `leaveRoom` counts as surrender.
+- Reconnect grace period: 60s after a disconnect during a live match, then forfeit. A signed-in player
+  rejoins an active match by account (`rejoinMatch`) from any device; the seat token stays server-side in
+  the stored match record. A live match `leaveRoom` counts as surrender.
 - Surrender and forfeit are distinct end reasons in the log; the client confirms before surrendering.
 - Draw pile order is hidden from both players (client sees only counts); the opponent's hand is sent as a count
   only, and `draw` events are redacted per viewer.

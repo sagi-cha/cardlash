@@ -31,14 +31,15 @@ function Terms({ config }: { config: LegalConfig }) {
       <h3>1. About these terms</h3>
       <p>
         These Terms of Service govern your use of {entity}, a browser-based 1v1 card game. You need an account to play
-        any match, including private room-code duels. By creating an account, joining the matchmaking queue or playing a
-        match, you agree to these terms. If you do not agree, do not use the service.
+        any match. By creating an account, joining the matchmaking queue or playing a match, you agree to these terms.
+        If you do not agree, do not use the service.
       </p>
 
       <h3>2. Eligibility</h3>
       <p>
         You must be at least 16 years old, or the age of digital consent in your country, to create an account. If you
-        are younger, you need permission from a parent or legal guardian.
+        are younger than that, you may only use the service with permission from a parent or legal guardian. The
+        service is not intended for children under the digital-consent age.
       </p>
 
       <h3>3. Accounts</h3>
@@ -83,9 +84,10 @@ function Terms({ config }: { config: LegalConfig }) {
         error-free. Matches can run on a clock that keeps counting during your turn, including while you are
         disconnected. Your active matches are listed in the lobby on any device, where you can rejoin or resign from
         them. Ranked play keeps a rating, season history and badges; ratings reset between seasons as described in the
-        game. To balance the game and let matches be replayed, we record anonymous match statistics and replay logs
-        (cards played, draft picks, match length and outcome); these contain no account ID, name, email or IP address.
-        See the Privacy Policy for details.
+        game. To balance the game and let matches be replayed, we record pseudonymous match statistics and replay logs
+        (cards played, draft picks, match length and outcome). They contain no account ID, name, email or IP address:
+        the only links to an account are the separate replay-ownership and rating mappings, which are deleted when you
+        delete your account, de-linking the logs. See the Privacy Policy for details.
       </p>
 
       <h3>7. Termination</h3>
@@ -138,7 +140,7 @@ function Privacy({ config }: { config: LegalConfig }) {
       <ul>
         <li><b>Account data:</b> display name, email address and a hashed password.</li>
         <li><b>Session data:</b> session token, expiry time, IP address and browser user agent.</li>
-        <li><b>Rate-limit data:</b> your IP address and recent request counts, used to keep the service available and prevent abuse. These entries are short-lived and stale ones are pruned at server startup.</li>
+        <li><b>Rate-limit data:</b> your IP address and recent request counts, used to keep the service available and prevent abuse. These entries are short-lived: stale ones are pruned automatically at startup and every hour while the server runs.</li>
         <li><b>Game data:</b> games played, wins, damage dealt and damage blocked, recorded per game mode and class; your saved class; the opening-seat record for each account pairing you played; and admin status where applicable.</li>
         <li><b>Ranked and season data:</b> your rating and peak rating, wins, losses and games per season, each rating change with the match it came from, season badges (exact placement or percentile) and the seasons they belong to.</li>
         <li><b>Custom deck data:</b> the decks you save (name, class, card list and power), whether each deck is public or private, and which deck you have selected as active.</li>
@@ -164,7 +166,7 @@ function Privacy({ config }: { config: LegalConfig }) {
         <li><b>Providing the game and account</b> (contract): sign-in, matchmaking, duels, ranked play with seasons and badges, custom decks, daily challenges, match clocks, stats, leaderboards, public profiles, match history, replays and profile pictures.</li>
         <li><b>Security and abuse prevention</b> (legitimate interests): rate limiting, session management, preventing cheating and attacks.</li>
         <li><b>Improving the game</b> (legitimate interests): understanding which parts are fun, which cards and drafts are over- or under-picked, and how matches play out, using anonymous gameplay analytics, survey feedback and playtest data.</li>
-        <li><b>Survey responses</b> (consent): submitting the survey is optional and you can withdraw consent by contacting us.</li>
+        <li><b>Survey responses</b> (consent): submitting the survey is optional and you can withdraw consent at any time by deleting your survey response in the Settings tab.</li>
         <li><b>Community card ideas</b> (legitimate interests): running the idea gallery, counting votes and deciding which ideas to add to the game. Submitting an idea or voting is optional.</li>
         <li><b>Bug reports</b> (legitimate interests): diagnosing and fixing problems reported by players. Submitting a bug report is optional.</li>
         <li><b>Legal obligations</b> (legal obligation): where we must keep or disclose data by law.</li>
@@ -173,8 +175,8 @@ function Privacy({ config }: { config: LegalConfig }) {
       <h3>4. Cookies and local storage</h3>
       <p>
         We use a strictly necessary session cookie to keep you signed in, plus a small amount of browser storage for
-        your match reconnect token, colour theme, last selected class, match log preference and cookie choice. We do
-        not use analytics, advertising or third-party tracking cookies. See the Cookie Policy for details.
+        your colour theme, last selected class, match log preference and cookie choice. We do not use analytics,
+        advertising or third-party tracking cookies. See the Cookie Policy for details.
       </p>
 
       <h3>5. Sharing</h3>
@@ -189,14 +191,20 @@ function Privacy({ config }: { config: LegalConfig }) {
       <p>
         Account data, stats, ratings and season records, badges, decks, daily scores, profile pictures, survey
         responses, card ideas, votes, bug reports and replay ownership records are kept until you delete your account.
-        Session records expire after 7 days, verification records expire with their one-time links, and rate-limit
-        entries are pruned at server startup once they are older than 24 hours; stale rate-limit and verification rows
-        are not deleted continuously. Live match records (board, hands, seats, clocks and the action trail) are kept
-        only while a match is active or waiting and are deleted when it ends. When you delete your account, we remove
-        your account, sign-in credentials, sessions, stats per mode and class, per-class stats, saved class,
-        opening-seat history, admin flag, ratings and rating history, season badges, saved decks and active deck,
-        daily scores, replay ownership records, profile picture, survey response, card ideas, votes and bug reports
-        from the live database.
+        Session records expire after 7 days, verification records expire with their one-time links, and stale entries
+        are pruned continuously while the server runs (at startup and every hour): rate-limit rows older than 24 hours,
+        expired sessions and expired verification records. Live match records (board, hands, seats, clocks and the
+        action trail) are kept only while a match is active or waiting and are deleted when it ends. When you delete
+        your account, we remove your account, sign-in credentials, sessions, stats per mode and class, per-class stats,
+        saved class, opening-seat history, admin flag, ratings and rating history, season badges, saved decks and active
+        deck, daily scores, replay ownership records, profile picture, survey response, card ideas, votes and bug
+        reports from the live database.
+      </p>
+      <p>
+        No database backups are kept: the SQLite database lives in the configured data directory (a single Docker
+        volume in the standard deployment), so deleted rows are not retained in a backup copy. Anonymous analytics and
+        replay logs are kept indefinitely, and their retention is reviewed at least once a year; logs no longer needed
+        for balance or design are deleted.
       </p>
       <p>
         Anonymous gameplay analytics are kept indefinitely so balance and design decisions stay reproducible over time.
@@ -229,11 +237,13 @@ function Privacy({ config }: { config: LegalConfig }) {
         Your account-based game data (games played, wins, damage dealt and blocked per mode and class), per-class stats,
         saved class, ratings, rating history, season badges, saved decks and active deck, daily scores and your
         opening-seat history per pairing are included in the export and deleted with your account, together with your
-        admin flag. Your sign-in credentials and sessions are deleted with your account too.
+        admin flag. The export also includes your session records (creation and expiry times, IP address and browser
+        user agent, never the session token) and your match history (opponent, result and rating change for each match
+        you own); sessions are deleted with your account.
       </p>
       <p>
         You can exercise access, portability and erasure directly in the Settings tab with “Download my data” and
-        “Delete account”
+        “Delete account”, and withdraw survey consent by deleting your survey response there.
         {config.contactEmail && (
           <>
             , or contact us at <a href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a>
@@ -256,7 +266,12 @@ function Privacy({ config }: { config: LegalConfig }) {
       </p>
 
       <h3>10. Children</h3>
-      <p>The service is not intended for children under 16. Contact us if you believe a child has created an account.</p>
+      <p>
+        You must be at least 16 years old, or the age of digital consent in your country, to create an account. If you
+        are younger than that, you may only use the service with permission from a parent or legal guardian. The
+        service is not intended for children under the digital-consent age. Contact us if you believe a child has
+        created an account.
+      </p>
 
       <h3>11. Changes</h3>
       <p>We may update this policy. The “last updated” date shows when it changed.</p>
@@ -298,15 +313,14 @@ function Cookies({ config }: { config: LegalConfig }) {
         <li><b>localStorage “cardlash.theme”</b>: your chosen colour theme.</li>
         <li><b>localStorage “cardlash.class”</b>: your last selected class; it is also saved to your account when you are signed in.</li>
         <li><b>localStorage “cardlash.cookieConsent”</b>: remembers that you acknowledged this notice.</li>
-        <li><b>sessionStorage “cardlash.session”</b>: lets you reconnect to a match after a page reload; cleared when the tab closes. Active matches are tracked on the server, so no browser storage is needed to find them on another device.</li>
         <li><b>sessionStorage “cardlash.logHidden”</b>: whether the match log is collapsed; cleared when the tab closes.</li>
       </ul>
 
       <h3>4. Consent</h3>
       <p>
-        The session cookie and reconnect storage are strictly necessary to provide the service, so they do not require
-        consent. The cookie banner is a notice; clicking “Accept” records your acknowledgement. You can reopen it with
-        “Cookie settings” in the lobby footer.
+        The session cookie is strictly necessary to provide the service, so it does not require consent. The cookie
+        banner is a notice; clicking “Accept” records your acknowledgement. You can reopen it with “Cookie settings” in
+        the lobby footer.
       </p>
 
       <h3>5. Managing cookies</h3>

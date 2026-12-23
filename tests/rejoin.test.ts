@@ -107,7 +107,6 @@ function activeMatches(socket: FakeSocket): ActiveMatchesMessage | undefined {
 
 function queueTwo(
   db: DatabaseSync,
-  rooms: RoomManager,
   alice: FakeSocket,
   bob: FakeSocket,
   modes: GameMode[],
@@ -140,7 +139,7 @@ describe('live match persistence and rejoin', () => {
     const bob1 = new FakeSocket();
     connect(db, roomsA, alice1, 'alice', 'Alice');
     connect(db, roomsA, bob1, 'bob', 'Bob');
-    queueTwo(db, roomsA, alice1, bob1, ['duels']);
+    queueTwo(db, alice1, bob1, ['duels']);
     const matchId = matchIdFor(db, 'alice');
 
     roomsA.dispose();
@@ -175,7 +174,7 @@ describe('live match persistence and rejoin', () => {
     const bob1 = new FakeSocket();
     connect(db, roomsA, alice1, 'alice', 'Alice');
     connect(db, roomsA, bob1, 'bob', 'Bob');
-    queueTwo(db, roomsA, alice1, bob1, ['duels']);
+    queueTwo(db, alice1, bob1, ['duels']);
     const matchId = matchIdFor(db, 'alice');
     // A couple of actions before the restart, so the trail has a prefix.
     alice1.say({ type: 'endTurn' });
@@ -214,7 +213,7 @@ describe('live match persistence and rejoin', () => {
     const bob = new FakeSocket();
     connect(db, rooms, alice1, 'alice', 'Alice');
     connect(db, rooms, bob, 'bob', 'Bob');
-    queueTwo(db, rooms, alice1, bob, ['duels']);
+    queueTwo(db, alice1, bob, ['duels']);
     const matchId = matchIdFor(db, 'alice');
 
     const alice2 = new FakeSocket();
@@ -233,7 +232,7 @@ describe('live match persistence and rejoin', () => {
     const bob = new FakeSocket();
     connect(db, rooms, alice, 'alice', 'Alice');
     connect(db, rooms, bob, 'bob', 'Bob');
-    queueTwo(db, rooms, alice, bob, ['duels']);
+    queueTwo(db, alice, bob, ['duels']);
     const matchId = matchIdFor(db, 'alice');
 
     bob.say({ type: 'resignMatch', matchId });
@@ -284,7 +283,7 @@ describe('live match persistence and rejoin', () => {
     const bob = new FakeSocket();
     connect(db, rooms, alice, 'alice', 'Alice');
     connect(db, rooms, bob, 'bob', 'Bob');
-    queueTwo(db, rooms, alice, bob, ['duels']);
+    queueTwo(db, alice, bob, ['duels']);
     const matchId = matchIdFor(db, 'alice');
 
     // First round: both lock in; then one normal turn each.
@@ -389,7 +388,7 @@ describe('live match persistence and rejoin', () => {
     connect(db, rooms, bob, 'bob', 'Bob');
     const aliceDeck = seedDeck(db, 'alice', 'warden');
     const bobDeck = seedDeck(db, 'bob', 'assassin');
-    queueTwo(db, rooms, alice, bob, ['ranked']);
+    queueTwo(db, alice, bob, ['ranked']);
     const matchId = matchIdFor(db, 'alice');
 
     const stored = new MatchStore(db).activeForUser('alice')[0];
@@ -429,7 +428,7 @@ describe('live match persistence and rejoin', () => {
     connect(db, roomsA, bob1, 'bob', 'Bob');
     const aliceDeck = seedDeck(db, 'alice', 'warden');
     const bobDeck = seedDeck(db, 'bob', 'assassin');
-    queueTwo(db, roomsA, alice1, bob1, ['ranked']);
+    queueTwo(db, alice1, bob1, ['ranked']);
     const matchId = matchIdFor(db, 'alice');
 
     const expected = [
@@ -460,7 +459,7 @@ describe('live match persistence and rejoin', () => {
     connect(db, roomsA, bob1, 'bob', 'Bob');
     seedDeck(db, 'alice', 'warden');
     seedDeck(db, 'bob', 'warden');
-    queueTwo(db, roomsA, alice1, bob1, ['timed'], { clock: 300 });
+    queueTwo(db, alice1, bob1, ['timed'], { clock: 300 });
     const matchId = matchIdFor(db, 'alice');
 
     alice1.say({ type: 'endTurn' });
@@ -521,7 +520,7 @@ describe('live match persistence and rejoin', () => {
     const bob = new FakeSocket();
     connect(db, roomsA, alice, 'alice', 'Alice');
     connect(db, roomsA, bob, 'bob', 'Bob');
-    queueTwo(db, roomsA, alice, bob, ['duels']);
+    queueTwo(db, alice, bob, ['duels']);
     const matchId = matchIdFor(db, 'alice');
     db.prepare('UPDATE live_matches SET updated_at = ? WHERE match_id = ?').run(
       Date.now() - 25 * 60 * 60 * 1000,
@@ -542,7 +541,7 @@ describe('live match persistence and rejoin', () => {
     connect(db, rooms, bob, 'bob', 'Bob');
     seedDeck(db, 'alice', 'warden');
     seedDeck(db, 'bob', 'warden');
-    queueTwo(db, rooms, alice, bob, ['timed'], { clock: 300 });
+    queueTwo(db, alice, bob, ['timed'], { clock: 300 });
     const matchId = matchIdFor(db, 'alice');
 
     const exported = rooms.activeMatchExportFor('alice');
@@ -560,7 +559,7 @@ describe('live match persistence and rejoin', () => {
     const bob = new FakeSocket();
     connect(db, rooms, alice, 'alice', 'Alice');
     connect(db, rooms, bob, 'bob', 'Bob');
-    queueTwo(db, rooms, alice, bob, ['duels']);
+    queueTwo(db, alice, bob, ['duels']);
     const matchId = matchIdFor(db, 'alice');
 
     const carol = new FakeSocket();
@@ -587,7 +586,7 @@ describe('live match persistence and rejoin', () => {
 
     const alice2 = new FakeSocket();
     connect(db, rooms, alice2, 'alice', 'Alice');
-    queueTwo(db, rooms, alice2, bob, ['duels']);
+    queueTwo(db, alice2, bob, ['duels']);
     const matchId = matchIdFor(db, 'alice');
 
     rooms.purgeUser('alice');
@@ -602,14 +601,14 @@ describe('live match persistence and rejoin', () => {
 
   it('skips replay ownership, daily and rating writes for an account that no longer exists', () => {
     const db = memoryDb();
-    const rooms = makeRooms(db);
+    const rooms = makeRooms(db, { recordMatch: records => recordMatch(db, records) });
     const alice = new FakeSocket();
     const bob = new FakeSocket();
     connect(db, rooms, alice, 'alice', 'Alice');
     connect(db, rooms, bob, 'bob', 'Bob');
     seedDeck(db, 'alice', 'warden');
     seedDeck(db, 'bob', 'warden');
-    queueTwo(db, rooms, alice, bob, ['ranked']);
+    queueTwo(db, alice, bob, ['ranked']);
     const matchId = matchIdFor(db, 'bob');
     // Deletion racing the match end: the account row is already gone when it finishes.
     db.prepare("DELETE FROM user WHERE id = 'alice'").run();
@@ -618,6 +617,10 @@ describe('live match persistence and rejoin', () => {
 
     expect(db.prepare('SELECT COUNT(*) AS n FROM ratings').get()).toEqual({ n: 0 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM rating_history').get()).toEqual({ n: 0 });
+    const statRows = db.prepare('SELECT user_id FROM user_mode_stats ORDER BY user_id').all() as unknown as Array<{
+      user_id: string;
+    }>;
+    expect(statRows).toEqual([{ user_id: 'bob' }]);
     const owners = db.prepare('SELECT user_id FROM replay_owners ORDER BY user_id').all() as unknown as Array<{
       user_id: string;
     }>;
@@ -660,7 +663,7 @@ describe('room manager resilience', () => {
     connect(db, rooms, bob, 'bob', 'Bob');
     seedDeck(db, 'alice', 'warden');
     seedDeck(db, 'bob', 'warden');
-    queueTwo(db, rooms, alice, bob, ['timed'], { clock: 300 });
+    queueTwo(db, alice, bob, ['timed'], { clock: 300 });
 
     // Round-1 planning stops the clock: a disconnect is not charged, so grace applies.
     alice.close();

@@ -262,6 +262,9 @@
   gap: 16px;
   flex-wrap: wrap;
 }
+.deck-editor__meta-row .deck-editor__name {
+  margin: 0;
+}
 .deck-editor__name {
   flex: 1 1 240px;
   margin: 0;
@@ -764,6 +767,9 @@
   .deck-editor__head {
     flex-direction: column;
     align-items: stretch;
+  }
+  .deck-editor__head-copy {
+    flex: 0 1 auto;
   }
   .deck-editor__head .gold-btn {
     align-self: flex-start;
