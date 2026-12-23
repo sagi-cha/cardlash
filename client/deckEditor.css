@@ -273,7 +273,6 @@
 .deck-editor__class {
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
 .deck-editor__class-chip {
   display: inline-flex;
@@ -338,8 +337,9 @@
   box-shadow: 0 0 8px rgba(76, 195, 138, 0.6);
 }
 .deck-editor__hint {
-  padding-left: 10px;
-  border-left: 2px solid rgba(212, 162, 76, 0.4);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--h-tint);
   font-size: 12px;
   line-height: 1.5;
   color: var(--h-text-3);
