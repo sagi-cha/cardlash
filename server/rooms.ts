@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { WebSocket, type RawData } from 'ws';
 import { MAX_NAME_LENGTH, RECONNECT_GRACE_MS, ROOM_CODE_LENGTH } from '../shared/cards';
@@ -2695,10 +2695,9 @@ export class RoomManager {
 
   private makeCode(): string {
     for (let attempt = 0; attempt < 1000; attempt++) {
-      const bytes = randomBytes(ROOM_CODE_LENGTH);
       let code = '';
       for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
-        code += ROOM_ALPHABET[bytes[i] % ROOM_ALPHABET.length];
+        code += ROOM_ALPHABET[randomInt(ROOM_ALPHABET.length)];
       }
       if (!this.rooms.has(code)) return code;
     }
