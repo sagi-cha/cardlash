@@ -308,6 +308,8 @@ button:focus-visible{outline:2px solid var(--gold-bright); outline-offset:3px}
 /* A flippable card shines through its faces instead: a sheen on the host would
    hang in place as a pale slab while the print turns away from it. */
 .card--flippable::before{display:none}
+/* A spawned card's ring lives on its faces here, since its host shadows are off. */
+.card--child .card__face{box-shadow:0 0 0 1px rgba(226,232,255,.5), 0 10px 22px rgba(0,0,0,.6)}
 .card__face::before{
   content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:3;
   background:linear-gradient(135deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 44%);
@@ -2350,26 +2352,26 @@ h1,h2,h3,h4,h5,h6{font-weight:500; letter-spacing:0}
 .card-back__listener{margin:0; color:#c8cfe6; font-style:italic}
 /* The rules words the face uses. Each chip carries its definition as a tooltip,
    and keeps pointer events so the tooltip can actually fire inside the back. */
-/* The rules words the face uses. Each pops its definition on hover or on a tap,
-   so a touch screen gets the same answer a mouse does. */
+/* The rules words the face uses. Touching or hovering one pops its definition in
+   a caption across the foot of the back, so a touch screen gets what a mouse does
+   and nothing has to escape the panel to say it. */
+.card-back{position:relative}
 .card-back__terms{display:flex; flex-wrap:wrap; gap:.24em; margin:0; flex:none}
-.card-back__termwrap{position:relative; display:inline-flex}
 .card-back__term{
   font:inherit; font-size:.82em; font-weight:800; letter-spacing:.03em;
   padding:.16em .55em; border-radius:999px; cursor:help;
   color:#ffe6b8; background:rgba(255,205,120,.12); border:1px solid rgba(255,205,120,.45);
   pointer-events:auto; touch-action:manipulation;
 }
-.card-back__term[aria-expanded="true"]{background:rgba(255,205,120,.28)}
-.card-back__termtip{
-  display:none; position:absolute; left:0; bottom:calc(100% + 5px); z-index:12;
-  width:max-content; max-width:15em; padding:.35em .5em; border-radius:.4em;
-  background:#0b0d17; border:1px solid rgba(255,210,130,.55); color:#f3f5ff;
-  font-size:.82em; font-weight:600; line-height:1.3;
-  box-shadow:0 8px 20px rgba(0,0,0,.65); pointer-events:none;
+.card-back__term[aria-expanded="true"]{background:rgba(255,205,120,.3)}
+.card-back__caption{
+  position:absolute; left:.35em; right:.35em; bottom:.35em; z-index:6;
+  margin:0; padding:.32em .45em; border-radius:.4em;
+  background:rgba(6,8,16,.96); border:1px solid rgba(255,210,130,.55);
+  color:#dfe4f5; font-size:.86em; font-weight:600; line-height:1.26;
+  box-shadow:0 6px 18px rgba(0,0,0,.7); pointer-events:none;
 }
-.card-back__termwrap:hover .card-back__termtip,
-.card-back__term[aria-expanded="true"] + .card-back__termtip{display:block}
+.card-back__caption b{color:#ffe6b8}
 .cards-lib__synergy-lead{margin:0 0 12px; font-size:13px; font-weight:600; color:#b4bce0; line-height:1.45; max-width:760px}
 .cards-lib__synergies{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px}
 .synergy{

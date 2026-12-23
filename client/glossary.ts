@@ -82,7 +82,7 @@ export function effectsOnCard(cardId: CardId): EffectEntry[] {
   const haystack = `${def.text}\n${def.detail ?? ''}`.toLowerCase();
   const found = new Set<string>();
   for (const [word, entry] of WORDS) {
-    if (haystack.includes(word)) found.add(entry.key);
+    if (new RegExp(`\\b${word}\\b`).test(haystack)) found.add(entry.key);
   }
   return EFFECT_GLOSSARY.filter(entry => found.has(entry.key));
 }
