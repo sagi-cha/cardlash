@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.12.1',
+    date: '2026-12-23',
+    changes: [
+      'Deck editor: the Class field is vertically aligned with the Deck name field, and the workshop header no longer stretches on mobile.',
+      'The in-queue popup is a compact chip pinned to the screen corner instead of a large card.',
+      'The "Proof of concept" note is gone; the bug reporter is a small icon in the home header, the match top bar and the replay header.',
+    ],
+  },
+  {
     version: '0.12.0',
     date: '2026-12-23',
     changes: [
